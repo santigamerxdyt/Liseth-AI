@@ -2,13 +2,10 @@
 JARVIS / Liseth - Native Windows Desktop Application (pywebview).
 Launches FastAPI backend in a background thread and opens a native application window.
 """
-import os
-import sys
 import threading
 import time
 import uvicorn
 import socket
-import webview
 from app.config import settings
 
 def find_available_port(preferred_port: int, host: str = "127.0.0.1") -> int:
@@ -20,55 +17,40 @@ def find_available_port(preferred_port: int, host: str = "127.0.0.1") -> int:
                 return port
         except OSError:
             continue
-    return preferred_port
+    raise RuntimeError("Ningún puerto local disponible para Liseth.")
 
-ACTIVE_PORT = find_available_port(settings.PORT)
-settings.PORT = ACTIVE_PORT
-if f"http://127.0.0.1:{ACTIVE_PORT}" not in settings.ALLOWED_ORIGINS:
-    settings.ALLOWED_ORIGINS.extend([f"http://127.0.0.1:{ACTIVE_PORT}", f"http://localhost:{ACTIVE_PORT}"])
-
-def start_backend():
-    """Starts the FastAPI backend inside a background thread."""
-    uvicorn.run(
-        "app.main:app",
-        host="127.0.0.1",
-        port=ACTIVE_PORT,
-        log_level="warning",
-        access_log=False,
-    )
 
 def main():
-    if "--no-admin" not in sys.argv:
-        try:
-            from app.core.admin import ensure_admin
-            ensure_admin(force=True)
-        except Exception as e:
-            print(f"[!] Advertencia al verificar privilegios de Administrador: {e}")
-
-    print(f"[*] Iniciando backend de Liseth en http://127.0.0.1:{ACTIVE_PORT}...")
-    backend_thread = threading.Thread(target=start_backend, daemon=True)
+    active_port = find_available_port(settings.PORT)
+    settings.PORT = active_port
+    for host in ("127.0.0.1", "localhost"):
+        origin = f"http://{host}:{active_port}"
+        if origin not in settings.ALLOWED_ORIGINS:
+            settings.ALLOWED_ORIGINS.append(origin)
+    server = uvicorn.Server(uvicorn.Config("app.main:app", host="127.0.0.1", port=active_port,
+                                          log_level="warning", access_log=False))
+    backend_thread = threading.Thread(target=server.run, name="LisethAPI", daemon=True)
     backend_thread.start()
-
-    # Wait for backend to be ready
-    time.sleep(1.2)
-
-    icon_path = str(settings.STATIC_DIR / "liseth.ico")
-    if not os.path.exists(icon_path):
-        icon_path = None
-
-    # Start native hardware voice engine (sounddevice)
     try:
-        from app.services.voice_engine import voice_engine
-        voice_engine.start()
-        print("[*] Motor nativo de voz de Liseth activo (micrófono en segundo plano listo).")
-    except Exception as ve_err:
-        print(f"[!] Aviso al iniciar motor nativo de voz: {ve_err}")
+        deadline = time.monotonic() + 30
+        while not server.started and backend_thread.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if not server.started:
+            raise RuntimeError("El servidor de Liseth no pudo iniciar en 30 segundos.")
+        _open_window(active_port)
+    finally:
+        server.should_exit = True
+        backend_thread.join(timeout=15)
+        if backend_thread.is_alive():
+            print("[!] El servidor excedió el plazo de apagado de 15 segundos.")
 
-    print("[*] Abriendo ventana nativa de escritorio...")
+
+def _open_window(active_port):
     try:
-        window = webview.create_window(
+        import webview
+        webview.create_window(
             title="Liseth — Asistente Personal de Santiago",
-            url=f"http://127.0.0.1:{ACTIVE_PORT}",
+            url=f"http://127.0.0.1:{active_port}",
             width=1280,
             height=850,
             min_size=(900, 600),
@@ -81,20 +63,11 @@ def main():
         print(f"[!] No se pudo iniciar la ventana nativa ({e}).")
         print("[*] Conmutando de emergencia al navegador predeterminado...")
         import webbrowser
-        webbrowser.open(f"http://127.0.0.1:{ACTIVE_PORT}")
+        webbrowser.open(f"http://127.0.0.1:{active_port}")
         try:
             while True:
                 time.sleep(1)
         except KeyboardInterrupt:
             print("\n[*] Liseth detenida.")
-    finally:
-        try:
-            from app.services.voice_engine import voice_engine
-            voice_engine.stop()
-            from app.services.audio_manager import audio_manager
-            audio_manager.shutdown()
-        except Exception:
-            pass
-
 if __name__ == "__main__":
     main()

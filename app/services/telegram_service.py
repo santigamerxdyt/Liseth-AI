@@ -36,14 +36,14 @@ class TelegramService:
 
     def start(self):
         """Starts the Telegram polling daemon if bot token is configured."""
-        self.token = settings.TELEGRAM_BOT_TOKEN or self.token
-        self.default_chat_id = settings.TELEGRAM_CHAT_ID or self.default_chat_id
+        self.token = settings.TELEGRAM_BOT_TOKEN
+        self.default_chat_id = settings.TELEGRAM_CHAT_ID
 
-        if not self.token:
+        if not self.token or not self.default_chat_id:
             logger.info("[Telegram] TELEGRAM_BOT_TOKEN no configurado. Servicio bidireccional en reposo.")
             return
 
-        if self.is_running:
+        if self.is_running or (self._thread and self._thread.is_alive()):
             return
 
         self.is_running = True
@@ -81,6 +81,8 @@ class TelegramService:
                         data = resp.json()
                         updates = data.get("result", [])
                         for u in updates:
+                            if self._stop_event.is_set():
+                                break
                             self.offset = u["update_id"] + 1
                             if "message" in u:
                                 asyncio.run(self.handle_message(u["message"]))
@@ -88,6 +90,8 @@ class TelegramService:
                         logger.error("[Telegram] TELEGRAM_BOT_TOKEN inválido (HTTP 401). Deteniendo poller.")
                         self.is_running = False
                         break
+                    else:
+                        self._stop_event.wait(10.0)
             except Exception as e:
                 logger.debug(f"[Telegram] Error en sondeo getUpdates: {e}")
                 self._stop_event.wait(5.0)
@@ -95,16 +99,9 @@ class TelegramService:
     async def handle_message(self, message: Dict[str, Any]) -> str:
         """Processes an incoming Telegram message (text, voice, or command)."""
         sender_chat_id = str(message.get("chat", {}).get("id", ""))
-        chat_id = sender_chat_id or self.default_chat_id
-        if sender_chat_id and (not self.default_chat_id or self.default_chat_id == "8820455447"):
-            self.default_chat_id = sender_chat_id
-            settings.TELEGRAM_CHAT_ID = sender_chat_id
-            logger.info(f"[Telegram] Auto-vinculado Chat ID de Santiago: {sender_chat_id}")
-            try:
-                from app.routers.credentials_router import update_env_file
-                update_env_file({"TELEGRAM_CHAT_ID": sender_chat_id})
-            except Exception as e:
-                logger.debug(f"[Telegram] No se pudo persistir TELEGRAM_CHAT_ID en .env: {e}")
+        if not self.default_chat_id or sender_chat_id != self.default_chat_id:
+            return ""
+        chat_id = self.default_chat_id
 
         text = message.get("text", "").strip()
         voice = message.get("voice")

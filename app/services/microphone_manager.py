@@ -10,6 +10,7 @@ Core Responsibilities:
 - Dynamic input device selection and health monitoring.
 """
 import logging
+import sys
 import threading
 import time
 from typing import Any, Callable, Dict, List, Optional
@@ -22,6 +23,19 @@ RATE = 16000
 CHANNELS = 1
 CHUNK = 1024
 DTYPE = "int16"
+
+
+def _wasapi_input(sd, selected_device):
+    if sys.platform != "win32":
+        return None
+    apis = sd.query_hostapis()
+    if selected_device is not None:
+        info = sd.query_devices(selected_device, "input")
+        return selected_device if apis[info["hostapi"]]["name"] == "Windows WASAPI" else None
+    for api in apis:
+        if api["name"] == "Windows WASAPI" and api["default_input_device"] >= 0:
+            return api["default_input_device"]
+    return None
 
 
 class LisethMicrophoneManager:
@@ -47,6 +61,7 @@ class LisethMicrophoneManager:
         self.is_capturing: bool = False
         self.selected_device: Optional[int] = None
         self.device_name: str = "Default Microphone"
+        self.input_route = None
         self.last_error: Optional[str] = None
         self.last_activity: float = time.time()
 
@@ -102,24 +117,44 @@ class LisethMicrophoneManager:
                         except Exception as cb_err:
                             logger.debug(f"[LisethMicrophoneManager] Error en suscriptor de audio: {cb_err}")
 
-                self._active_stream = sd.InputStream(
-                    samplerate=RATE,
-                    channels=CHANNELS,
-                    dtype=DTYPE,
-                    blocksize=CHUNK,
-                    device=self.selected_device,
-                    callback=_raw_audio_callback,
-                )
-                self._active_stream.start()
+                options = dict(samplerate=RATE, channels=CHANNELS, dtype=DTYPE, blocksize=CHUNK,
+                               callback=_raw_audio_callback)
+                device = self.selected_device
+                self.input_route = None
+                try:
+                    native = _wasapi_input(sd, device)
+                    if native is not None:
+                        # The shared Windows mixer converts the endpoint mix format to Vosk's 16 kHz mono.
+                        self._active_stream = sd.InputStream(device=native, **options,
+                                                            extra_settings=sd.WasapiSettings(auto_convert=True))
+                        self._active_stream.start()
+                        device = native
+                except (sd.PortAudioError, OSError, ValueError, TypeError) as exc:
+                    if self._active_stream is not None:
+                        self._active_stream.close()
+                        self._active_stream = None
+                    logger.info("WASAPI no disponible, reintentando con la entrada seleccionada (%s).", type(exc).__name__)
+                if self._active_stream is None:
+                    self._active_stream = sd.InputStream(device=device, **options)
+                    self._active_stream.start()
                 self.is_capturing = True
                 self.last_error = None
-                logger.info(f"[LisethMicrophoneManager] Stream único de micrófono abierto exitosamente ({self.device_name}).")
+                try:
+                    info = sd.query_devices(device, "input")
+                    self.input_route = {"deviceIndex": info["index"], "deviceName": info["name"],
+                                        "hostApi": sd.query_hostapis(info["hostapi"])["name"], "sampleRate": RATE}
+                except (KeyError, sd.PortAudioError, ValueError):
+                    logger.debug("Formato de captura abierto; metadatos del dispositivo no disponibles.")
                 return True
 
             except Exception as e:
                 self.last_error = str(e)
                 self.is_capturing = False
-                self._active_stream = None
+                if self._active_stream is not None:
+                    try:
+                        self._active_stream.close()
+                    finally:
+                        self._active_stream = None
                 logger.error(f"[LisethMicrophoneManager] Error al abrir hardware de micrófono: {e}")
                 return False
 
@@ -132,8 +167,10 @@ class LisethMicrophoneManager:
             self.is_capturing = False
             if self._active_stream is not None:
                 try:
-                    self._active_stream.stop()
-                    self._active_stream.close()
+                    try:
+                        self._active_stream.stop()
+                    finally:
+                        self._active_stream.close()
                 except Exception as e:
                     logger.debug(f"[LisethMicrophoneManager] Error cerrando stream: {e}")
                 finally:
@@ -147,6 +184,7 @@ class LisethMicrophoneManager:
             "isCapturing": self.is_capturing,
             "deviceIndex": self.selected_device,
             "deviceName": self.device_name,
+            "inputRoute": self.input_route,
             "subscribersCount": len(self._subscribers),
             "lastError": self.last_error,
             "lastActivity": self.last_activity

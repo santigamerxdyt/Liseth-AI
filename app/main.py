@@ -28,6 +28,8 @@ from app.routers.credentials_router import router as credentials_router
 from app.routers.nfc_router import router as nfc_router
 from app.routers.suite_router import router as suite_router
 from app.routers.saas_router import router as saas_router
+from app.routers.memory_router import router as memory_router
+from app.routers.code_router import router as code_router
 
 
 # Setup logger with automatic secret/token redaction filter (CWE-532 protection)
@@ -83,16 +85,22 @@ logger = logging.getLogger("jarvis.server")
 async def lifespan(app: FastAPI):
     """Application lifespan manager for startup and shutdown routines."""
     logger.info("Iniciando JARVIS / Liseth...")
+    import time
+    app.state.started_at = time.monotonic()
 
-    # 1. Check security configuration
+    # 1. Attach diagnostics logger & check security configuration
+    from app.services.diagnostics_service import diagnostics_service
+    diagnostics_service.attach_logger("jarvis")
     try:
         settings.validate_security(strict=False)
     except Exception as e:
         logger.warning(f"Aviso de seguridad en configuración: {e}")
 
+    app.state.storage_ready = False
     # 2. Initialize database & migrate legacy JSON if needed
     try:
         migration_stats = await run_migration_if_needed()
+        app.state.storage_ready = True
         logger.info(f"Base de datos SQLite inicializada. Migración: {migration_stats}")
         from app.services.saas_service import saas_service
         if not settings.FREE_ACCESS:
@@ -105,48 +113,58 @@ async def lifespan(app: FastAPI):
     import asyncio
     from app.services.voice_engine import voice_engine
     voice_engine.set_event_loop(asyncio.get_running_loop())
+    from app.services.background_worker_service import background_worker
+    background_worker.start()
 
     # 4. Start Autonomous Background Heartbeat Sentinel
     try:
         from app.services.heartbeat_service import heartbeat_service
-        heartbeat_service.start()
+        if settings.BACKGROUND_ENABLED:
+            heartbeat_service.start()
     except Exception as e:
         logger.error(f"Error iniciando centinela autónomo (heartbeat): {e}", exc_info=True)
 
     # 5. Start Bidirectional Telegram Polling Bot if configured
     try:
         from app.services.telegram_service import telegram_service
-        telegram_service.start()
+        if settings.BACKGROUND_ENABLED:
+            telegram_service.start()
     except Exception as e:
         logger.error(f"Error iniciando bot bidireccional de Telegram: {e}", exc_info=True)
 
-    yield
-
-    # Shutdown
-    logger.info("Cerrando motor de voz, centinela autónomo y conexiones...")
     try:
-        from app.services.telegram_service import telegram_service
-        telegram_service.stop()
-    except Exception:
-        pass
-    try:
-        from app.services.heartbeat_service import heartbeat_service
-        heartbeat_service.stop()
-    except Exception:
-        pass
-    voice_engine.stop()
-    try:
-        from app.services.audio_manager import audio_manager
-        audio_manager.shutdown()
-    except Exception:
-        pass
-    await engine.dispose()
-    try:
-        from app.services.brain_router import brain_router
-        await brain_router.close()
-    except Exception:
-        pass
-    logger.info("JARVIS / Liseth detenido correctamente.")
+        yield
+    finally:
+        app.state.storage_ready = False
+        background_worker.shutdown()
+        # Shutdown
+        logger.info("Cerrando motor de voz, centinela autónomo y conexiones...")
+        try:
+            from app.services.telegram_service import telegram_service
+            telegram_service.stop()
+        except Exception:
+            pass
+        try:
+            from app.services.heartbeat_service import heartbeat_service
+            heartbeat_service.stop()
+        except Exception:
+            pass
+        voice_engine.stop()
+        try:
+            from app.services.audio_manager import audio_manager
+            audio_manager.shutdown()
+        except Exception:
+            pass
+        await engine.dispose()
+        from app.services.local_chat import local_chat
+        await asyncio.to_thread(local_chat.close)
+        try:
+            from app.services.brain_router import brain_router
+            await brain_router.close()
+        except Exception:
+            pass
+        diagnostics_service.detach_logger("jarvis")
+        logger.info("JARVIS / Liseth detenido correctamente.")
 
 
 app = FastAPI(
@@ -175,9 +193,9 @@ async def local_only_guard_middleware(request: Request, call_next):
     """
     Enforces strict local machine access. Rejects any connection from external LAN or remote IPs.
     """
-    if settings.LOCAL_ONLY:
+    if settings.LOCAL_ONLY or settings.FREE_ACCESS:
         client_host = request.client.host if request.client else None
-        if client_host and client_host not in LOCAL_IPS:
+        if client_host not in LOCAL_IPS:
             logger.warning(f"Acceso externo no autorizado bloqueado desde IP: {client_host}")
             return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -194,93 +212,11 @@ async def local_only_guard_middleware(request: Request, call_next):
 EXEMPT_API_PATHS = {
     "/api/status",
     "/api/system/status",
-    "/api/config",
     "/api/auth/login",
     "/api/auth/status",
     "/api/auth/logout",
     "/api/auth/verify-launch-code",
     "/api/health",
-    "/health",
-    "/api/voice/state",
-    "/api/voice/events",
-    "/api/voice/toggle",
-    "/api/voice/stop",
-    "/api/voice/speak",
-    "/api/voice/transcribe",
-    "/api/voice/execute",
-    "/api/voice/agents",
-    "/api/voice/skills",
-    "/api/voice/gateway",
-    "/api/voice/diagram",
-    "/api/credentials",
-    "/api/credentials/test",
-    "/api/nfc/status",
-    "/api/nfc/create-payment",
-    "/api/nfc/create-vcard",
-    "/api/nfc/record-tap",
-    "/api/nfc/history",
-    "/api/nfc/clear-history",
-    "/api/nfc/invoice",
-    "/api/nfc/invoices",
-    "/api/nfc/convert",
-    "/api/nfc/verify-badge",
-    "/api/nfc/enroll-badge",
-    "/api/suite/finances/summary",
-    "/api/suite/finances/add",
-    "/api/suite/finances/budget",
-    "/api/suite/vault/generate",
-    "/api/suite/vault/audit",
-    "/api/suite/contracts/generate",
-    "/api/suite/focus/start",
-    "/api/suite/focus/stop",
-    "/api/suite/focus/status",
-    "/api/suite/focus/purge-memory",
-    "/api/suite/projects/eval",
-    "/api/suite/risks/heatmap",
-    "/api/suite/risks/add",
-    "/api/suite/macro/indicators",
-    "/api/suite/macro/payroll",
-    "/api/suite/pitch/generate",
-    "/api/suite/logistics/eoq",
-    "/api/suite/logistics/rop",
-    "/api/suite/logistics/abc",
-    "/api/suite/negotiation/eval",
-    "/api/suite/tax/rst-compare",
-    "/api/suite/tax/renta-check",
-    "/api/suite/tax/calendar",
-    "/api/suite/okrs/dashboard",
-    "/api/suite/okrs/update",
-    "/api/suite/tax-payment/settle",
-    "/api/suite/tax-payment/pse",
-    "/api/suite/tax-payment/history",
-    "/api/suite/valuation/dcf",
-    "/api/suite/valuation/multiples",
-    "/api/suite/fleet/freight",
-    "/api/suite/biohabits/eval",
-    "/api/suite/biohabits/status",
-    "/api/suite/stock-trading/analyze",
-    "/api/suite/dividends/screen",
-    "/api/suite/dividends/catalog",
-    "/api/suite/reconciliation/audit",
-    "/api/suite/monte-carlo/simulate",
-    "/api/suite/pricing/elasticity",
-    "/api/suite/credit/amortization",
-    "/api/suite/business/canvas-ansoff",
-    "/api/suite/compliance/sagrilaft",
-    "/api/suite/predictive/anticipate",
-    "/api/suite/marketing/unit-economics",
-    "/api/suite/marketing/funnel",
-    "/api/suite/talent/evaluate",
-    "/api/suite/talent/enps",
-    "/api/suite/forex/forward",
-    "/api/suite/esg/evaluate",
-    "/api/suite/treasury/ccc",
-    "/api/suite/treasury/factoring",
-    "/api/suite/finance/dupont-altman",
-    "/api/suite/operations/lean-six-sigma",
-    "/api/suite/market/ticker",
-    "/api/suite/meetings/minutes",
-    "/api/suite/priorities/evaluate",
     "/api/saas/auth/register",
     "/api/saas/auth/login",
     "/api/saas/auth/logout",
@@ -300,31 +236,14 @@ EXEMPT_API_PATHS = {
 
 
 
-HOST_OWNER_ONLY_API_PATHS = {
-    "/api/system/execute",
-    "/api/system/read",
-    "/api/system/search",
-    "/api/system/clean-storage",
-    "/api/system/shutdown",
-    "/api/system/processes",
-    "/api/system/info",
-    "/api/system/optimize-ram",
-    "/api/system/dnd",
-    "/api/system/routines/execute",
-    "/api/brain/memories/remember",
-    "/api/brain/switch",
-    "/api/brain/force",
-    "/api/audit/confirm",
-    "/api/audit/logs",
-    "/api/audit/pending",
-    "/api/audit/request",
-    "/api/google/execute",
-    "/api/google/auth-url",
-    "/api/scheduler/tasks",
-    "/api/scheduler/tasks/trigger",
-    "/api/scheduler/tasks/toggle",
-    "/api/notifications/test",
-}
+# These subsystems operate on one computer and share its local state.
+HOST_ONLY_PREFIXES = (
+    "/api/voice", "/api/system", "/api/audit", "/api/google", "/api/scheduler",
+    "/api/notifications", "/api/credentials", "/api/nfc", "/api/suite",
+    "/api/config", "/api/history", "/api/brain/soul", "/api/brain/memories",
+    "/api/memory", "/api/personality", "/api/code",
+)
+HOST_OWNER_ONLY_API_PATHS = {"/api/brain/switch", "/api/brain/force", "/api/brain/test-models"}
 
 
 @app.middleware("http")
@@ -336,12 +255,22 @@ async def api_auth_middleware(request: Request, call_next):
     path = request.url.path
     clean_path = path.rstrip("/") or "/"
 
+    if settings.LOCAL_ONLY or settings.FREE_ACCESS:
+        allowed_hosts = {"127.0.0.1", "localhost", "::1"}
+        if request.client and request.client.host == "testclient":
+            allowed_hosts.add("testserver")
+        if request.url.hostname not in allowed_hosts:
+            return JSONResponse(status_code=403, content={"error": "Servidor local. Host no autorizado."})
+    origin = request.headers.get("origin")
+    if path.startswith("/api/") and origin and origin not in settings.ALLOWED_ORIGINS:
+        return JSONResponse(status_code=403, content={"error": "Origen no autorizado."})
+
     if settings.FREE_ACCESS and (clean_path == "/api/saas" or clean_path.startswith("/api/saas/")):
         return JSONResponse(status_code=403, content={"ok": False, "freeAccess": True, "error": "Cuentas y monetizacion desactivadas. Usa el asistente en modo libre."})
 
     # Check if request targets an API route that is not exempt
-    is_nfc_path = path.startswith("/api/nfc/")
-    if path.startswith("/api") and not is_nfc_path and path not in EXEMPT_API_PATHS and clean_path not in EXEMPT_API_PATHS:
+    public_link = request.method == "GET" and clean_path.startswith(("/api/nfc/l/", "/api/nfc/files/download/"))
+    if path.startswith("/api") and not public_link and path not in EXEMPT_API_PATHS and clean_path not in EXEMPT_API_PATHS:
         # Preflight OPTIONS requests are handled by CORS middleware
         if request.method != "OPTIONS":
             if not is_authenticated(request):
@@ -354,7 +283,7 @@ async def api_auth_middleware(request: Request, call_next):
                     },
                 )
             is_host_only = clean_path in HOST_OWNER_ONLY_API_PATHS or (
-                clean_path == "/api/brain/soul" and request.method == "POST"
+                any(clean_path == prefix or clean_path.startswith(prefix + "/") for prefix in HOST_ONLY_PREFIXES)
             )
             if is_host_only and not is_owner_or_creator_authenticated(request):
                 return JSONResponse(
@@ -391,7 +320,15 @@ app.include_router(credentials_router)
 app.include_router(nfc_router)
 app.include_router(suite_router)
 app.include_router(saas_router)
+app.include_router(memory_router)
+app.include_router(code_router)
 
+
+
+@app.get("/static/access-mode.js", include_in_schema=False)
+@app.get("/access-mode.js", include_in_schema=False)
+async def access_mode_script():
+    return FileResponse(BASE_DIR / "access-mode.js", media_type="application/javascript", headers={"Cache-Control": "no-store"})
 
 
 # Mount Static Files
@@ -407,6 +344,76 @@ async def health_check():
         "system": "JARVIS / Liseth",
         "version": "2.0.0",
         "database": "sqlite",
+    }
+
+
+@app.get("/api/system/diagnostics", tags=["system"])
+async def runtime_diagnostics():
+    """Inspect runtime state without contacting providers or opening audio devices."""
+    import asyncio
+    import importlib.util
+    import time
+    import psutil
+    from sqlalchemy import text
+    from app.services.action_dispatcher import SYSTEM_TOOL_DECLARATIONS
+    from app.services.background_worker_service import background_worker
+    from app.services.heartbeat_service import heartbeat_service
+    from app.services.microphone_manager import microphone_manager
+    from app.services.voice_engine import voice_engine
+    from app.services.audio_manager import audio_manager
+    from app.services.telegram_service import telegram_service
+    from app.services.brain_router import brain_router
+
+    async def probe_storage():
+        async with engine.connect() as conn:
+            await conn.execute(text("SELECT id FROM user_profiles LIMIT 1"))
+
+    probe_start = time.monotonic()
+    ready = getattr(app.state, "storage_ready", False)
+    try:
+        await asyncio.wait_for(probe_storage(), 2)
+    except Exception:
+        ready = False
+    providers = {provider: bool(getattr(settings, prop)) for provider, prop in (
+        ("gemini", "GEMINI_API_KEY"), ("claude", "ANTHROPIC_API_KEY"),
+        ("groq", "GROQ_API_KEY"), ("openai", "OPENAI_API_KEY"), ("ollama", "OLLAMA_ENABLED"))}
+    from app.services.local_chat import local_chat
+    providers["qwen-local"] = local_chat.installed()
+    jobs = background_worker.list_tasks(limit=256)
+    now = time.monotonic()
+    issues = []
+    if not ready:
+        issues.append({"module": "sqlite", "severity": "alta", "evidence": "storage=false",
+                       "action": "Comprueba permisos de la carpeta data y espacio libre."})
+    if audio_manager.last_error or voice_engine.last_error:
+        issues.append({"module": "voz", "severity": "media", "evidence": "audioError=true",
+                       "action": "Comprueba la voz española y los dispositivos de entrada y salida."})
+    if any(task.status.value == "failed" for task in jobs):
+        issues.append({"module": "tareas", "severity": "media", "evidence": "trabajos fallidos recientes",
+                       "action": "Abre el panel de tareas y revisa el error antes de repetir el trabajo."})
+    cooldowns = sorted({key[0] for key, (_, retry_at) in list(brain_router._provider_failures.items())
+                        if retry_at > now})
+    if cooldowns:
+        issues.append({"module": "proveedores", "severity": "media", "evidence": cooldowns,
+                       "action": "Comprueba la conexión y la cuenta del proveedor. La siguiente consulta reintentará al terminar la espera."})
+    from app.services.diagnostics_service import diagnostics_service
+    subsystems = diagnostics_service.collect_subsystem_health(storage_ready=ready)
+    structured_reports = diagnostics_service.build_structured_reports(subsystems)
+    return {
+        "status": "ready" if ready else "degraded", "storage": ready,
+        "issues": issues, "storageProbeMs": round((now - probe_start) * 1000, 1),
+        "uptimeSeconds": round(now - getattr(app.state, "started_at", now)),
+        "processRssMiB": round(psutil.Process().memory_info().rss / 1048576, 1),
+        "providersConfigured": providers, "voice": voice_engine.state,
+        "microphoneActive": microphone_manager.is_capturing,
+        "audioError": bool(audio_manager.last_error or voice_engine.last_error),
+        "sttInstalled": importlib.util.find_spec("vosk") is not None,
+        "toolsDeclared": len(SYSTEM_TOOL_DECLARATIONS),
+        "jobsPending": sum(t.status.value in ("queued", "running") for t in jobs),
+        "heartbeat": heartbeat_service.is_running, "telegram": telegram_service.is_running,
+        "subsystems": subsystems,
+        "reports": structured_reports,
+        "recentErrorsCount": len(diagnostics_service.get_recent_errors(limit=200)),
     }
 
 
@@ -448,9 +455,3 @@ async def serve_favicon():
     if ico_file.exists():
         return FileResponse(ico_file, media_type="image/x-icon")
     return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-
-@app.get("/access-mode.js", include_in_schema=False)
-async def access_mode_script():
-    return FileResponse(BASE_DIR / "access-mode.js", media_type="application/javascript", headers={"Cache-Control": "no-store"})

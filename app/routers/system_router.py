@@ -7,7 +7,7 @@ import logging
 import socket
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select, delete, update
 
 from app.config import settings
@@ -36,7 +36,7 @@ def get_local_interfaces() -> List[Dict[str, str]]:
 
 
 class HistorySaveRequest(BaseModel):
-    history: List[Dict[str, Any]]
+    history: List[Dict[str, Any]] = Field(max_length=256)
 
 
 class ConfigSaveRequest(BaseModel):
@@ -71,7 +71,7 @@ async def system_status():
         "version": "2.0.0",
         "port": settings.PORT,
         "activeBrain": brain_router.active_brain,
-        "activeModel": brain_router.active_gemini_model,
+        "activeModel": brain_router.active_model,
         "hasApiKey": bool(settings.GEMINI_API_KEY),
         "localIPs": get_local_interfaces(),
     }
@@ -109,7 +109,7 @@ async def get_config():
         "ok": True,
         "apiKeyConfigured": bool(settings.GEMINI_API_KEY),
         "activeBrain": brain_router.active_brain,
-        "activeModel": brain_router.active_gemini_model,
+        "activeModel": brain_router.active_model,
         "personalization": personalization,
         "voiceSettings": {
             "enabled": True,
@@ -385,7 +385,7 @@ async def shutdown_system_endpoint(req: SystemShutdownRequest = SystemShutdownRe
 
 
 class BackgroundTaskCreateRequest(BaseModel):
-    title: str
+    title: str = Field(min_length=1, max_length=240)
     description: Optional[str] = ""
     notifyUser: Optional[bool] = True
 
@@ -404,7 +404,9 @@ async def create_background_task(req: BackgroundTaskCreateRequest):
     from app.services.background_worker_service import background_worker
 
     def _background_job():
-        return f"Tarea '{req.title}' procesada en segundo plano."
+        from app.services.commitment_service import commitment_service
+        record = commitment_service.add_commitment(text=req.title + (" — " + req.description if req.description else ""))
+        return f"Pendiente registrado: {record['id']}"
 
     task = background_worker.submit_task(
         title=req.title,
@@ -481,6 +483,40 @@ async def get_daily_debrief_endpoint():
         "summary": summary,
         "entries": [e.to_dict() for e in entries],
     }
+
+
+@router.get("/system/diagnostics/errors")
+async def get_diagnostics_errors(limit: int = Query(50, ge=1, le=200)):
+    """Returns recent runtime errors captured by centralized telemetry."""
+    from app.services.diagnostics_service import diagnostics_service
+    return {"ok": True, "errors": diagnostics_service.get_recent_errors(limit=limit)}
+
+
+@router.delete("/system/diagnostics/errors")
+async def clear_diagnostics_errors():
+    """Clears buffered runtime error entries."""
+    from app.services.diagnostics_service import diagnostics_service
+    cleared = diagnostics_service.clear_errors()
+    return {"ok": True, "cleared": cleared}
+
+
+@router.get("/system/diagnostics/proposals")
+async def get_optimization_proposals():
+    """Returns structured 6-field manual-approval optimization proposals."""
+    from app.services.diagnostics_service import diagnostics_service
+    subsystems = diagnostics_service.collect_subsystem_health(storage_ready=True)
+    return {
+        "ok": True,
+        "reports": diagnostics_service.build_structured_reports(subsystems),
+        "proposals": diagnostics_service.generate_optimization_proposals(subsystems),
+    }
+
+
+@router.post("/system/diagnostics/watchdog")
+async def trigger_watchdog_recovery():
+    """Runs a bounded watchdog verification and recovery pass."""
+    from app.services.diagnostics_service import diagnostics_service
+    return diagnostics_service.run_watchdog_check()
 
 
 

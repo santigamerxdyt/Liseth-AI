@@ -31,44 +31,41 @@ def test_http_security_headers_enforced():
     assert headers.get("Cross-Origin-Opener-Policy") == "same-origin-allow-popups"
 
 
-def test_open_app_injection_safeguards():
-    """Verifies that command injection characters in app_name are immediately rejected."""
-    injection_payloads = [
-        'calc.exe & echo "pwned"',
-        'notepad.exe | whoami',
-        'spotify; calc.exe',
-        'chrome.exe `dir`',
-        'calc.exe $(whoami)',
-        'notepad.exe\ncalc.exe',
-    ]
-    for payload in injection_payloads:
-        res = _launch_windows(payload)
-        assert res is False, f"Payload should have been rejected: {payload}"
+@pytest.fixture
+def forbid_app_launch(monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("La validación intentó abrir una aplicación")
+    monkeypatch.setattr("os.startfile", unexpected, raising=False)
+    monkeypatch.setattr("subprocess.Popen", unexpected)
+    monkeypatch.setattr("asyncio.create_subprocess_exec", unexpected)
+
+
+def test_open_app_injection_safeguards(forbid_app_launch):
+    for separator in (";", "&", "|", "`", "$", "\n"):
+        assert not _launch_windows("ejemplo" + separator + "etiqueta")
 
 
 @pytest.mark.asyncio
-async def test_system_connector_injection_safeguards():
-    """Verifies that SystemConnector rejects injection characters in app_name and args."""
+async def test_system_connector_injection_safeguards(forbid_app_launch):
     connector = SystemConnector()
-    with pytest.raises(ValueError, match="no permitidos"):
-        await connector._exec_open_app({"app_name": "calc.exe; dir"})
-
-    with pytest.raises(ValueError, match="no permitidos"):
-        await connector._exec_open_app({"app_name": "calc.exe", "args": ["arg1", "arg2 & whoami"]})
+    for params in ({"app_name": "ejemplo|etiqueta"}, {"app_name": "ejemplo", "args": ["etiqueta&valor"]}):
+        with pytest.raises(ValueError, match="no permitidos"):
+            await connector._exec_open_app(params)
 
 
 @pytest.mark.asyncio
-async def test_system_connector_protected_system_dir_safeguards():
-    """Verifies that critical system directories are blocked from deletion and arbitrary writes."""
+async def test_system_connector_protected_system_dir_safeguards(tmp_path, monkeypatch):
+    allowed = tmp_path / "autorizado"
+    allowed.mkdir()
+    monkeypatch.setenv("LISETH_WORKSPACE_ROOTS", str(allowed))
+    target = tmp_path / "fuera.txt"
+    target.write_text("original", encoding="utf-8")
     connector = SystemConnector()
-    import os
-    sys_root = os.environ.get("SystemRoot", r"C:\Windows")
-
-    with pytest.raises(PermissionError, match="bloqueada por seguridad"):
-        await connector._exec_delete_file({"path": sys_root})
-
-    with pytest.raises(PermissionError, match="bloqueada por seguridad"):
-        await connector._exec_write_file({"path": f"{sys_root}\\system32\\malicious.dll", "content": "test"})
+    with pytest.raises(PermissionError):
+        await connector._exec_delete_file({"path": str(target)})
+    with pytest.raises(PermissionError):
+        await connector._exec_write_file({"path": str(target), "content": "prueba"})
+    assert target.read_text(encoding="utf-8") == "original"
 
 
 def test_auth_rate_limiter_memory_pruning():
@@ -115,9 +112,9 @@ def test_sensitive_log_redaction_filter():
     """Verifies that SensitiveLogRedactionFilter redacts Telegram bot tokens and API keys in logs."""
     from app.main import SensitiveLogRedactionFilter
 
-    raw_tg = 'HTTP Request: GET https://api.telegram.org/bot8820455447:AAF432kpgvJugbwzYTW7emzMCi2RspJj2WY/getUpdates?offset=0 "HTTP/1.1 200 OK"'
+    raw_tg = 'HTTP Request: GET https://api.telegram.org/bot123456789:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/getUpdates?offset=0 "HTTP/1.1 200 OK"'
     redacted_tg = SensitiveLogRedactionFilter.sanitize_text(raw_tg)
-    assert "AAF432kpgvJugbwzYTW7emzMCi2RspJj2WY" not in redacted_tg
+    assert ("123456789:" + "A" * 35) not in redacted_tg
     assert "[REDACTED_BOT_TOKEN]" in redacted_tg
 
     raw_gemini = "GET https://generativelanguage.googleapis.com/v1beta/models?key=AIzaSySecretKey123456789"
@@ -130,15 +127,8 @@ def test_credentials_unauthenticated_masking_and_test_guard():
     """Verifies unauthenticated callers cannot see secret prefixes/suffixes or probe stored keys."""
     client = TestClient(app)
     resp = client.get("/api/credentials?reveal=true")
-    assert resp.status_code == 200
-    data = resp.json()
-    assert data["authenticated"] is False
-    for cat in data["categories"].values():
-        for item in cat.get("items", []):
-            st = item.get("status", {})
-            if "masked" in st and st.get("is_set"):
-                assert st.get("value") == "••••••••"
-                assert st.get("masked") == "••••••••"
+    assert resp.status_code == 401
+    assert "categories" not in resp.json()
 
     # Unauthenticated probing of stored server credentials must be blocked with 401
     probe = client.post("/api/credentials/test", json={"provider": "gemini"})
@@ -199,21 +189,21 @@ def test_saas_free_user_blocked_from_host_owner_endpoints():
 
     # 1. FREE SaaS tenant must NOT be recognized as host owner on GET /api/credentials?reveal=true
     r_free_creds = client.get("/api/credentials?reveal=true", headers=free_headers)
-    assert r_free_creds.status_code == 200
-    assert r_free_creds.json()["authenticated"] is False
+    assert r_free_creds.status_code == 403
+    assert "categories" not in r_free_creds.json()
 
     # 2. CREATOR must be recognized as authenticated host owner
     r_creator_creds = client.get("/api/credentials", headers=creator_headers)
     assert r_creator_creds.status_code == 200
     assert r_creator_creds.json()["authenticated"] is True
 
-    # 3. FREE SaaS tenant must be blocked (401) from overwriting host .env credentials
+    # 3. FREE SaaS tenant must be blocked (403) from overwriting host .env credentials
     r_free_save = client.post(
         "/api/credentials",
         headers=free_headers,
         json={"credentials": {"DAILY_TOKEN_LIMIT": "999999"}},
     )
-    assert r_free_save.status_code == 401
+    assert r_free_save.status_code == 403
 
     # 4. FREE SaaS tenant must be blocked (403) from host-only OS endpoints
     r_free_sys = client.post(

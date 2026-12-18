@@ -138,8 +138,9 @@ async def test_action_dispatcher_system_monitor():
 
 
 @pytest.mark.asyncio
-async def test_action_dispatcher_desktop_control():
+async def test_action_dispatcher_desktop_control(tmp_path, monkeypatch):
     """Verifies desktop stats/listing tools."""
+    monkeypatch.setattr("app.actions.desktop._get_desktop", lambda: tmp_path)
     res = await action_dispatcher.execute_tool("desktop_control", {"action": "stats"})
     assert isinstance(res, str)
     assert len(res) > 0
@@ -160,10 +161,15 @@ async def test_action_dispatcher_background_monitor():
 
 
 @pytest.mark.asyncio
-async def test_action_dispatcher_file_controller_safe():
+async def test_action_dispatcher_file_controller_safe(monkeypatch):
     """Verifies file operations in a safe sandboxed temp folder."""
     import tempfile
     with tempfile.TemporaryDirectory() as tmpdir:
+        monkeypatch.setenv("LISETH_WORKSPACE_ROOTS", tmpdir)
+        def trash(target):
+            target.rename(target.with_suffix(".trashed"))
+            return "Archivo trasladado a la papelera de prueba"
+        monkeypatch.setattr("app.actions.file_controller._safe_trash", trash)
         test_file = os.path.join(tmpdir, "liseth_test.txt")
 
         # Create file
@@ -190,17 +196,23 @@ async def test_action_dispatcher_file_controller_safe():
 
 
 @pytest.mark.asyncio
-async def test_brain_router_direct_intent_zero_latency():
+async def test_brain_router_direct_intent_zero_latency(monkeypatch):
     """Verifies that direct intents return immediately in generate_response without external network calls."""
     import time
+    from app.services.audit_manager import audit_manager
+    from unittest.mock import AsyncMock
+    launch = AsyncMock(side_effect=AssertionError("Lanzamiento sin confirmación"))
+    monkeypatch.setattr(action_dispatcher, "execute_tool", launch)
     t0 = time.time()
-    res = await brain_router.generate_response(prompt="abre la calculadora")
+    res = await brain_router.generate_response(prompt="abre la calculadora", allow_host_tools=True)
     elapsed = time.time() - t0
 
     assert res["brain"] == "native-automation"
     assert res["model"] == "direct-intent"
-    assert len(res["executedTools"]) > 0
-    assert res["executedTools"][0]["name"] == "open_app"
+    assert res["executedTools"] == []
+    pending, = res["confirmations"]
+    await audit_manager.resolve_confirmation(pending["id"], approved=False)
+    launch.assert_not_awaited()
     # Should execute in less than 2.0s
     assert elapsed < 2.0
 
@@ -256,10 +268,17 @@ async def test_clipboard_helper_detection_and_action(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_computer_settings_media_controls():
+async def test_computer_settings_media_controls(monkeypatch):
     """Verifies that media controls and Spotify handler return cleanly."""
     from app.actions.computer_settings import media_play_pause, media_next, media_prev, media_stop
 
+    import ctypes
+    from unittest.mock import Mock
+    events = Mock()
+    if os.name == "nt":
+        monkeypatch.setattr(ctypes.windll.user32, "keybd_event", events)
+    import app.actions.computer_settings as controls
+    monkeypatch.setattr(controls, "pyautogui", Mock(), raising=False)
     # 1. Direct function executions
     res_pp = media_play_pause()
     assert isinstance(res_pp, str)
@@ -273,6 +292,8 @@ async def test_computer_settings_media_controls():
     res_stp = media_stop()
     assert isinstance(res_stp, str)
 
+    if os.name == "nt":
+        assert [c.args[0] for c in events.call_args_list] == [0xB3, 0xB3, 0xB0, 0xB0, 0xB1, 0xB1, 0xB2, 0xB2]
     # 2. Action dispatcher execution
     disp_res = await action_dispatcher.execute_tool("computer_settings", {"action": "media_play_pause"})
     assert isinstance(disp_res, str)
@@ -314,14 +335,18 @@ async def test_gmail_smart_inbox_summary():
 
 
 @pytest.mark.asyncio
-async def test_action_dispatcher_shutdown_app():
+async def test_action_dispatcher_shutdown_app(monkeypatch):
     """Verifies that shutdown_app returns sweet farewell and handles parameters."""
+    from unittest.mock import Mock
+    shutdown = Mock(return_value="Hasta luego, señor Santiago. Cerrando la aplicación")
+    monkeypatch.setattr("app.actions.system_shutdown.shutdown_liseth", shutdown)
     res = await action_dispatcher.execute_tool(
         "shutdown_app",
         {"delay_seconds": 0.1, "execute_exit": False}
     )
     assert "Hasta luego, señor Santiago" in res
     assert "Cerrando la aplicación" in res
+    shutdown.assert_called_once_with(delay_seconds=0.1, execute_exit=False)
 
 
 

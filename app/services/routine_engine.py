@@ -116,8 +116,9 @@ class RoutineEngine:
         try:
             from app.actions.weather_report import fetch_weather_report
             wdata = fetch_weather_report("Bogotá")
-            wsum = wdata.get("summary", "Clima templado en Bogotá.")
-            steps.append(RoutineStepResult("Pronóstico del Clima", True, wsum, time.time() - t0))
+            available = bool(wdata.get("ok") and wdata.get("summary"))
+            wsum = wdata["summary"] if available else "Pronóstico no disponible."
+            steps.append(RoutineStepResult("Pronóstico del Clima", available, wsum, time.time() - t0))
         except Exception as e:
             steps.append(RoutineStepResult("Pronóstico del Clima", False, str(e), time.time() - t0))
 
@@ -151,7 +152,7 @@ class RoutineEngine:
         try:
             from app.actions.deep_work import deep_work_manager
             res_dw = deep_work_manager.start_session(duration_minutes=50, task="Sesión de enfoque profundo")
-            steps.append(RoutineStepResult("Modo Trabajo Profundo (Pomodoro)", True, res_dw, time.time() - t0))
+            steps.append(RoutineStepResult("Modo Trabajo Profundo (Pomodoro)", res_dw.get("status") == "started", res_dw["message"], time.time() - t0))
         except Exception as e:
             steps.append(RoutineStepResult("Modo Trabajo Profundo (Pomodoro)", False, str(e), time.time() - t0))
 
@@ -206,11 +207,15 @@ class RoutineEngine:
             "wrap_up": "Rutina de Cierre de Jornada",
         }.get(routine_name, f"Rutina '{routine_name}'")
 
-        lines = [f"✨ **{r_display} ejecutada exitosamente, señor Santiago:**\n"]
+        complete = all(step.success for step in step_results)
+        outcome = "ejecutada exitosamente" if complete else "terminó con incidencias"
+        lines = [f"**{r_display} {outcome}**\n"]
         for s in step_results:
             icon = "✅" if s.success else "⚠️"
             lines.append(f"{icon} **{s.step_name}**: {s.output}")
 
+        if not complete:
+            return "\n".join(lines)
         if routine_name in ("morning", "matutina", "mañana"):
             lines.append("\nSu equipo y entorno se encuentran preparados para una excelente jornada.")
         elif routine_name in ("focus", "work", "trabajo"):

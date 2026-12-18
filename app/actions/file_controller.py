@@ -90,20 +90,14 @@ def _restore_from_trash(original: Path) -> str:
             f"automatically, but it is there and can be restored by hand.")
 
 
-_SAFE_ROOTS: list[Path] = [
-    Path.home(),
-]
-
-def _is_safe_path(target: Path) -> bool:
-    """Is the given path inside _SAFE_ROOTS? If not, reject the operation."""
+def _is_safe_path(target: Path, *, write=True) -> bool:
+    from app.core.workspaces import workspace_path
     try:
-        resolved = target.resolve()
-        return any(
-            resolved == root.resolve() or resolved.is_relative_to(root.resolve())
-            for root in _SAFE_ROOTS
-        )
-    except Exception:
+        workspace_path(target, write=write)
+        return True
+    except (OSError, ValueError):
         return False
+
 
 def _get_desktop() -> Path:
     if _OS == "Linux":
@@ -198,7 +192,7 @@ def _safe_trash(target: Path) -> str:
 def list_files(path: str = "desktop", show_hidden: bool = False) -> str:
     try:
         target = _resolve_path(path)
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=False):
             return f"Access denied: {target}"
         if not target.exists():
             return f"Path not found: {target}"
@@ -207,6 +201,8 @@ def list_files(path: str = "desktop", show_hidden: bool = False) -> str:
 
         items = []
         for item in sorted(target.iterdir()):
+            if not _is_safe_path(item, write=False):
+                continue
             if not show_hidden and item.name.startswith("."):
                 continue
             if item.is_dir():
@@ -314,6 +310,8 @@ def move_file(path: str, name: str = "", destination: str = "") -> str:
         if dst.is_dir():
             dst = dst / src.name
 
+        if not _is_safe_path(dst) or dst.exists():
+            return "Choose a new destination inside an authorized workspace."
         dst.parent.mkdir(parents=True, exist_ok=True)
         origin = src.resolve()
         shutil.move(str(src), str(dst))
@@ -343,9 +341,13 @@ def copy_file(path: str, name: str = "", destination: str = "") -> str:
         if dst.is_dir():
             dst = dst / src.name
 
+        if not _is_safe_path(dst) or dst.exists():
+            return "Choose a new destination inside an authorized workspace."
         dst.parent.mkdir(parents=True, exist_ok=True)
 
         if src.is_dir():
+            if any(not _is_safe_path(item) or item.is_symlink() or (hasattr(item, "is_junction") and item.is_junction()) for item in src.rglob("*")):
+                return "The directory contains restricted files or links."
             shutil.copytree(str(src), str(dst))
         else:
             shutil.copy2(str(src), str(dst))
@@ -356,7 +358,7 @@ def copy_file(path: str, name: str = "", destination: str = "") -> str:
             if not _copy.exists():
                 return f"The copy '{_copy.name}' is already gone."
             if _copy.is_dir():
-                shutil.rmtree(_copy)
+                return "Undo the directory copy manually to preserve subsequent changes."
             else:
                 _copy.unlink()
             return f"Removed the copy in {_copy.parent.name}/."
@@ -380,6 +382,8 @@ def rename_file(path: str, name: str = "", new_name: str = "") -> str:
             return "No new name provided."
 
         new_path = target.parent / new_name
+        if Path(new_name).name != new_name or not _is_safe_path(new_path):
+            return "Choose a filename inside the current directory."
         if new_path.exists():
             return f"A file named '{new_name}' already exists here."
 
@@ -397,16 +401,18 @@ def read_file(path: str, name: str = "", max_chars: int = 4000) -> str:
     try:
         base   = _resolve_path(path)
         target = (base / name) if name else base
-        if not _is_safe_path(target):
+        if not _is_safe_path(target, write=False):
             return f"Access denied: {target}"
         if not target.exists():
             return f"File not found: {target.name}"
         if not target.is_file():
             return f"Not a file: {target.name}"
 
-        content = target.read_text(encoding="utf-8", errors="ignore")
-        if len(content) > max_chars:
-            content = content[:max_chars] + f"\n\n[Truncated — {len(content)} total chars]"
+        limit = min(max(int(max_chars), 1), 50000)
+        with target.open(encoding="utf-8", errors="ignore") as stream:
+            content = stream.read(limit + 1)
+        if len(content) > limit:
+            content = content[:limit] + "\n\n[Truncated]"
         return content
 
     except Exception as e:
@@ -454,21 +460,13 @@ def find_files(name: str = "", extension: str = "",
                path: str = "home", max_results: int = 20) -> str:
     try:
         search_path = _resolve_path(path)
-        if not _is_safe_path(search_path):
+        if not _is_safe_path(search_path, write=False):
             return f"Access denied: {search_path}"
         if not search_path.exists():
             return f"Search path not found: {path}"
 
         results    = []
-        dir_count  = 0
-        max_dirs   = 500  # performance + safety limit
-
-        for item in search_path.rglob("*"):
-            if item.is_dir():
-                dir_count += 1
-                if dir_count > max_dirs:
-                    break
-                continue
+        for item in _visible_files(search_path):
             if not item.is_file():
                 continue
             if extension and item.suffix.lower() != extension.lower():
@@ -490,17 +488,31 @@ def find_files(name: str = "", extension: str = "",
         return f"Search error: {e}"
 
 
+def _visible_files(root: Path):
+    for visited, (folder, dirs, names) in enumerate(os.walk(root)):
+        if visited >= 500:
+            return
+        base = Path(folder)
+        dirs[:] = [name for name in dirs if not (base / name).is_symlink()
+                   and not (hasattr(Path, "is_junction") and (base / name).is_junction())
+                   and _is_safe_path(base / name, write=False)]
+        for name in names:
+            path = base / name
+            if _is_safe_path(path, write=False):
+                yield path
+
+
 def get_largest_files(path: str = "downloads", count: int = 10) -> str:
     count = min(count, 50)  # maksimum 50
     try:
         search_path = _resolve_path(path)
-        if not _is_safe_path(search_path):
+        if not _is_safe_path(search_path, write=False):
             return f"Access denied: {search_path}"
         if not search_path.exists():
             return f"Path not found: {path}"
 
         files = []
-        for item in search_path.rglob("*"):
+        for item in _visible_files(search_path):
             if item.is_file():
                 try:
                     files.append((item.stat().st_size, item))
@@ -569,8 +581,11 @@ def organize_desktop() -> str:
                     target_dir = desktop / folder
                     break
 
-            target_dir.mkdir(exist_ok=True)
             new_path = target_dir / item.name
+            if not _is_safe_path(item) or not _is_safe_path(new_path):
+                skipped.append(item.name)
+                continue
+            target_dir.mkdir(exist_ok=True)
 
             if new_path.exists():
                 skipped.append(item.name)

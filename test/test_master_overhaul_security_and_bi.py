@@ -155,29 +155,34 @@ def test_multitenant_file_isolation_bola_protection():
     h2 = {"X-SaaS-Token": u2["token"]}
 
     # User 1 uploads a private document
-    up = client.post(
-        "/api/upload",
-        headers=h1,
-        files={"file": ("confidencial_u1.txt", io.BytesIO(b"Secreto Financiero Tenant 1"), "text/plain")},
-    )
-    assert up.status_code == 200
-    up_json = up.json()
-    stored_filename = (up_json.get("file") or {}).get("name") or up_json.get("filename")
-    assert stored_filename
+    try:
+        up = client.post(
+            "/api/upload",
+            headers=h1,
+            files={"file": ("confidencial_u1.txt", io.BytesIO(b"Secreto Financiero Tenant 1"), "text/plain")},
+        )
+        assert up.status_code == 200
+        up_json = up.json()
+        stored_filename = (up_json.get("file") or {}).get("name") or up_json.get("filename")
+        assert stored_filename
 
-    # User 1 sees and downloads their file
-    list_u1 = client.get("/api/files", headers=h1)
-    assert list_u1.status_code == 200
-    assert any(f["name"] == stored_filename for f in list_u1.json()["files"])
-    dl_u1 = client.get(f"/api/files/{stored_filename}", headers=h1)
-    assert dl_u1.status_code == 200
+        # User 1 sees and downloads their file
+        list_u1 = client.get("/api/files", headers=h1)
+        assert list_u1.status_code == 200
+        assert any(f["name"] == stored_filename for f in list_u1.json()["files"])
+        dl_u1 = client.get(f"/api/files/{stored_filename}", headers=h1)
+        assert dl_u1.status_code == 200
 
-    # User 2 CANNOT see or download User 1's file (BOLA protection)
-    list_u2 = client.get("/api/files", headers=h2)
-    assert list_u2.status_code == 200
-    assert not any(f["name"] == stored_filename for f in list_u2.json()["files"])
-    dl_u2 = client.get(f"/api/files/{stored_filename}", headers=h2)
-    assert dl_u2.status_code in (403, 404)
+        # User 2 CANNOT see or download User 1's file (BOLA protection)
+        list_u2 = client.get("/api/files", headers=h2)
+        assert list_u2.status_code == 200
+        assert not any(f["name"] == stored_filename for f in list_u2.json()["files"])
+        dl_u2 = client.get(f"/api/files/{stored_filename}", headers=h2)
+        assert dl_u2.status_code in (403, 404)
+    finally:
+        from app.config import settings
+        for leaked in settings.UPLOADS_DIR.glob("*confidencial_u1.txt"):
+            leaked.unlink(missing_ok=True)
 
 
 def test_credit_ledger_topup_and_creator_business_intelligence():

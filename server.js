@@ -80,7 +80,8 @@ try {
 }
 
 const PORT = parseInt(process.env.PORT, 10) || 3000;
-const HOST = process.env.HOST || '127.0.0.1'; // Requisito 3: Por defecto 127.0.0.1 (local exclusivo)
+const localOnly = FREE_ACCESS || !['false', '0', 'no'].includes((process.env.LOCAL_ONLY || 'true').toLowerCase());
+const HOST = localOnly ? '127.0.0.1' : process.env.HOST || '127.0.0.1'; // Requisito 3: Por defecto 127.0.0.1 (local exclusivo)
 const DATA_DIR = path.join(__dirname, 'data');
 const DB_FILE = path.join(DATA_DIR, 'liseth_db.json');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
@@ -321,10 +322,10 @@ function getSafeOrigin(req) {
   const reqOrigin = req.headers.origin;
   const host = req.headers.host;
   if (!reqOrigin) return null;
-  // Permitir solo si el origen coincide con el host actual
-  if (reqOrigin.includes(host) || reqOrigin.includes('localhost') || reqOrigin.includes('127.0.0.1')) {
-    return reqOrigin;
-  }
+  try {
+    const origin = new URL(reqOrigin);
+    if (['http:', 'https:'].includes(origin.protocol) && origin.host === host && origin.origin === reqOrigin) return reqOrigin;
+  } catch { return null; }
   return null;
 }
 
@@ -471,7 +472,14 @@ function synthesizeOpenAI(text, voiceName, apiKey, res, clientReq = null) {
 
 // Creación del servidor HTTP
 const server = http.createServer(async (req, res) => {
-  const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  let parsedUrl;
+  try { parsedUrl = new URL(req.url, 'http://localhost'); }
+  catch { return sendJson(res, 400, { error: 'URL inválida.' }); }
+  if (localOnly && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host || '')) {
+    return sendJson(res, 403, { error: 'Host no autorizado.' });
+  }
+  if (req.headers.origin && !getSafeOrigin(req)) return sendJson(res, 403, { error: 'Origen no autorizado.' });
+
   const pathname = parsedUrl.pathname;
   const method = req.method;
   const clientIp = req.socket.remoteAddress || '127.0.0.1';
@@ -551,7 +559,8 @@ const server = http.createServer(async (req, res) => {
   // Excepciones públicas: /api/auth/* y webhooks de mensajería (/api/webhook/*)
   const isPublicApi = pathname.startsWith('/api/auth/') || pathname.startsWith('/api/webhook/');
 
-  if (pathname.startsWith('/api') && !isPublicApi && !FREE_ACCESS) {
+  const privateDownload = pathname.startsWith('/uploads/') || pathname.startsWith('/archivos_creados/');
+  if ((pathname.startsWith('/api') || privateDownload) && !isPublicApi && !FREE_ACCESS) {
     const cookies = Auth.parseCookies(req);
     const authHeader = req.headers.authorization;
     const queryToken = parsedUrl.searchParams.get('token');
@@ -580,7 +589,7 @@ const server = http.createServer(async (req, res) => {
     let voice = parsedUrl.searchParams.get('voice') || 'es-MX-DaliaNeural';
     let rate = parsedUrl.searchParams.get('rate') || '+5%';
     let pitch = parsedUrl.searchParams.get('pitch') || '+15Hz';
-    let provider = parsedUrl.searchParams.get('provider') || 'edge';
+    let provider = parsedUrl.searchParams.get('provider') || (method === 'POST' ? 'windows' : 'edge');
 
     if (method === 'POST') {
       try {
@@ -590,18 +599,26 @@ const server = http.createServer(async (req, res) => {
         if (body.rate) rate = body.rate;
         if (body.pitch) pitch = body.pitch;
         if (body.provider) provider = body.provider;
-      } catch (e) {}
+      } catch {
+        return sendJson(res, 400, { error: 'Solicitud de voz inválida.' }, {}, req);
+      }
     }
 
-    if (!text.trim()) {
-      return sendJson(res, 400, { error: 'El parámetro text es requerido' }, {}, req);
+    if (typeof text !== 'string' || !text.trim() || text.length > 2000) {
+      return sendJson(res, 400, { error: 'El texto debe tener entre 1 y 2000 caracteres.' }, {}, req);
+    }
+    if (provider === 'windows') {
+      return sendJson(res, 503, { error: 'La voz local de Windows requiere iniciar Liseth con INICIAR_WEB.bat.' }, {}, req);
+    }
+    if (!['edge', 'openai', 'elevenlabs'].includes(provider)) {
+      return sendJson(res, 422, { error: 'Proveedor de voz desconocido.' }, {}, req);
     }
 
     const db = readDatabase();
 
     // 1. ElevenLabs
     if (provider === 'elevenlabs') {
-      const apiKey = db.config?.elevenLabsKey || parsedUrl.searchParams.get('key');
+      const apiKey = db.config?.elevenLabsKey;
       if (!apiKey) {
         return sendJson(res, 401, { error: 'Se requiere una API Key de ElevenLabs configurada en Ajustes.' }, {}, req);
       }
@@ -610,7 +627,7 @@ const server = http.createServer(async (req, res) => {
 
     // 2. OpenAI TTS
     if (provider === 'openai') {
-      const apiKey = db.config?.openAiKey || parsedUrl.searchParams.get('key');
+      const apiKey = db.config?.openAiKey;
       if (!apiKey) {
         return sendJson(res, 401, { error: 'Se requiere una API Key de OpenAI configurada en Ajustes.' }, {}, req);
       }
@@ -625,7 +642,7 @@ const server = http.createServer(async (req, res) => {
         const ttsHeaders = {
           'Content-Type': 'audio/mpeg',
           'Content-Length': audioBuffer.length,
-          'Cache-Control': 'public, max-age=86400'
+          'Cache-Control': 'no-store'
         };
         if (safeOrigin) {
           ttsHeaders['Access-Control-Allow-Origin'] = safeOrigin;
@@ -1229,7 +1246,11 @@ const server = http.createServer(async (req, res) => {
       const safeName = path.basename(rawName).replace(/[^a-zA-Z0-9_\.\-\(\)\s]/g, '_');
       const filePath = path.join(CREATED_FILES_DIR, safeName);
       
-      fs.writeFileSync(filePath, body.content, 'utf-8');
+      if (typeof body.content !== 'string') return sendJson(res, 400, {error: 'Se requiere texto.'});
+      if (!['', '.txt', '.md', '.csv', '.tsv', '.json', '.xml', '.yaml', '.yml', '.html', '.css', '.js', '.ts', '.py', '.c', '.cpp', '.java', '.ini', '.toml'].includes(path.extname(safeName).toLowerCase()))
+        return sendJson(res, 422, {error: 'Para crear documentos de Office o PDF, inicia Liseth con INICIAR_WEB.bat.'});
+      if (fs.existsSync(filePath)) return sendJson(res, 409, {error: 'El archivo ya existe. Elige otro nombre.'});
+      fs.writeFileSync(filePath, body.content, { encoding: 'utf8', flag: 'wx' });
 
       const db = readDatabase();
       if (!db.generated_files) db.generated_files = [];

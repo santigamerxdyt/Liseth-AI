@@ -3859,18 +3859,19 @@ class SaasPlatformService:
         Stripe-compatible webhook processor with HMAC signature validation and idempotency.
         Handles payment success, failed payments (activating a 5-day grace period), and cancellations.
         """
+        import stripe
+
+        webhook_secret = settings.STRIPE_WEBHOOK_SECRET
+        if not webhook_secret:
+            raise HTTPException(status_code=503, detail="La recepción de pagos no está configurada.")
+        if not signature_header:
+            raise HTTPException(status_code=400, detail="Falta la firma del webhook.")
+        try:
+            stripe.WebhookSignature.verify_header(raw_body.decode("utf-8"), signature_header, webhook_secret,
+                                                  tolerance=stripe.Webhook.DEFAULT_TOLERANCE)
+        except (UnicodeError, stripe.SignatureVerificationError):
+            raise HTTPException(status_code=400, detail="Firma del webhook inválida.")
         await self.ensure_seeded(db)
-        webhook_secret = getattr(settings, "STRIPE_WEBHOOK_SECRET", "") or ""
-        if webhook_secret:
-            if not signature_header:
-                raise HTTPException(status_code=400, detail="Falta cabecera de firma del webhook (Stripe-Signature).")
-            expected_sig = hmac.new(
-                webhook_secret.encode("utf-8"),
-                raw_body,
-                hashlib.sha256,
-            ).hexdigest()
-            if not hmac.compare_digest(signature_header.strip(), expected_sig):
-                raise HTTPException(status_code=400, detail="Firma criptográfica del webhook inválida.")
 
         event_id = str(event_payload.get("id") or "").strip()
         event_type = str(event_payload.get("type") or "").strip()
@@ -4497,7 +4498,7 @@ class SaasPlatformService:
         project_name = str(saved.get("projectName") or getattr(settings, "FIREBASE_PROJECT_NAME", "liseth-saas-ai") or "liseth-saas-ai").strip()
         project_id = str(saved.get("projectId") or getattr(settings, "FIREBASE_PROJECT_ID", "liseth-saas-ai") or "liseth-saas-ai").strip()
         project_number = str(saved.get("projectNumber") or saved.get("messagingSenderId") or getattr(settings, "FIREBASE_PROJECT_NUMBER", "353398586852") or "353398586852").strip()
-        api_key = str(saved.get("apiKey") or getattr(settings, "FIREBASE_API_KEY", "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q") or "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q").strip()
+        api_key = str(saved.get("apiKey") or getattr(settings, "FIREBASE_API_KEY", "") or "").strip()
         auth_domain = str(saved.get("authDomain") or getattr(settings, "FIREBASE_AUTH_DOMAIN", "") or f"{project_id}.firebaseapp.com").strip()
         storage_bucket = str(saved.get("storageBucket") or getattr(settings, "FIREBASE_STORAGE_BUCKET", "") or f"{project_id}.firebasestorage.app").strip()
         messaging_sender_id = str(saved.get("messagingSenderId") or project_number or "353398586852").strip()
@@ -4507,7 +4508,7 @@ class SaasPlatformService:
 
         return {
             "ok": True,
-            "isLinked": True,
+            "isLinked": bool(api_key),
             "hasClientSdkKey": bool(api_key),
             "projectName": project_name,
             "projectId": project_id,
@@ -4547,7 +4548,7 @@ class SaasPlatformService:
         raw_bucket = str(config_data.get("storageBucket") or f"{project_id}.firebasestorage.app").strip()
         storage_bucket = _re.sub(r"[^a-zA-Z0-9._-]", "", raw_bucket)[:128] or f"{project_id}.firebasestorage.app"
         raw_key = str(config_data.get("apiKey") if config_data.get("apiKey") is not None else current["apiKey"]).strip()
-        api_key = _re.sub(r"[^a-zA-Z0-9._-]", "", raw_key)[:128] or "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q"
+        api_key = _re.sub(r"[^a-zA-Z0-9._-]", "", raw_key)[:128] or ""
         raw_app_id = str(config_data.get("appId") or current.get("appId") or "1:353398586852:web:8a548c1b56e8948b065bf1").strip()
         app_id = _re.sub(r"[^a-zA-Z0-9:_-]", "", raw_app_id)[:128] or "1:353398586852:web:8a548c1b56e8948b065bf1"
         raw_meas_id = str(config_data.get("measurementId") or current.get("measurementId") or "G-33Y6VVGX3K").strip()

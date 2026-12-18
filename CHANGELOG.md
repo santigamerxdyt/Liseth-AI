@@ -5,6 +5,38 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 
 ---
 
+## [4.0.0] - 2026-12-18
+
+### Añadido y Reconstruido (Auditoría Integral, Modularización, Estabilidad 24/7 y Seguridad)
+- **Orquestador Multimodelo (`app/services/model_orchestrator.py`, `brain_router.py`)**:
+  - Clasificación de consultas por complejidad (`light` / `medium` / `heavy`) y compresión automática de historiales largos mediante `token_optimizer_service`.
+  - Coalescencia de solicitudes concurrentes idénticas, reutilización del cliente HTTP compartido (`self.get_client()`) en todos los proveedores (Gemini, Claude, Groq, OpenAI, Ollama) y verificación de respuestas incompletas/truncadas (`max_tokens`, `length`, bloques de código sin cerrar).
+- **Personalidad Dinámica Configurable (`app/services/personality.py`, `soul_service.py`, `hermes_adapter.py`, `app/routers/memory_router.py`)**:
+  - Perfiles contextuales completos (`auto`, `profesional`, `técnica`, `amistosa`, `creativa`, `divertida`, `dulce`, `juguetona`, `académica`, `ejecutiva`) con detección automática ponderada, persistencia en `data/personality_config.json`, control de temperatura y endpoints `GET/POST /api/personality`.
+- **Memoria Inteligente por Ámbitos (`app/services/memory_service.py`, `app/routers/memory_router.py`)**:
+  - Almacenamiento SQLite separado en 8 ámbitos (`conversation`, `short_term` con TTL, `long_term`, `preference`, `project`, `technical`, `pending_task`, `action_history`), aislamiento estricto entre proyectos, filtrado de relleno y redacción automática de secretos (`API keys`, `JWT`, claves privadas).
+- **Reparación Crítica del Sistema de Voz (`app/services/local_speech.py`, `audio_manager.py`, `voice_engine.py`, `tts_router.py`, `voice_router.py`)**:
+  - Eliminada la excepción Win32 COM SEH `0xe0000002` en Windows SAPI5 reemplazando el parser XML `<pitch>` por `SVSFDefault (0)` + ajuste de tono opcional seguro vía `ffmpeg` subproceso.
+  - Exposición honesta de voces verificadas y sus licencias en `GET /api/tts/voices`, calibración real de ruido ambiente (`POST /api/voice/calibrate`) y control de volumen/tasa/tono (`GET/POST /api/voice/config`).
+- **Seguridad y Conectores Reales (`app/connectors/google_workspace.py`, `google_router.py`, `action_dispatcher.py`, `legacy_gemini_bridge.py`, `send_message.py`, `open_app.py`)**:
+  - Eliminada la simulación falsa `"executed": True` en Google Workspace: intercambio OAuth2 real y llamadas REST a Gmail/Calendar/Tasks/Drive o reporte honesto `requiresAuth: True` si falta autorización.
+  - Política de permisos de 5 niveles (`read`, `write`, `execute`, `sensitive`, `destructive`) en `ActionDispatcher`, ejecución asíncrona no bloqueante de herramientas síncronas mediante `run_in_executor`, eliminación de `shell=True` en `open_app.py` y puente seguro reemplazando imports rotos de `core.gemini`.
+  - WhatsApp offline sin driver verificado ya no simula envío por pulsaciones ciegas; devuelve aviso explícito.
+- **Gestión Universal de Archivos y Analizador de Código (`app/actions/file_processor.py`, `app/services/code_analyzer.py`, `app/routers/code_router.py`)**:
+  - Soporte ampliado y verificación post-escritura para YAML (`to_json`), JSON (`to_yaml`), Markdown (`to_html`, `to_docx`, `to_pdf`), TOML/INI/CFG y validación sintáctica multilenguaje.
+  - Nuevo servicio `CodeAnalyzerService` (`/api/code/*`): arquitectura/dependencias internas, sintaxis, análisis de tracebacks, parcheo quirúrgico con respaldo y reversión automática si rompe sintaxis, y ejecución controlada de `pytest`.
+- **Estabilidad 24/7, Telemetría y Watchdog (`app/services/diagnostics_service.py`, `background_worker_service.py`, `system_router.py`, `app/main.py`)**:
+  - Buffer centralizado de errores redactado (`GET/DELETE /api/system/diagnostics/errors`), informes estructurados de 8 campos, propuestas de mejora de 6 campos con aprobación manual obligatoria y recuperación acotada por watchdog (`POST /api/system/diagnostics/watchdog`).
+  - Persistencia de tareas en segundo plano (`data/background_tasks.json`) con detección honesta de trabajos interrumpidos tras reinicio.
+- **Interfaz Cyber-HUD Actualizada (`jarvis.html`, `index.html`, `app/static/`)**:
+  - Nuevo Centro de Control lateral (`🩺`) con pestañas `Monitor 24/7`, `Personalidad`, `Memoria`, `Voz & Mic` y `Código`, además de selector de personalidad e indicador visual en vivo de micrófono activo / liseth hablando vía SSE.
+
+### Eliminado y Limpiado (con respaldo previo en scratch fuera del repositorio)
+- Eliminado `app/actions/home_assitan.py` (módulo huérfano con token JWT embebido en texto plano).
+- Eliminados módulos huérfanos no referenciados (`app/actions/groq_ia.py`, `flight_finder.py`, `browser_control.py`, `game_updater.py`, `dev_agent.py`, `self_improver.py`), copias HTML obsoletas (`jarvis-copia.html`, `jarvis.html.bak`), 17 scripts históricos de parcheo único en `tools/`, 9 artefactos temporales de pruebas filtrados en `uploads/` y 61+ MB de clones/temporales duplicados en `scratch/`.
+
+---
+
 ## [3.0.0] - 2026-11-15
 
 ### Añadido (Arquitectura de Voz Única, Seguridad 2FA de Inicio, Optimización Móvil, Obsidian Vault y SaaS Firebase)

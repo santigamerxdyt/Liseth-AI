@@ -41,12 +41,12 @@ class HermesAIOrchestrator:
         start_time = time.time()
         self.total_turns_processed += 1
 
-        logger.info(f"[HermesOrchestrator] Turno #{self.total_turns_processed} iniciado ({modality}): '{prompt[:60]}...'")
+        logger.info(f"[HermesOrchestrator] Turno #{self.total_turns_processed} iniciado ({modality})")
 
         # 1. Check for explicit stop / silence tool intents first
         norm_prompt = prompt.lower().strip()
         stop_words = ["callate", "cállate", "silencio", "para", "detente", "stop", "basta"]
-        if any(w in norm_prompt for w in stop_words):
+        if norm_prompt.strip(" .¡!¿?").removeprefix("liseth ").strip(", ") in stop_words:
             from app.services.voice_engine import voice_engine
             voice_engine.stop_speaking(interrupted=True)
             return {

@@ -66,12 +66,16 @@ def test_system_dnd_endpoints():
     assert post_res2.json()["dnd"] is False
 
 
-def test_system_optimize_ram_endpoint():
+def test_system_optimize_ram_endpoint(monkeypatch):
+    from unittest.mock import Mock
+    optimize = Mock(return_value="Optimización de prueba")
+    monkeypatch.setattr("app.actions.system_monitor.optimize_memory", optimize)
     res = client.post("/api/system/optimize-ram", json={})
     assert res.status_code == 200
     data = res.json()
     assert data["ok"] is True
-    assert "message" in data
+    assert data["message"] == "Optimización de prueba"
+    optimize.assert_called_once()
 
 
 def test_system_calendar_endpoints():

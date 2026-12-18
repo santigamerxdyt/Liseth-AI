@@ -201,8 +201,6 @@ def test_direct_intents_business_academic():
 # ── 5. VoiceEngine Latency Configuration Verification ────────────────────────
 
 def test_voice_engine_optimizations():
-    # Recognizer pause threshold should be 0.5s for snappy turn-taking
-    assert voice_engine._recognizer.pause_threshold == 0.5
-    # Energy threshold optimized
-    assert voice_engine._recognizer.energy_threshold == 280
-    assert voice_engine._recognizer.non_speaking_duration == 0.3
+    assert voice_engine.energy_threshold == 280
+    assert voice_engine._frames.maxsize == 32
+    assert voice_engine.is_running is False

@@ -4,6 +4,34 @@ Unit tests for BrainRouter failover and cost tracking with mocks.
 from unittest.mock import AsyncMock, patch
 import pytest
 from app.services.brain_router import BrainRouter
+from app.config import settings
+
+
+@pytest.fixture(autouse=True)
+def configured_providers(monkeypatch):
+    monkeypatch.setenv("LISETH_LOCAL_CHAT", "false")
+    for key in ("GEMINI_API_KEY", "GROQ_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"):
+        monkeypatch.setattr(settings, key, "qa-provider")
+    monkeypatch.setattr(settings, "OLLAMA_ENABLED", False)
+
+
+@pytest.mark.asyncio
+async def test_failed_provider_recovers_after_cooldown(monkeypatch):
+    router = BrainRouter()
+    router.forced_brain = "gemini"
+    clock = [100.0]
+    # Isolate the router clock from the event loop clock.
+    from types import SimpleNamespace
+    monkeypatch.setattr("app.services.brain_router.time", SimpleNamespace(monotonic=lambda: clock[0]))
+    router.call_gemini = AsyncMock(side_effect=[
+        RuntimeError("desconectado"), RuntimeError("desconectado"),
+        {"text": "recuperado", "brain": "gemini", "model": "prueba", "usage": {}},
+    ])
+    for _ in range(3):
+        await router.generate_response("consulta de prueba")
+    assert router.call_gemini.await_count == 2
+    clock[0] += 6
+    assert (await router.generate_response("consulta de prueba"))["text"] == "recuperado"
 
 
 @pytest.mark.asyncio
@@ -46,7 +74,7 @@ async def test_brain_router_failover_to_claude():
     assert result["failover"] is True
     assert router.active_brain == "claude"
     assert router.last_failover is not None
-    assert "Gemini 503 Overloaded" in router.last_failover["reason"]
+    assert router.last_failover["reason"].startswith("gemini")
 
     router.call_gemini.assert_awaited_once()
     router.call_claude.assert_awaited_once()
@@ -96,7 +124,7 @@ async def test_brain_router_failover_cascade_all_down_graceful_notice():
         result = await router.generate_response("Hola Liseth en corte total")
         assert result["brain"] == "system"
         assert result.get("autonomousNotice") is True
-        assert "503" in result["text"]
+        assert "gemini" in result["text"]
 
 
 @pytest.mark.asyncio

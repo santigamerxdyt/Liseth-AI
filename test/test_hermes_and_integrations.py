@@ -153,6 +153,8 @@ def test_hermes_skills_catalog_and_endpoint():
 
     # API endpoint check
     client = TestClient(app)
+    from app.config import settings
+    client.post("/api/auth/login", json={"pin": settings.JARVIS_ACCESS_PIN})
     res = client.get("/api/voice/skills")
     assert res.status_code == 200
     data = res.json()

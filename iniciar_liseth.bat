@@ -3,6 +3,8 @@ setlocal
 cd /d "%~dp0"
 title Liseth - Asistente Inteligente
 
+if exist ".venv\Scripts\python.exe" set "PATH=%~dp0.venv\Scripts;%PATH%"
+
 :: 1. Verificacion de Python
 python --version >nul 2>&1
 if %errorlevel% neq 0 (
@@ -12,14 +14,6 @@ if %errorlevel% neq 0 (
     exit /b 1
 )
 
-:: 2. Verificacion y Elevacion Opcional a Administrador
-net session >nul 2>&1
-if %errorlevel% neq 0 (
-    echo [*] Verificando privilegios de Administrador para control de hardware y sistema...
-    powershell -NoProfile -ExecutionPolicy Bypass -Command "Start-Process -FilePath '%~f0' -ArgumentList '%*' -WorkingDirectory '%~dp0' -Verb RunAs" 2>nul
-    if %errorlevel% equ 0 exit /b 0
-    echo [!] Elevacion UAC omitida o cancelada. Iniciando Liseth en Modo Estandar...
-)
 
 cls
 
@@ -68,7 +62,7 @@ goto FIN
 
 :MODO_TEST
 echo [*] Ejecutando suite de pruebas automatizadas...
-python -m pytest test/ -v
+python tools\verify_local.py
 echo.
 echo Presiona cualquier tecla para salir...
 pause >nul

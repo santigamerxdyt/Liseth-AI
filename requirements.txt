@@ -26,7 +26,8 @@ groq>=0.11.0
 edge-tts>=7.3.1
 SpeechRecognition>=3.10.0
 sounddevice>=0.5.0
-pygame>=2.5.0
+pygame-ce>=2.5.0
+vosk>=0.3.45
 pycaw>=20240210
 pydub>=0.25.1
 comtypes>=1.4.0
@@ -45,9 +46,11 @@ wmi>=1.5.1
 pywin32>=306
 
 # Herramientas de Datos, Documentos y Multimedia
-PyPDF2>=3.0.0
+pypdf>=5.0.0
+openpyxl>=3.1.0
 pdfplumber>=0.11.0
 python-docx>=1.1.0
+reportlab>=4.0.0
 python-pptx>=1.0.0
 pandas>=2.2.0
 numpy>=1.26.0
@@ -55,6 +58,9 @@ pyyaml>=6.0.1
 duckduckgo-search>=6.2.0
 yt-dlp>=2024.8.0
 youtube-transcript-api>=0.6.2
+
+# Verificación local de firmas de webhooks de pago
+stripe>=15.1,<16
 
 # Planificador y Tareas en Segundo Plano
 apscheduler>=3.10.4

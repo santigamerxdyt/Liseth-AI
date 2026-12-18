@@ -30,7 +30,15 @@ from app.services.voice_engine import voice_engine
 from app.services.hermes_orchestrator import hermes_orchestrator
 from app.services.hermes_adapter import hermes_adapter
 
+from app.config import settings
+
+pytestmark = pytest.mark.usefixtures("simulated_voice_io")
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def owner_login():
+    assert client.post("/api/auth/login", json={"pin": settings.JARVIS_ACCESS_PIN}).status_code == 200
 
 
 # ── 1. Single Instance Output Engine ──────────────────────────────────────────
@@ -40,7 +48,7 @@ def test_single_instance_output_engine():
     manager2 = LisethAudioManager()
     assert manager1 is manager2
     assert manager1 is audio_manager
-    assert audio_manager.get_active_voice() == "es-CO-SalomeNeural"
+    assert audio_manager.get_active_voice() == "windows"
 
 
 # ── 2. Single Active Playback ─────────────────────────────────────────────────
@@ -146,7 +154,7 @@ def test_interruption_drops_pending_audio():
 
 
 # ── 9. Microphone Is Owned by Single Manager ──────────────────────────────────
-def test_single_microphone_owner():
+def test_single_microphone_owner(simulated_voice_io):
     """Verifies that LisethMicrophoneManager enforces singleton stream ownership."""
     mic1 = LisethMicrophoneManager()
     mic2 = LisethMicrophoneManager()
@@ -158,6 +166,7 @@ def test_single_microphone_owner():
     success2 = microphone_manager.start_capture()
     assert success1 is True
     assert success2 is True
+    simulated_voice_io.assert_called_once()
     status = microphone_manager.get_status()
     assert status["isCapturing"] is True
     microphone_manager.stop_capture()
@@ -167,6 +176,7 @@ def test_single_microphone_owner():
 def test_empty_transcription_rejection():
     """Verifies that empty audio or silence does not invoke LLM or audio output."""
     audio_manager.stop()
+    assert voice_engine.start()
     flatline = np.zeros(16000, dtype=np.int16)
     initial_turns = hermes_orchestrator.total_turns_processed
 
@@ -178,13 +188,19 @@ def test_empty_transcription_rejection():
 
 
 # ── 11. TTS Synthesis Error Does Not Deadlock ─────────────────────────────────
-def test_tts_error_does_not_deadlock_system():
+def test_tts_error_does_not_deadlock_system(monkeypatch):
     """Verifies that invalid or failing TTS parameters recover gracefully."""
     audio_manager.stop()
-    # Speak with an intentionally problematic string
-    res = audio_manager.speak("Test recovery", voice="invalid-voice-xyz-test")
+    import importlib
+    import threading
+    from unittest.mock import AsyncMock
+    provider = importlib.import_module("app.services.audio_manager")
+    monkeypatch.setattr(provider, "synthesize_local", AsyncMock(side_effect=RuntimeError("Fallo de prueba")))
+    ended = threading.Event()
+    res = audio_manager.speak("Test recovery", voice="windows", on_end=lambda event: ended.set())
     assert res["ok"] is True
-    time.sleep(0.3)
+    assert ended.wait(3)
+    assert audio_manager.last_error
     # Lock must be released and system operable
     audio_manager.stop()
     assert audio_manager.is_playing() is False
@@ -237,5 +253,5 @@ def test_background_listening_status():
     data = res.json()
     assert data["ok"] is True
     assert "activeVoice" in data
-    assert data["activeVoice"] == "es-CO-SalomeNeural"
+    assert data["activeVoice"] == "windows"
     assert "microphone" in data

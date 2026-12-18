@@ -208,31 +208,21 @@ class AuditManager:
             "createdAt": now_str,
         }
 
+        self._prune_expired()
+        if len(self._pending_confirmations) >= 128:
+            raise ValueError("Hay demasiadas solicitudes pendientes de confirmación.")
         self._pending_confirmations[confirm_id] = item
-
-        # Persist in SQLite
-        async with AsyncSessionLocal() as session:
-            try:
-                entry = AuditEntry(
-                    id=confirm_id,
-                    timestamp=now_str,
-                    action=action,
-                    category=connector,
-                    status="pending_confirmation",
-                    sensitive=True,
-                    details={
-                        "params": params,
-                        "service": service_name,
-                        "reason": final_reason,
-                    },
-                )
-                session.add(entry)
+        try:
+            async with AsyncSessionLocal() as session:
+                session.add(AuditEntry(
+                    id=confirm_id, timestamp=now_str, action=action, category=connector,
+                    status="pending_confirmation", sensitive=True, details={"service": service_name},
+                ))
                 await session.commit()
-            except Exception as e:
-                await session.rollback()
-                logger.warning(f"Error registrando auditoría en base de datos: {e}")
-
-        logger.info(f"[AUDIT] Confirmación requerida para {action} ({confirm_id}): {final_reason}")
+        except BaseException:
+            self._pending_confirmations.pop(confirm_id, None)
+            raise
+        logger.info("[AUDIT] Confirmación requerida para %s (%s)", action, confirm_id)
         return item
 
     async def resolve_confirmation(self, confirm_id: str, approved: bool) -> Dict[str, Any]:
@@ -241,26 +231,12 @@ class AuditManager:
         If approved: executes the registered handler and logs execution.
         If rejected: marks as rejected.
         """
-        pending = self._pending_confirmations.get(confirm_id)
-        if not pending:
-            # Check SQLite if not in memory
-            async with AsyncSessionLocal() as session:
-                res = await session.execute(select(AuditEntry).where(AuditEntry.id == confirm_id))
-                db_entry = res.scalar_one_or_none()
-                if not db_entry:
-                    raise ValueError(f"No se encontró la solicitud de confirmación '{confirm_id}'.")
-                details = db_entry.details or {}
-                pending = {
-                    "id": confirm_id,
-                    "connector": db_entry.category,
-                    "action": db_entry.action,
-                    "params": details.get("params", {}),
-                    "reason": details.get("reason", ""),
-                    "createdAt": db_entry.timestamp,
-                }
-
-        # Remove from active pending
-        self._pending_confirmations.pop(confirm_id, None)
+        self._prune_expired()
+        # Pop before the first await. Only this process holds the private arguments,
+        # and a confirmation cannot be repeated or revived after restart.
+        pending = self._pending_confirmations.pop(confirm_id, None)
+        if pending is None:
+            raise ValueError("Solicitud inexistente, caducada o ya resuelta.")
 
         now_str = datetime.now(timezone.utc).isoformat()
         execution_result = None
@@ -275,9 +251,12 @@ class AuditManager:
                 try:
                     logger.info(f"[AUDIT] Ejecutando acción aprobada: {action}...")
                     execution_result = await handler(pending["params"])
-                    status_str = "executed"
+                    if isinstance(execution_result, dict) and execution_result.get("executed") is False:
+                        status_str = "approved"
+                    else:
+                        status_str = "executed"
                 except Exception as ex:
-                    logger.error(f"[AUDIT] Error ejecutando acción aprobada {action}: {ex}")
+                    logger.error("[AUDIT] Falló la acción %s (%s)", action, type(ex).__name__)
                     error_message = str(ex)
                     status_str = "failed"
             else:
@@ -296,11 +275,8 @@ class AuditManager:
                     .values(
                         status=status_str,
                         details={
-                            **pending.get("params", {}),
                             "resolvedAt": now_str,
                             "approved": approved,
-                            "result": execution_result,
-                            "error": error_message,
                         },
                     )
                 )
@@ -340,7 +316,7 @@ class AuditManager:
                     category=connector,
                     status=status,
                     sensitive=sensitive,
-                    details={"params": params, "result": result},
+                    details={},
                 )
                 session.add(entry)
                 await session.commit()
@@ -370,8 +346,15 @@ class AuditManager:
                 for e in entries
             ]
 
+    def _prune_expired(self) -> None:
+        now = datetime.now(timezone.utc)
+        for ident, item in list(self._pending_confirmations.items()):
+            if (now - datetime.fromisoformat(item["createdAt"])).total_seconds() >= 900:
+                del self._pending_confirmations[ident]
+
     def get_pending(self) -> List[Dict[str, Any]]:
         """Returns all currently pending confirmations in memory."""
+        self._prune_expired()
         return list(self._pending_confirmations.values())
 
 

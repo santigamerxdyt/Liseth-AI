@@ -85,8 +85,9 @@ class TestSecurityAuditAction:
         out = security_audit_action({"action": "audit", "code": code})
         assert "Informe de Auditoría de Ciberseguridad" in out
 
-    def test_action_audit_path(self):
-        out = security_audit_action({"action": "audit", "path": "."})
+    def test_action_audit_path(self, tmp_path):
+        (tmp_path / "example.py").write_text("result = 42\n", encoding="utf-8")
+        out = security_audit_action({"action": "audit", "path": str(tmp_path)})
         assert "Informe de Auditoría de Ciberseguridad" in out
 
 

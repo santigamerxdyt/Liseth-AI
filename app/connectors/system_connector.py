@@ -10,6 +10,8 @@ Provides secure, audited interaction with local Windows PC:
 All modifying and executing operations are strictly intercepted by AuditManager
 and require user approval before execution.
 """
+from app.config import settings
+from app.core.workspaces import workspace_path
 import asyncio
 import getpass
 import logging
@@ -185,21 +187,24 @@ class SystemConnector(BaseConnector):
 
     async def _exec_run_command(self, params: Dict[str, Any]) -> Dict[str, Any]:
         command = params.get("command", "")
-        shell_choice = params.get("shell", "powershell").lower()
-        timeout = int(params.get("timeout", 30))
-
-        if not command:
-            raise ValueError("No se especificó ningún comando para ejecutar.")
-
-        if shell_choice == "cmd":
-            cmd_args = ["cmd.exe", "/c", command]
-        else:
-            cmd_args = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", command]
+        import sys
+        timeout = max(1, min(120, int(params.get("timeout", 30))))
+        allowed = {
+            "python --version": [sys.executable, "--version"],
+            "git --version": ["git", "--version"],
+            "node --version": ["node", "--version"],
+            "git status --short": ["git", "--no-optional-locks", "status", "--short"],
+        }
+        cmd_args = allowed.get(command.strip())
+        if cmd_args is None:
+            raise ValueError("Comando fuera del catálogo permitido: " + ", ".join(allowed))
+        shell_choice = "direct"
 
         start_time = time.time()
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd_args,
+                cwd=settings.BASE_DIR,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -218,11 +223,15 @@ class SystemConnector(BaseConnector):
                 "stderr": stderr_str,
                 "duration_seconds": duration,
             }
-        except asyncio.TimeoutError:
-            try:
-                proc.kill()
-            except Exception:
-                pass
+        except (asyncio.TimeoutError, asyncio.CancelledError) as exc:
+            if proc.returncode is None:
+                try:
+                    proc.kill()
+                except ProcessLookupError:
+                    pass
+                await proc.wait()
+            if isinstance(exc, asyncio.CancelledError):
+                raise
             raise TimeoutError(f"El comando excedió el tiempo límite de {timeout} segundos.")
         except Exception as e:
             logger.error(f"Error ejecutando comando: {e}")
@@ -274,7 +283,7 @@ class SystemConnector(BaseConnector):
         if not file_path:
             raise ValueError("Ruta de archivo no especificada.")
 
-        target = Path(file_path).resolve()
+        target = workspace_path(Path(file_path), write=True)
 
         # Security check: disallow modifying protected Windows / OS system directories
         _sys_root = Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()
@@ -298,7 +307,7 @@ class SystemConnector(BaseConnector):
         if not file_path:
             raise ValueError("Ruta de archivo no especificada.")
 
-        target = Path(file_path).resolve()
+        target = workspace_path(Path(file_path), write=True)
 
         # Security check: disallow deleting protected Windows / OS system directories
         _sys_root = Path(os.environ.get("SystemRoot", r"C:\Windows")).resolve()
@@ -307,12 +316,12 @@ class SystemConnector(BaseConnector):
         if not target.exists():
             raise FileNotFoundError(f"El archivo '{file_path}' no existe.")
 
-        if target.is_dir():
-            shutil.rmtree(target)
-            return {"ok": True, "deleted_type": "directory", "path": str(target)}
-        else:
-            target.unlink()
-            return {"ok": True, "deleted_type": "file", "path": str(target)}
+        if target == Path(target.anchor) or target == Path.home().resolve():
+            raise PermissionError("No se permite eliminar una carpeta raíz.")
+        from send2trash import send2trash
+        kind = "directory" if target.is_dir() else "file"
+        await asyncio.to_thread(send2trash, str(target))
+        return {"ok": True, "deleted_type": kind, "path": str(target), "recycled": True}
 
     async def _exec_kill_process(self, params: Dict[str, Any]) -> Dict[str, Any]:
         pid = params.get("pid")
@@ -350,12 +359,16 @@ class SystemConnector(BaseConnector):
     async def get_system_info(self) -> Dict[str, Any]:
         """Telemetry and hardware status."""
         uname = platform.uname()
+        try:
+            username = getpass.getuser()
+        except (OSError, KeyError):
+            username = None
         info = {
             "os": f"{uname.system} {uname.release} ({uname.version})",
             "hostname": uname.node,
             "machine": uname.machine,
             "processor": uname.processor,
-            "user": getpass.getuser(),
+            "user": username,
             "python_version": platform.python_version(),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
@@ -417,7 +430,7 @@ class SystemConnector(BaseConnector):
 
     async def read_file(self, path: str, max_bytes: int = 100000) -> Dict[str, Any]:
         """Safely reads a text file."""
-        target = Path(path).resolve()
+        target = workspace_path(Path(path))
         if not target.exists():
             raise FileNotFoundError(f"El archivo '{path}' no existe.")
         if target.is_dir():
@@ -425,7 +438,7 @@ class SystemConnector(BaseConnector):
 
         file_size = target.stat().st_size
         with open(target, "r", encoding="utf-8", errors="replace") as f:
-            content = f.read(max_bytes)
+            content = f.read(max(1, min(max_bytes, 1_000_000)))
 
         return {
             "path": str(target),
@@ -436,13 +449,14 @@ class SystemConnector(BaseConnector):
 
     async def list_directory(self, path: str = ".") -> Dict[str, Any]:
         """Lists entries in a directory."""
-        target = Path(path).resolve()
+        target = workspace_path(Path(path))
         if not target.exists():
             raise FileNotFoundError(f"La ruta '{path}' no existe.")
 
         entries = []
         for item in target.iterdir():
             try:
+                workspace_path(item)
                 stat = item.stat()
                 entries.append({
                     "name": item.name,
@@ -463,7 +477,7 @@ class SystemConnector(BaseConnector):
 
     async def search_files(self, query: str, root_path: str = ".", max_results: int = 50) -> Dict[str, Any]:
         """Searches for files matching query in filename or extension."""
-        target = Path(root_path).resolve()
+        target = workspace_path(Path(root_path))
         if not target.exists():
             raise FileNotFoundError(f"La ruta '{root_path}' no existe.")
 
@@ -478,9 +492,10 @@ class SystemConnector(BaseConnector):
                     if q_lower in f.lower():
                         full_p = Path(root) / f
                         try:
+                            workspace_path(full_p)
                             st = full_p.stat()
                             try:
-                                rel_path = str(full_p.relative_to(target))
+                                rel_path = str(workspace_path(full_p).relative_to(target))
                             except ValueError:
                                 rel_path = str(full_p)
                             matched.append({
@@ -516,14 +531,6 @@ class SystemConnector(BaseConnector):
         is_sensitive, service_name, reason = audit_manager.describe_action(self.id, action_name, params)
 
         if is_sensitive:
-            # Check if this invocation has already been approved
-            if params.get("__preapproved__") is True:
-                handler = audit_manager._action_handlers.get(action_name)
-                if handler:
-                    result = await handler(params)
-                    await audit_manager.log_action(self.id, action_name, params, "executed", result, True)
-                    return {"ok": True, "executed": True, "result": result}
-
             # Intercept: Create pending confirmation
             pending_item = await audit_manager.create_pending_confirmation(
                 connector=self.id,

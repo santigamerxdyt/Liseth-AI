@@ -18,6 +18,8 @@ from app.services.token_optimizer_service import token_optimizer_service
 from app.services.resource_optimizer_service import resource_optimizer_service
 
 client = TestClient(app)
+from app.config import settings
+client.post("/api/auth/login", json={"pin": settings.JARVIS_ACCESS_PIN})
 
 
 class TestNFCCoreEngine:

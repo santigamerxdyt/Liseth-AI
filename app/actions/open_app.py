@@ -147,12 +147,13 @@ def _launch_windows(app_name: str) -> bool:
     except Exception:
         pass
 
-    # 4. PATH lookup with shutil.which
-    if shutil.which(app_name) or shutil.which(app_name.split(".")[0]):
+    # 4. PATH lookup with shutil.which (strictly without shell=True)
+    resolved_bin = shutil.which(app_name) or shutil.which(app_name.split(".")[0])
+    if resolved_bin:
         try:
             subprocess.Popen(
-                app_name,
-                shell=True,
+                [resolved_bin],
+                shell=False,
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )

@@ -111,7 +111,10 @@ def get_credentials(request: Request, reveal: bool = False):
     Secrets are masked by default. Only the Host Owner (PIN) or CREATOR superadmin can reveal or see partial masks.
     """
     user_auth = is_owner_or_creator_authenticated(request)
-    allow_full = reveal and user_auth
+    from app.core.auth import extract_token_from_request, verify_session_token
+    identity = verify_session_token(extract_token_from_request(request) or "")
+    allow_full = bool(reveal and identity and user_auth and
+                      (identity.get("role") == "CREATOR" or (identity.get("type") != "saas_user" and identity.get("sid"))))
 
     def format_val(key_name: str, current_val: str) -> Dict[str, Any]:
         val = (current_val or os.getenv(key_name, "")).strip()
@@ -384,14 +387,19 @@ async def update_credentials(req: CredentialsUpdateRequest, request: Request):
     Requires authenticated Owner/CREATOR session or valid access PIN.
     """
     if not is_owner_or_creator_authenticated(request):
-        # Allow initial setup if PIN is provided in payload
-        import hmac
-        payload_pin = req.credentials.get("JARVIS_ACCESS_PIN")
-        if not payload_pin or not hmac.compare_digest(str(payload_pin), str(settings.JARVIS_ACCESS_PIN)):
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Se requiere autorización de propietario (CREATOR) o PIN válido para guardar credenciales en el servidor."
-            )
+        raise HTTPException(403, "Se requiere la sesión del propietario.")
+    allowed = set()
+    for group in get_credentials(request)["categories"].values():
+        for field in group["items"]:
+            for name, value in field.items():
+                if isinstance(value, dict) and "key" in value:
+                    allowed.add(value["key"])
+                elif name.endswith("_key") and isinstance(value, str):
+                    allowed.add(value)
+    if set(req.credentials) - allowed:
+        raise HTTPException(422, "Configuración fuera del catálogo de credenciales.")
+    if any(any(c in str(value) for c in "\r\n\x00") for value in req.credentials.values()):
+        raise HTTPException(422, "Los valores deben ocupar una sola línea.")
 
     updates = {}
     for key, val in req.credentials.items():

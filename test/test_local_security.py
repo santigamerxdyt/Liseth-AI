@@ -15,7 +15,7 @@ def test_remote_ip_blocked_by_local_only_guard():
     Simulates a request originating from an external network / LAN IP (e.g. 192.168.1.55).
     Must be blocked immediately with 403 Forbidden.
     """
-    remote_client = TestClient(app, client=("192.168.1.55", 54321))
+    remote_client = TestClient(app, base_url="http://localhost", client=("192.168.1.55", 54321))
     res = remote_client.get("/api/status")
     assert res.status_code == 403
     data = res.json()
@@ -28,7 +28,7 @@ def test_local_ip_allowed_by_guard():
     """
     Requests from 127.0.0.1 must be accepted.
     """
-    local_client = TestClient(app, client=("127.0.0.1", 54321))
+    local_client = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 54321))
     res = local_client.get("/api/status")
     assert res.status_code == 200
     assert res.json()["ok"] is True

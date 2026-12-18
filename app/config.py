@@ -36,7 +36,7 @@ class Settings:
         mode_source = (BASE_DIR / "access-mode.js").read_text(encoding="utf-8")
         self.FREE_ACCESS = json.loads(mode_source.split("=", 1)[1].strip().rstrip(";"))["freeAccess"] is True
         # Security: Local-Only Mode (Private to Santiago, external access blocked)
-        self.LOCAL_ONLY: bool = os.getenv("LOCAL_ONLY", "true").lower() in ("true", "1", "yes")
+        self.LOCAL_ONLY: bool = self.FREE_ACCESS or os.getenv("LOCAL_ONLY", "true").lower() in ("true", "1", "yes")
 
         # Server settings
         self.PORT: int = int(os.getenv("PORT", "3000"))
@@ -44,6 +44,7 @@ class Settings:
             self.HOST: str = "127.0.0.1"
         else:
             self.HOST: str = os.getenv("HOST", "127.0.0.1")
+        self.BACKGROUND_ENABLED = os.getenv("LISETH_BACKGROUND_ENABLED", "true").lower() in ("true", "1", "yes")
         self.ENV: str = os.getenv("ENV", "development").lower()
         self.DESKTOP_MODE: bool = os.getenv("DESKTOP_MODE", "false").lower() in ("true", "1", "yes")
 
@@ -101,7 +102,6 @@ class Settings:
             "http://localhost:8000",
             "http://127.0.0.1:8080",
             "http://localhost:8080",
-            "null",
         ]
         # Preserve order and deduplicate
         dedup_origins: List[str] = []
@@ -110,20 +110,17 @@ class Settings:
                 dedup_origins.append(orig)
         origins = dedup_origins
 
-        if not self.LOCAL_ONLY and self.HOST == "0.0.0.0":
-            # Allow LAN access only if explicitly configured and NOT in local-only mode
-            origins.append("*")
-        elif not self.LOCAL_ONLY and allowed_env:
+        if not self.LOCAL_ONLY and allowed_env:
             for item in allowed_env.split(","):
                 clean = item.strip()
-                if clean and clean not in origins:
+                if clean.startswith(("http://", "https://")) and clean not in origins:
                     origins.append(clean)
         self.ALLOWED_ORIGINS: List[str] = origins
 
         # LLM Brains
         self.GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
         self.ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
-        self.GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip()
+        self.GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "").strip()
         self.ANTHROPIC_MODEL: str = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-20241022").strip()
         # Auxiliary Brains (Failover Fallbacks)
         self.GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "").strip()
@@ -165,10 +162,7 @@ class Settings:
         self.FIREBASE_PROJECT_NAME: str = os.getenv("FIREBASE_PROJECT_NAME", "liseth-saas-ai").strip() or "liseth-saas-ai"
         self.FIREBASE_PROJECT_ID: str = os.getenv("FIREBASE_PROJECT_ID", "liseth-saas-ai").strip() or "liseth-saas-ai"
         self.FIREBASE_PROJECT_NUMBER: str = os.getenv("FIREBASE_PROJECT_NUMBER", "353398586852").strip() or "353398586852"
-        self.FIREBASE_API_KEY: str = (
-            os.getenv("FIREBASE_API_KEY", "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q").strip()
-            or "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q"
-        )
+        self.FIREBASE_API_KEY: str = os.getenv("FIREBASE_API_KEY", "").strip()
         self.FIREBASE_AUTH_DOMAIN: str = os.getenv(
             "FIREBASE_AUTH_DOMAIN",
             f"{self.FIREBASE_PROJECT_ID}.firebaseapp.com"
@@ -219,7 +213,7 @@ class Settings:
         # Check PIN
         if not self.JARVIS_ACCESS_PIN or self.JARVIS_ACCESS_PIN in FORBIDDEN_PINS:
             errors.append(
-                f"JARVIS_ACCESS_PIN es inseguro o utiliza el valor por defecto ('{self.JARVIS_ACCESS_PIN or 'VACÍO'}'). "
+                "JARVIS_ACCESS_PIN es inseguro o utiliza el valor por defecto. "
                 f"Por favor define un PIN seguro en tu archivo .env (diferente de 1234, 0000, etc.)."
             )
 

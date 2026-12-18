@@ -974,3 +974,10 @@ class SaasCreditLedger(Base):
 
 
 
+
+
+class ProjectMemory(Base):
+    __tablename__ = "project_memories"
+    id = Column(Integer, primary_key=True)
+    project = Column(String(80), nullable=False, index=True)
+    note = Column(Text, nullable=False)

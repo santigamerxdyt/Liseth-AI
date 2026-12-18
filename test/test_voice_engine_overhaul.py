@@ -19,7 +19,15 @@ from app.services.voice_engine import (
     VALID_STATES,
 )
 
+from app.config import settings
+
+pytestmark = pytest.mark.usefixtures("simulated_voice_io")
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True, scope="module")
+def owner_login():
+    assert client.post("/api/auth/login", json={"pin": settings.JARVIS_ACCESS_PIN}).status_code == 200
 
 
 def test_voice_engine_16_state_machine_validations():
@@ -110,3 +118,57 @@ def test_voice_router_rest_endpoints():
 
     # Return to IDLE
     voice_engine.stop()
+
+
+def test_transcription_keeps_words_before_and_after_a_pause(tmp_path, monkeypatch):
+    import speech_recognition as sr
+    import vosk
+    from unittest.mock import Mock
+    from app.services import speech_input
+
+    monkeypatch.setenv("LISETH_VOSK_MODEL", str(tmp_path))
+    monkeypatch.setattr(speech_input, "_vosk_model", lambda path: object())
+    recognizer = Mock()
+    recognizer.AcceptWaveform.side_effect = [True, False]
+    recognizer.Result.return_value = '{"text":"naranja"}'
+    recognizer.FinalResult.return_value = '{"text":"planeta y ventana"}'
+    monkeypatch.setattr(vosk, "KaldiRecognizer", lambda model, rate: recognizer)
+    assert speech_input.transcribe(sr.AudioData(bytes(16000), 16000, 2)) == "naranja planeta y ventana"
+
+
+@pytest.mark.parametrize("selected,fail_native,expected", [
+    (None, False, [19]), (None, True, [19, None]), (4, False, [4]),
+])
+def test_microphone_input_routing(monkeypatch, selected, fail_native, expected):
+    from unittest.mock import Mock
+    import sounddevice as sd
+    from app.services import microphone_manager as module
+
+    mic = module.microphone_manager
+    monkeypatch.setattr(module.sys, "platform", "win32")
+    apis = [{"name": "MME"}, {"name": "Windows WASAPI", "default_input_device": 19}]
+    monkeypatch.setattr(sd, "query_hostapis", lambda index=None: apis if index is None else apis[index])
+    monkeypatch.setattr(sd, "query_devices", lambda idx, kind: {
+        "index": 1 if idx is None else idx, "hostapi": int(idx == 19), "name": "Prueba",
+    })
+    settings = Mock()
+    monkeypatch.setattr(sd, "WasapiSettings", settings)
+    streams = [Mock() for device in expected]
+    if fail_native:
+        streams[0].start.side_effect = sd.PortAudioError("Entrada ocupada")
+    open_stream = Mock(side_effect=streams)
+    monkeypatch.setattr(sd, "InputStream", open_stream)
+    monkeypatch.setattr(mic, "selected_device", selected)
+    assert mic.start_capture()
+    try:
+        assert [call.kwargs["device"] for call in open_stream.call_args_list] == expected
+        active = open_stream.call_args.kwargs
+        assert (active["samplerate"], active["channels"], active["blocksize"]) == (16000, 1, 1024)
+        assert mic.get_status()["inputRoute"]["hostApi"] == ("Windows WASAPI" if expected[-1] == 19 else "MME")
+        if selected is None:
+            settings.assert_called_once_with(auto_convert=True)
+        if fail_native:
+            streams[0].close.assert_called_once()
+    finally:
+        mic.stop_capture()
+    streams[-1].close.assert_called_once()

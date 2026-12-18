@@ -334,7 +334,7 @@ def _screen_find(description: str) -> tuple[int, int] | None:
             f"If the element is not visible, reply: NOT_FOUND"
         )
 
-        from core import gemini
+        from app.services.legacy_gemini_bridge import gemini
         response = gemini.call(
             [gtypes.Part.from_bytes(data=image_bytes, mime_type="image/png"), prompt],
             tier=gemini.FAST, timeout_ms=20_000,

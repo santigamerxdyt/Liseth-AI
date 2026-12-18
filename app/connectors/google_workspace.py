@@ -1,10 +1,16 @@
 """
 Google Workspace Connector for JARVIS / Liseth.
-Integrates Gmail, Calendar, Tasks, Drive, Docs, and Sheets.
-Strictly enforces AuditManager confirmation checks before executing any modifying or sending action.
+Integrates Gmail, Calendar, Tasks, Drive, and Docs via OAuth 2.0 + Google REST APIs.
+Strictly enforces AuditManager confirmation checks before executing modifying actions
+and never simulates successful API execution when OAuth credentials/tokens are absent.
 """
+import base64
 import logging
+import time
+from email.message import EmailMessage
 from typing import Any, Dict, List, Optional
+
+import httpx
 
 from app.config import settings
 from app.connectors.base import BaseConnector
@@ -25,29 +31,84 @@ class GoogleWorkspaceConnector(BaseConnector):
         self.redirect_uri = settings.GOOGLE_REDIRECT_URI
         self.access_token: Optional[str] = None
         self.refresh_token: Optional[str] = None
-        self.connected = bool(self.client_id and self.client_secret)
+        self.token_expiry: float = 0.0
+        self.connected = False
 
         # Register execution handlers in audit_manager
         for act in self.list_actions():
             if act["sensitive"]:
                 audit_manager.register_handler(
                     act["name"],
-                    lambda p, a=act["name"]: self._perform_confirmed_action(a, p)
+                    lambda p, a=act["name"]: self._perform_confirmed_action(a, p),
                 )
 
     async def authenticate(self, credentials: Dict[str, Any]) -> bool:
-        """Stores credentials and marks connection."""
-        if "access_token" in credentials:
-            self.access_token = credentials["access_token"]
-        if "refresh_token" in credentials:
-            self.refresh_token = credentials["refresh_token"]
-        self.connected = True
-        return True
+        """Stores OAuth tokens and updates live connection state."""
+        if "access_token" in credentials and credentials["access_token"]:
+            self.access_token = str(credentials["access_token"])
+        if "refresh_token" in credentials and credentials["refresh_token"]:
+            self.refresh_token = str(credentials["refresh_token"])
+        expires_in = credentials.get("expires_in")
+        if expires_in:
+            self.token_expiry = time.time() + max(60, int(expires_in)) - 30
+        self.connected = bool(self.access_token)
+        return self.connected
+
+    async def exchange_code(self, code: str) -> Dict[str, Any]:
+        """Exchanges an OAuth 2.0 authorization code for real Google access/refresh tokens."""
+        client_id = self.client_id or settings.GOOGLE_CLIENT_ID
+        client_secret = self.client_secret or settings.GOOGLE_CLIENT_SECRET
+        redirect_uri = self.redirect_uri or settings.GOOGLE_REDIRECT_URI
+        if not client_id or not client_secret:
+            raise ValueError("GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET no están configurados.")
+
+        payload = {
+            "code": code,
+            "client_id": client_id,
+            "client_secret": client_secret,
+            "redirect_uri": redirect_uri,
+            "grant_type": "authorization_code",
+        }
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            resp = await client.post("https://oauth2.googleapis.com/token", data=payload)
+            data = resp.json() if resp.content else {}
+            if resp.status_code != 200 or "access_token" not in data:
+                err_desc = data.get("error_description") or data.get("error") or f"HTTP {resp.status_code}"
+                raise RuntimeError(f"Error intercambiando código OAuth2 con Google: {err_desc}")
+
+        await self.authenticate(data)
+        return {"ok": True, "expires_in": data.get("expires_in", 3600), "scope": data.get("scope", "")}
+
+    async def _ensure_access_token(self) -> Optional[str]:
+        """Refreshes expired access_token via refresh_token when available."""
+        if self.access_token and (self.token_expiry == 0.0 or time.time() < self.token_expiry):
+            return self.access_token
+        client_id = self.client_id or settings.GOOGLE_CLIENT_ID
+        client_secret = self.client_secret or settings.GOOGLE_CLIENT_SECRET
+        if self.refresh_token and client_id and client_secret:
+            try:
+                async with httpx.AsyncClient(timeout=12.0) as client:
+                    resp = await client.post(
+                        "https://oauth2.googleapis.com/token",
+                        data={
+                            "client_id": client_id,
+                            "client_secret": client_secret,
+                            "refresh_token": self.refresh_token,
+                            "grant_type": "refresh_token",
+                        },
+                    )
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        if data.get("access_token"):
+                            await self.authenticate(data)
+                            return self.access_token
+            except Exception as exc:
+                logger.warning(f"[GOOGLE_OAUTH] Falló refresh_token: {exc}")
+        return self.access_token
 
     def list_actions(self) -> List[Dict[str, Any]]:
         """Lists available Google Workspace actions with sensitivity metadata."""
         return [
-            # 1. Gmail
             {
                 "name": "google_list_emails",
                 "description": "Lista los correos más recientes en Gmail (asunto, remitente, snippet)",
@@ -68,7 +129,7 @@ class GoogleWorkspaceConnector(BaseConnector):
             },
             {
                 "name": "google_inbox_summary",
-                "description": "Filtra inteligentemente la bandeja de entrada de Gmail, discriminando correos urgentes vs promociones y generando un resumen ejecutivo",
+                "description": "Filtra inteligentemente la bandeja de entrada de Gmail y genera resumen ejecutivo",
                 "parameters": {"maxResults": {"type": "integer", "description": "Máximo de correos a analizar"}},
                 "sensitive": False,
             },
@@ -97,7 +158,6 @@ class GoogleWorkspaceConnector(BaseConnector):
                 "parameters": {"messageId": {"type": "string", "description": "ID del mensaje"}},
                 "sensitive": True,
             },
-            # 2. Calendar
             {
                 "name": "google_list_events",
                 "description": "Consulta los próximos eventos y reuniones en Google Calendar",
@@ -130,7 +190,6 @@ class GoogleWorkspaceConnector(BaseConnector):
                 "parameters": {"eventId": {"type": "string", "description": "ID del evento"}},
                 "sensitive": True,
             },
-            # 3. Tasks
             {
                 "name": "google_list_tasks",
                 "description": "Consulta las tareas pendientes en Google Tasks",
@@ -158,10 +217,9 @@ class GoogleWorkspaceConnector(BaseConnector):
                 "parameters": {"taskId": {"type": "string", "description": "ID de la tarea"}},
                 "sensitive": True,
             },
-            # 4. Drive & Docs
             {
                 "name": "google_upload_file",
-                "description": "Sube un archivo a Google Drive",
+                "description": "Crea/sube un archivo a Google Drive",
                 "parameters": {"name": {"type": "string", "description": "Nombre del archivo"}},
                 "sensitive": True,
             },
@@ -180,12 +238,10 @@ class GoogleWorkspaceConnector(BaseConnector):
         force_unconfirmed: bool = False,
     ) -> Dict[str, Any]:
         """
-        Executes an action. If the action is sensitive (send, modify, delete, create),
-        it IMMEDIATELY pauses, generates a pending confirmation, and requests user approval.
+        Executes an action. If sensitive, pauses and requests explicit user approval.
         """
-        is_sensitive, service_name, reason = audit_manager.describe_action(self.id, action_name, params)
+        is_sensitive, _service_name, reason = audit_manager.describe_action(self.id, action_name, params)
 
-        # Enforce confirmation requirement for all sensitive modifications
         if is_sensitive and not force_unconfirmed:
             logger.info(f"[CONFIRMATION_REQUIRED] {action_name} requiere aprobación previa del usuario.")
             conf_item = await audit_manager.create_pending_confirmation(
@@ -202,23 +258,46 @@ class GoogleWorkspaceConnector(BaseConnector):
                 "action": action_name,
             }
 
-        # Safe read action or already confirmed action: execute directly
         return await self._perform_confirmed_action(action_name, params)
 
     async def _perform_confirmed_action(self, action_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Performs the actual API call once confirmed or if safe."""
-        logger.info(f"[GOOGLE_EXEC] Ejecutando acción {action_name} con parámetros: {params}")
+        """Performs the real Google REST API call once confirmed, or reports unconfigured OAuth honestly."""
+        token = await self._ensure_access_token()
+        if not token:
+            res = {
+                "success": False,
+                "ok": False,
+                "executed": False,
+                "requiresAuth": True,
+                "error": "google_not_connected",
+                "action": action_name,
+                "message": (
+                    "Google Workspace no tiene una sesión OAuth2 autorizada en este momento. "
+                    "Configura GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET y completa la autorización en /api/google/auth-url."
+                ),
+            }
+            await audit_manager.log_action(
+                connector=self.id,
+                action=action_name,
+                params=params,
+                status="unconfigured",
+                result=res,
+                sensitive=True,
+            )
+            return res
 
-        # Simulated response if live OAuth token is pending
+        headers = {"Authorization": f"Bearer {token}"}
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            data = await self._dispatch_google_http(client, headers, action_name, params)
+
         res = {
             "success": True,
+            "ok": True,
             "action": action_name,
-            "params": params,
             "executed": True,
-            "message": f"Acción '{action_name}' ejecutada con éxito en Google Workspace.",
+            "data": data,
+            "message": f"Acción '{action_name}' ejecutada en Google Workspace.",
         }
-
-        # Log executed action
         await audit_manager.log_action(
             connector=self.id,
             action=action_name,
@@ -229,6 +308,180 @@ class GoogleWorkspaceConnector(BaseConnector):
         )
         return res
 
+    async def _dispatch_google_http(
+        self,
+        client: httpx.AsyncClient,
+        headers: Dict[str, str],
+        action_name: str,
+        params: Dict[str, Any],
+    ) -> Any:
+        if action_name == "google_inbox_summary":
+            text = await self.get_smart_inbox_summary(max_results=int(params.get("maxResults", 10)))
+            return {"summary": text}
+
+        if action_name == "google_list_emails":
+            resp = await client.get(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+                params={"maxResults": int(params.get("maxResults", 10))},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_search_emails":
+            resp = await client.get(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages",
+                params={"q": params.get("query", ""), "maxResults": int(params.get("maxResults", 10))},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_read_email":
+            msg_id = params.get("messageId", "")
+            resp = await client.get(
+                f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{msg_id}",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_send_email":
+            msg = EmailMessage()
+            msg["To"] = params["to"]
+            msg["Subject"] = params.get("subject", "(Sin asunto)")
+            msg.set_content(params.get("body", ""))
+            raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+            resp = await client.post(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                json={"raw": raw},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_reply_email":
+            msg = EmailMessage()
+            msg["To"] = params.get("to", "")
+            msg["Subject"] = params.get("subject", "Re:")
+            msg.set_content(params.get("body", ""))
+            raw = base64.urlsafe_b64encode(msg.as_bytes()).decode("ascii")
+            resp = await client.post(
+                "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+                json={"raw": raw, "threadId": params.get("threadId", "")},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_delete_email":
+            msg_id = params["messageId"]
+            resp = await client.post(
+                f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{msg_id}/trash",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_list_events":
+            resp = await client.get(
+                "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+                params={"maxResults": int(params.get("maxResults", 10)), "singleEvents": "true"},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_create_event":
+            body = {
+                "summary": params.get("summary", "Evento Liseth"),
+                "description": params.get("description", ""),
+                "start": {"dateTime": params["startDateTime"]},
+                "end": {"dateTime": params["endDateTime"]},
+            }
+            resp = await client.post(
+                "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+                json=body,
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_update_event":
+            event_id = params["eventId"]
+            resp = await client.patch(
+                f"https://www.googleapis.com/calendar/v3/calendars/primary/events/{event_id}",
+                json={k: v for k, v in params.items() if k != "eventId"},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_delete_event":
+            event_id = params["eventId"]
+            resp = await client.delete(
+                f"https://www.googleapis.com/calendar/v3/calendars/primary/events/{event_id}",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return {"deleted": True, "eventId": event_id}
+
+        if action_name == "google_list_tasks":
+            resp = await client.get(
+                "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_create_task":
+            resp = await client.post(
+                "https://tasks.googleapis.com/tasks/v1/lists/@default/tasks",
+                json={"title": params.get("title", "Nueva tarea"), "notes": params.get("notes", "")},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_complete_task":
+            task_id = params["taskId"]
+            resp = await client.patch(
+                f"https://tasks.googleapis.com/tasks/v1/lists/@default/tasks/{task_id}",
+                json={"status": "completed"},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_delete_task":
+            task_id = params["taskId"]
+            resp = await client.delete(
+                f"https://tasks.googleapis.com/tasks/v1/lists/@default/tasks/{task_id}",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return {"deleted": True, "taskId": task_id}
+
+        if action_name == "google_upload_file":
+            resp = await client.post(
+                "https://www.googleapis.com/drive/v3/files",
+                json={"name": params.get("name", "archivo_liseth.txt")},
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return resp.json()
+
+        if action_name == "google_delete_file":
+            file_id = params["fileId"]
+            resp = await client.delete(
+                f"https://www.googleapis.com/drive/v3/files/{file_id}",
+                headers=headers,
+            )
+            resp.raise_for_status()
+            return {"deleted": True, "fileId": file_id}
+
+        raise ValueError(f"Acción Google Workspace no soportada: {action_name}")
+
     async def get_smart_inbox_summary(self, max_results: int = 10, emails: Optional[List[dict]] = None) -> str:
         """
         Retrieves recent unread emails, classifies them as urgent vs promo/newsletters,
@@ -236,19 +489,18 @@ class GoogleWorkspaceConnector(BaseConnector):
         """
         raw_emails = emails
         if raw_emails is None:
-            if not self.access_token:
+            token = await self._ensure_access_token()
+            if not token:
                 return (
                     "Su cuenta de Google Workspace no está vinculada aún, señor Santiago. "
                     "Puede iniciar sesión desde el menú de integraciones o configurar GOOGLE_CLIENT_ID en el archivo .env."
                 )
-            # Fetch unread emails from Gmail API
             try:
-                import httpx
-                headers = {"Authorization": f"Bearer {self.access_token}"}
+                headers = {"Authorization": f"Bearer {token}"}
                 async with httpx.AsyncClient(timeout=8.0) as client:
                     list_res = await client.get(
                         f"https://gmail.googleapis.com/gmail/v1/users/me/messages?q=is:unread&maxResults={max_results}",
-                        headers=headers
+                        headers=headers,
                     )
                     if list_res.status_code == 200:
                         msg_items = list_res.json().get("messages", [])
@@ -256,7 +508,7 @@ class GoogleWorkspaceConnector(BaseConnector):
                         for m in msg_items[:max_results]:
                             detail_res = await client.get(
                                 f"https://gmail.googleapis.com/gmail/v1/users/me/messages/{m['id']}?format=metadata",
-                                headers=headers
+                                headers=headers,
                             )
                             if detail_res.status_code == 200:
                                 d = detail_res.json()
@@ -276,8 +528,16 @@ class GoogleWorkspaceConnector(BaseConnector):
         promos: List[dict] = []
         regular: List[dict] = []
 
-        promo_patterns = ["noreply", "no-reply", "newsletter", "marketing", "promo", "oferta", "descuento", "update", "digest", "linkedin", "amazon", "news", "noticias", "invitacion"]
-        urgent_patterns = ["urgente", "urgent", "asap", "importante", "factura", "reunión", "reunion", "pago", "contrato", "deadline", "atención", "atencion", "alerta", "prioridad"]
+        promo_patterns = [
+            "noreply", "no-reply", "newsletter", "marketing", "promo",
+            "oferta", "descuento", "update", "digest", "linkedin", "amazon",
+            "news", "noticias", "invitacion",
+        ]
+        urgent_patterns = [
+            "urgente", "urgent", "asap", "importante", "factura",
+            "reunión", "reunion", "pago", "contrato", "deadline",
+            "atención", "atencion", "alerta", "prioridad",
+        ]
 
         for em in raw_emails:
             subj = em.get("subject", "").lower()

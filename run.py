@@ -20,18 +20,6 @@ if hasattr(sys.stdout, "reconfigure"):
 BASE_DIR = Path(__file__).resolve().parent
 
 
-def get_local_lan_ip() -> str:
-    """Attempts to discover LAN IP address for mobile PWA access."""
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except Exception:
-        return "127.0.0.1"
-
-
 def check_and_harden_env():
     """
     Checks .env file, creates it from .env.example if missing,
@@ -61,7 +49,11 @@ def check_and_harden_env():
     key_match = re.search(r"^MASTER_ENCRYPTION_KEY=(.*)$", content, re.MULTILINE)
     current_key = key_match.group(1).strip() if key_match else ""
 
+    if current_key.startswith("#"):
+        current_key = ""
     if current_key in forbidden_keys:
+        if (BASE_DIR / "data/jarvis.db").is_file():
+            raise SystemExit("La base existente usa una clave heredada. Haga una copia y migre las credenciales antes de cambiarla.")
         new_key = secrets.token_urlsafe(32)
         print("[!] ATENCIÓN: Detectada MASTER_ENCRYPTION_KEY por defecto.")
         print("[+] Generando clave criptográfica segura aleatoria para tu instalación...")
@@ -77,9 +69,16 @@ def check_and_harden_env():
         modified = True
 
     # Check for SESSION_SECRET
-    if "SESSION_SECRET=" not in content:
-        session_secret = secrets.token_hex(32)
-        content += f"\nSESSION_SECRET={session_secret}\n"
+    session_line = re.search(r"^SESSION_SECRET=(.*)$", content, re.MULTILINE)
+    if not session_line or not session_line.group(1).strip() or session_line.group(1).lstrip().startswith("#"):
+        # Preserve already-issued sessions when upgrading an installation using the legacy key file.
+        persisted = BASE_DIR / "data" / ".session_secret"
+        session_secret = persisted.read_text(encoding="utf-8").strip() if persisted.is_file() else ""
+        replacement = "SESSION_SECRET=" + (session_secret or secrets.token_hex(32))
+        if session_line:
+            content = content[:session_line.start()] + replacement + content[session_line.end():]
+        else:
+            content += "\n" + replacement + "\n"
         modified = True
 
     # Ensure LOCAL_ONLY mode is explicitly enabled
@@ -97,7 +96,7 @@ def check_and_harden_env():
     if current_pin in ["1234", "0000", "1111", ""]:
         print("\n" + "=" * 65)
         print(" [!] AVISO DE SEGURIDAD (PIN DE ACCESO):")
-        print(f" Tu JARVIS_ACCESS_PIN actual es '{current_pin or 'VACÍO'}'.")
+        print(" El PIN de acceso aún requiere configuración.")
         print(" Por favor cámbialo en tu archivo .env por un PIN seguro.")
         print("=" * 65 + "\n")
 
@@ -128,7 +127,7 @@ def find_available_port(preferred_port: int, host: str = "127.0.0.1") -> int:
                 return port
         except OSError:
             continue
-    return preferred_port
+    raise SystemExit("Los puertos disponibles están ocupados. Indica otro con --port.")
 
 
 def main():
@@ -136,18 +135,13 @@ def main():
     parser.add_argument("--desktop", action="store_true", help="Abrir como aplicación nativa de escritorio")
     parser.add_argument("--host", type=str, default=None, help="Host a enlazar (ej. 127.0.0.1 o 0.0.0.0)")
     parser.add_argument("--port", type=int, default=None, help="Puerto a enlazar (ej. 3000 u 8000)")
-    parser.add_argument("--no-admin", action="store_true", help="Omitir elevación automática a Administrador")
+    parser.add_argument("--no-admin", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--no-browser", action="store_true", help="No abrir automáticamente el navegador")
     args = parser.parse_args()
 
-    # Ensure Administrator privileges on Windows for full hardware & system access
-    from app.core.admin import ensure_admin, is_admin
-    if not args.no_admin:
-        ensure_admin(force=True)
-
-    # Pre-flight security and env check
-    check_and_harden_env()
+    from app.core.admin import is_admin
     check_dependencies()
+    check_and_harden_env()
 
     from app.config import settings
 
@@ -170,13 +164,13 @@ def main():
   |              LISETH - ASISTENTE INTELIGENTE               |
   |                  Arquitectura Python 2.0                  |
   +-----------------------------------------------------------+
-  [+] Estado Backend  : ONLINE
+  [+] Estado Backend  : Iniciando
   [+] Privilegios     : {admin_str}
-  [+] Modo Operativo  : LOCAL PRIVADO (Exclusivo Santiago)
+  [+] Modo Operativo  : {'LOCAL' if settings.LOCAL_ONLY else 'RED CONFIGURADA'}
   [+] Base de Datos   : SQLite WAL (data/jarvis.db)
   [+] Acceso Local    : http://127.0.0.1:{port}
-  [+] Conexiones Red  : BLOQUEADAS (LAN/Externa desactivada)
-  [+] Seguridad       : Protegido por PIN Criptográfico Personal
+  [+] Conexiones Red  : {host}
+  [+] Seguridad       : {'Modo libre local' if settings.FREE_ACCESS else 'Acceso por sesión'}
   [+] Modo Escritorio : {'ACTIVADO' if args.desktop else 'DESACTIVADO (Navegador)'}
   -------------------------------------------------------------
 """

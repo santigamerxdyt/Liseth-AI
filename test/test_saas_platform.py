@@ -311,7 +311,7 @@ class TestPlanHierarchyRbacAndAntiEscalation:
 
 
 class TestMonetizationBillingPromosReferralsAndWebhooks:
-    def test_referrals_promo_checkout_idempotency_webhook_and_upgrade_unlocks(self):
+    def test_referrals_promo_checkout_idempotency_webhook_and_upgrade_unlocks(self, signed_webhook):
         # 1. Register Referrer User
         ref_owner = client.post(
             "/api/saas/auth/register",
@@ -407,9 +407,7 @@ class TestMonetizationBillingPromosReferralsAndWebhooks:
 
         # 7. Test Stripe Webhook for failed payment -> activates 5-day grace period
         fail_evt_id = f"evt_fail_{uuid.uuid4().hex[:10]}"
-        wh_fail = client.post(
-            "/api/saas/billing/webhook",
-            json={
+        wh_fail = signed_webhook(client, {
                 "id": fail_evt_id,
                 "type": "invoice.payment_failed",
                 "data": {
@@ -514,7 +512,8 @@ class TestCreatorSuperadminControlCenter:
 
 
 class TestFirebaseStartupGateAndProjectLinking:
-    def test_firebase_project_config_and_account_creation_with_plan_selection(self):
+    def test_firebase_project_config_and_account_creation_with_plan_selection(self, monkeypatch):
+        monkeypatch.setattr(settings, "FIREBASE_API_KEY", "qa-firebase-public-id")
         import json as _json
         from pathlib import Path
 
@@ -534,7 +533,7 @@ class TestFirebaseStartupGateAndProjectLinking:
         assert cfg["projectId"] == "liseth-saas-ai"
         assert cfg["projectNumber"] == "353398586852"
         assert cfg["messagingSenderId"] == "353398586852"
-        assert cfg["apiKey"] == "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q"
+        assert cfg["apiKey"] == "qa-firebase-public-id"
         assert cfg["appId"] == "1:353398586852:web:8a548c1b56e8948b065bf1"
         assert cfg["measurementId"] == "G-33Y6VVGX3K"
         assert cfg["hostingEnabled"] is False
@@ -547,7 +546,7 @@ class TestFirebaseStartupGateAndProjectLinking:
                 "projectName": "liseth-saas-ai",
                 "projectId": "liseth-saas-ai",
                 "projectNumber": "353398586852",
-                "apiKey": "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q",
+                "apiKey": "qa-firebase-public-id",
                 "authDomain": "liseth-saas-ai.firebaseapp.com",
                 "appId": "1:353398586852:web:8a548c1b56e8948b065bf1",
                 "measurementId": "G-33Y6VVGX3K",
@@ -557,7 +556,7 @@ class TestFirebaseStartupGateAndProjectLinking:
         assert upd_cfg.status_code == 200
         assert upd_cfg.json()["projectId"] == "liseth-saas-ai"
         assert upd_cfg.json()["projectNumber"] == "353398586852"
-        assert upd_cfg.json()["apiKey"] == "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q"
+        assert upd_cfg.json()["apiKey"] == "qa-firebase-public-id"
         assert upd_cfg.json()["appId"] == "1:353398586852:web:8a548c1b56e8948b065bf1"
         assert upd_cfg.json()["measurementId"] == "G-33Y6VVGX3K"
         assert upd_cfg.json()["hostingEnabled"] is False
@@ -674,7 +673,7 @@ class TestFirebaseStartupGateAndProjectLinking:
         assert "firebase-auth-compat.js" in html
         assert "https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js" in html
         assert "https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js" in html
-        assert "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q" in html
+        assert "qa-firebase-public-id" not in html
         assert "1:353398586852:web:8a548c1b56e8948b065bf1" in html
         assert "G-33Y6VVGX3K" in html
 

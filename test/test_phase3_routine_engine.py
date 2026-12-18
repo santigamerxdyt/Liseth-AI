@@ -6,6 +6,15 @@ from app.services.routine_engine import RoutineEngine, routine_engine
 from app.actions.routine_action import routine_action
 
 
+@pytest.fixture(autouse=True)
+def isolated_focus_session(monkeypatch):
+    from app.actions import deep_work
+    from app.services.heartbeat_service import heartbeat_service
+    monkeypatch.setattr(deep_work.DeepWorkManager, "_instance", None)
+    monkeypatch.setattr(deep_work, "deep_work_manager", deep_work.DeepWorkManager())
+    monkeypatch.setattr(heartbeat_service.gatekeeper, "dnd_mode", False)
+
+
 def test_list_available_routines():
     routines = routine_engine.list_available_routines()
     assert len(routines) >= 3
@@ -15,7 +24,8 @@ def test_list_available_routines():
     assert "wrap_up" in ids
 
 
-def test_execute_morning_routine():
+def test_execute_morning_routine(monkeypatch):
+    monkeypatch.setattr("app.actions.weather_report.fetch_weather_report", lambda city: {"ok": True, "summary": "Despejado"})
     engine = RoutineEngine()
     result = engine.execute_routine("morning")
     assert result.success is True
@@ -23,6 +33,15 @@ def test_execute_morning_routine():
     assert len(result.step_results) >= 2
     step_names = [s.step_name for s in result.step_results]
     assert "Pronóstico del Clima" in step_names
+
+
+def test_morning_routine_offline(monkeypatch):
+    monkeypatch.setattr("app.actions.weather_report.fetch_weather_report", lambda city: {"ok": False})
+    result = RoutineEngine().execute_routine("morning")
+    assert not result.success
+    assert "incidencias" in result.summary
+    assert "Pronóstico no disponible" in result.summary
+    assert "preparados" not in result.summary
 
 
 def test_execute_focus_routine():

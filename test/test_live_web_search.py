@@ -136,13 +136,8 @@ def test_web_search_missing_query_handling():
 async def test_brain_router_direct_intent_web_search_integration():
     """Verifies BrainRouter routes live search requests with truthful synthesis."""
     router = BrainRouter()
-    res = await router.generate_response(prompt="noticias de hoy sobre tecnologia")
-    assert res is not None
-    assert res.get("brain") == "native-automation"
-    assert res.get("model") == "direct-intent"
-    executed = res.get("executedTools", [])
-    assert len(executed) > 0
-    assert executed[0]["name"] == "web_search"
-    assert executed[0]["args"]["mode"] == "news"
-    # Result should include polite address and formatted results
-    assert "Santiago" in res.get("text", "")
+    res = await router.generate_response(prompt="noticias de hoy sobre tecnologia", allow_host_tools=True)
+    assert res["brain"] == "native-automation"
+    assert not res["executedTools"]
+    assert res["confirmations"][0]["id"]
+    assert "web_search" in res["confirmations"][0]["reason"]

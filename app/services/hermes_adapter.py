@@ -46,7 +46,7 @@ class HermesAgentAdapter:
     Enforces tenant isolation, toolset permissions, and session tracking.
     """
     def __init__(self):
-        self._sessions: Dict[str, HermesSession] = {}
+        self._sessions: Dict[tuple[str, str], HermesSession] = {}
         self._agents: Dict[str, HermesAgentProfile] = {}
         self._tool_registry: Dict[str, Callable] = {}
         self._initialize_named_agents()
@@ -133,13 +133,17 @@ class HermesAgentAdapter:
 
     def get_or_create_session(self, session_id: str, user_id: str = "default_creator", agent_name: str = "Main Assistant") -> HermesSession:
         """Retrieves or creates a tenant-isolated Hermes session."""
-        if session_id not in self._sessions:
-            self._sessions[session_id] = HermesSession(
+        key = (user_id, session_id)
+        if key not in self._sessions:
+            if len(self._sessions) >= 128:
+                oldest = min(self._sessions, key=lambda k: self._sessions[k].last_active)
+                self._sessions.pop(oldest)
+            self._sessions[key] = HermesSession(
                 session_id=session_id,
                 user_id=user_id,
                 agent_name=agent_name
             )
-        session = self._sessions[session_id]
+        session = self._sessions[key]
         session.last_active = time.time()
         return session
 
@@ -239,14 +243,30 @@ class HermesAgentAdapter:
 
         # Route through brain router / LLM provider with selected agent personality
         from app.services.brain_router import brain_router
+        from app.services.personality import personality_manager
+        from app.services.memory_service import memory_service
         try:
-            full_system = f"{agent.system_prompt}\nRol activo: {agent.role}."
+            personality_hint = personality_manager.build_instruction(
+                message=prompt,
+                history=session.history,
+            )
+            full_system = f"{agent.system_prompt}\nRol activo: {agent.role}.\n{personality_hint}"
+            if user_id == "default_creator":
+                mem_ctx = memory_service.build_prompt_context(
+                    query=prompt,
+                    project_id=personality_manager.current.active_project,
+                    max_chars=900,
+                )
+                if mem_ctx:
+                    full_system += f"\n\n{mem_ctx}"
             if modality == "voice":
                 full_system += " Responde con alta concisión ejecutiva (máximo 2 a 3 frases) aptas para conversión de voz fluida."
 
             res = await brain_router.generate_response(
                 prompt=prompt,
                 system_prompt=full_system,
+                contents=[{"role": turn["role"], "parts": [{"text": turn["content"]}]} for turn in session.history],
+                allow_host_tools=user_id == "default_creator",
             )
 
             text_output = res.get("text", "")
@@ -259,9 +279,10 @@ class HermesAgentAdapter:
                 "ok": True,
                 "agent": agent.name,
                 "role": agent.role,
-                "model": agent.preferred_model,
+                "model": res.get("model", ""),
                 "text": text_output,
                 "executedTools": executed_tools,
+                "confirmations": res.get("confirmations", []),
                 "modality": modality,
                 "session_id": session_id,
             }

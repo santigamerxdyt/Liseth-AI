@@ -27,8 +27,9 @@ async def test_system_info_telemetry():
 
 
 @pytest.mark.asyncio
-async def test_system_read_file_and_list_dir():
+async def test_system_read_file_and_list_dir(monkeypatch):
     with tempfile.TemporaryDirectory() as td:
+        monkeypatch.setenv("LISETH_WORKSPACE_ROOTS", td)
         tmp_path = Path(td)
         test_file = tmp_path / "test_note.txt"
         test_file.write_text("Hola Santiago desde test", encoding="utf-8")
@@ -47,12 +48,12 @@ async def test_sensitive_command_intercepted_by_audit():
     # Calling system_run_command must generate a pending confirmation, not execute immediately
     res = await system_connector.execute_action(
         "system_run_command",
-        {"command": "echo 'Prueba de seguridad'", "shell": "powershell"},
+        {"command": "python --version"},
     )
     assert res.get("pendingConfirmation") is True
     assert "confirmId" in res
     assert "reason" in res
-    assert "Prueba de seguridad" in res["reason"]
+    assert "python --version" in res["reason"]
 
     # Verify that it is in pending list
     pending = audit_manager.get_pending()
@@ -63,12 +64,13 @@ async def test_sensitive_command_intercepted_by_audit():
     assert resolve_res["approved"] is True
     assert resolve_res["status"] == "executed"
     assert resolve_res["result"] is not None
-    assert "Prueba de seguridad" in resolve_res["result"]["stdout"]
+    assert "Python " in resolve_res["result"]["stdout"]
 
 
 @pytest.mark.asyncio
-async def test_sensitive_write_file_intercepted_and_executed():
+async def test_sensitive_write_file_intercepted_and_executed(monkeypatch):
     with tempfile.TemporaryDirectory() as td:
+        monkeypatch.setenv("LISETH_WORKSPACE_ROOTS", td)
         tmp_path = Path(td)
         target_file = tmp_path / "audit_created.txt"
         res = await system_connector.execute_action(
@@ -116,7 +118,7 @@ def test_api_system_execute_endpoint():
     # Execute sensitive run_command
     res2 = client.post(
         "/api/system/execute",
-        json={"action": "system_run_command", "params": {"command": "dir", "shell": "cmd"}},
+        json={"action": "system_run_command", "params": {"command": "python --version"}},
     )
     assert res2.status_code == 200
     data2 = res2.json()

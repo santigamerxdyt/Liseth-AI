@@ -1,3 +1,4 @@
+from pathlib import Path
 """
 Tests for Phase 2: WorkspaceSentinel and Code Health Monitoring.
 """
@@ -47,11 +48,11 @@ def test_sentinel_watch_and_unwatch():
     with tempfile.TemporaryDirectory() as tmpdir:
         ok = sentinel.watch_directory(tmpdir)
         assert ok is True
-        assert tmpdir in sentinel.list_watched()
+        assert str(Path(tmpdir).resolve()) in sentinel.list_watched()
 
         ok_unwatch = sentinel.unwatch_directory(tmpdir)
         assert ok_unwatch is True
-        assert tmpdir not in sentinel.list_watched()
+        assert str(Path(tmpdir).resolve()) not in sentinel.list_watched()
 
 
 def test_sentinel_action_wrapper():

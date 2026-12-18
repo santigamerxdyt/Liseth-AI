@@ -206,7 +206,7 @@ class HeartbeatService:
 
     def start(self):
         """Starts the autonomous background thread."""
-        if self.is_running:
+        if self.is_running or (self._thread and self._thread.is_alive()):
             return
         self.is_running = True
         self._loop_event.clear()

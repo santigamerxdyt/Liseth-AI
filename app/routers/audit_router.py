@@ -75,11 +75,12 @@ async def request_confirmation(req: CreateConfirmationRequest):
     """
     Programmatically creates a pending confirmation for a sensitive action.
     """
+    if req.action == "assistant_tool":
+        raise HTTPException(400, detail="Esta solicitud debe proceder del asistente.")
     item = await audit_manager.create_pending_confirmation(
         connector=req.connector,
         action=req.action,
         params=req.params,
-        reason=req.reason,
     )
     return {
         "ok": True,

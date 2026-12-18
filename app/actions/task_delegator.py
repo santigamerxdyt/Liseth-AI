@@ -45,11 +45,11 @@ def delegate_task(parameters: Optional[Dict[str, Any]] = None) -> str:
         if not title:
             title = details[:40] if details else "Tarea autónoma en segundo plano"
 
-        # Mockable/generic runner callable for standard delegated jobs
+        from app.services.commitment_service import commitment_service
+
         def _job_runner():
-            import time
-            time.sleep(1.0)
-            return f"Trabajo finalizado satisfactoriamente: {title}"
+            record = commitment_service.add_commitment(text=title + (" — " + details if details else ""))
+            return f"Pendiente registrado: {record['id']}"
 
         task = background_worker.submit_task(
             title=title,

@@ -17,9 +17,10 @@ import logging
 import threading
 import time
 import uuid
-from typing import Any, Callable, Dict, List, Optional, Set
+from collections import deque
+from typing import Any, Callable, Dict, List, Optional
 
-import numpy as np
+from app.services.tts_service import synthesize_local, synthesize_speech
 
 logger = logging.getLogger("jarvis.audio_manager")
 
@@ -43,10 +44,11 @@ class LisethAudioManager:
             return
 
         self._initialized = True
-        self.official_voice: str = "es-CO-SalomeNeural"
+        self.official_voice: str = "windows"
         self.fallback_voice: str = "es-MX-DaliaNeural"
         self.default_rate: str = "+6%"
         self.default_pitch: str = "+4Hz"
+        self.default_volume: float = 0.95
 
         # Playback synchronization
         self._playback_lock = threading.RLock()
@@ -62,7 +64,9 @@ class LisethAudioManager:
 
         # Deduplication cache (text_hash -> timestamp)
         self._recent_playbacks: Dict[str, float] = {}
-        self._completed_turns: Set[str] = set()
+        self._recent_turns = deque(maxlen=128)
+        self._pending = None
+        self.last_error = None
 
         # Telemetry & Callbacks
         self._on_start_callbacks: List[Callable[[Dict[str, Any]], None]] = []
@@ -90,18 +94,51 @@ class LisethAudioManager:
         """Returns the official voice ID."""
         return self.official_voice
 
+    def set_volume(self, volume: float) -> float:
+        """Sets playback volume between 0.0 and 1.0."""
+        clamped = max(0.0, min(1.0, float(volume)))
+        with self._playback_lock:
+            self.default_volume = clamped
+            try:
+                import pygame
+                if pygame.mixer.get_init():
+                    pygame.mixer.music.set_volume(clamped)
+            except Exception:
+                pass
+        return clamped
+
+    def configure(
+        self,
+        voice: Optional[str] = None,
+        rate: Optional[str] = None,
+        pitch: Optional[str] = None,
+        volume: Optional[float] = None,
+    ) -> Dict[str, Any]:
+        """Updates voice output settings cleanly."""
+        with self._playback_lock:
+            if voice:
+                self.official_voice = voice.strip()[:100]
+            if rate:
+                self.default_rate = rate.strip()
+            if pitch:
+                self.default_pitch = pitch.strip()
+            if volume is not None:
+                self.set_volume(volume)
+            return self.get_settings()
+
+    def get_settings(self) -> Dict[str, Any]:
+        with self._playback_lock:
+            return {
+                "voice": self.official_voice,
+                "fallback_voice": self.fallback_voice,
+                "rate": self.default_rate,
+                "pitch": self.default_pitch,
+                "volume": self.default_volume,
+            }
+
     def is_playing(self) -> bool:
         """Checks if speech audio is currently playing."""
         with self._playback_lock:
-            if self._is_playing:
-                try:
-                    import pygame
-                    if pygame.mixer.get_init() and pygame.mixer.music.get_busy():
-                        return True
-                    else:
-                        self._is_playing = False
-                except Exception:
-                    self._is_playing = False
             return self._is_playing
 
     def is_paused(self) -> bool:
@@ -136,214 +173,114 @@ class LisethAudioManager:
         Dispatches text speech through the single authorized audio pipeline.
         Deduplicates identical turns and prevents parallel overlapping output.
         """
-        clean_text = text.strip()
+        clean_text = text.strip()[:2000]
         if not clean_text:
             return {"ok": False, "reason": "empty_text"}
-
-        text_hash = self._hash_text(clean_text)
-        now = time.time()
-
-        # ── 1. Deduplication Gate ─────────────────────────────────────────────
-        # Drop if exact text was spoken within the last 2.0 seconds
-        if text_hash in self._recent_playbacks:
-            if (now - self._recent_playbacks[text_hash]) < 2.0 and priority != "urgent":
-                logger.info(f"[LisethAudioManager] 🛑 Descartando reproducción duplicada detectada (hash: {text_hash[:8]}).")
-                return {"ok": False, "reason": "duplicate_suppressed"}
-
-        # Clean old deduplication entries
-        self._recent_playbacks = {h: ts for h, ts in self._recent_playbacks.items() if (now - ts) < 15.0}
-        self._recent_playbacks[text_hash] = now
-
-        # ── 2. Interruption of Active Speech if needed ────────────────────────
-        assigned_turn = turn_id or str(uuid.uuid4())
-        assigned_playback = playback_id or str(uuid.uuid4())
-
-        # If already playing, stop previous speech cleanly
-        if self.is_playing():
-            logger.info(f"[LisethAudioManager] Interrumpiendo reproducción previa para iniciar nuevo turno '{assigned_turn}'.")
-            self.stop(interrupted=True)
-
-        chosen_voice = voice or self.official_voice
-        chosen_rate = rate or self.default_rate
-        chosen_pitch = pitch or self.default_pitch
-
-        self.current_turn_id = assigned_turn
-        self.current_playback_id = assigned_playback
-        self._stop_requested = False
-
-        # Launch playback in isolated background thread
-        self._playback_thread = threading.Thread(
-            target=self._execute_playback_worker,
-            args=(clean_text, assigned_turn, assigned_playback, chosen_voice, chosen_rate, chosen_pitch, on_start, on_end),
-            name=f"LisethAudioWorker-{assigned_playback[:8]}",
-            daemon=True
-        )
-        self._playback_thread.start()
-
-        return {
-            "ok": True,
-            "turn_id": assigned_turn,
-            "playback_id": assigned_playback,
-            "voice": chosen_voice,
-            "text": clean_text
-        }
-
-    def _execute_playback_worker(
-        self,
-        text: str,
-        turn_id: str,
-        playback_id: str,
-        voice: str,
-        rate: str,
-        pitch: str,
-        on_start: Optional[Callable],
-        on_end: Optional[Callable],
-    ):
-        """Thread worker executing synthesis and audio playback."""
-        start_time = time.time()
-        logger.info(f"[LisethAudioManager] Iniciando síntesis para turno '{turn_id}' [Playback: {playback_id[:8]}]: '{text[:60]}...'")
-
-        # ── Phase 1: Synthesize Audio via Edge-TTS ───────────────────────────
-        audio_bytes = b""
-        try:
-            import edge_tts
-
-            async def fetch_audio():
-                communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
-                chunks = []
-                async for chunk in communicate.stream():
-                    if self._stop_requested or self.current_playback_id != playback_id:
-                        logger.info("[LisethAudioManager] Síntesis abortada por interrupción / nuevo turno.")
-                        return b""
-                    if chunk["type"] == "audio":
-                        chunks.append(chunk["data"])
-                return b"".join(chunks)
-
-            audio_bytes = asyncio.run(fetch_audio())
-
-        except Exception as synth_err:
-            logger.warning(f"[LisethAudioManager] Advertencia en síntesis oficial ({voice}): {synth_err}. Probando fallback.")
-            try:
-                import edge_tts
-
-                async def fetch_fallback():
-                    communicate = edge_tts.Communicate(text=text, voice=self.fallback_voice, rate=rate, pitch=pitch)
-                    chunks = []
-                    async for chunk in communicate.stream():
-                        if self._stop_requested or self.current_playback_id != playback_id:
-                            return b""
-                        if chunk["type"] == "audio":
-                            chunks.append(chunk["data"])
-                    return b"".join(chunks)
-
-                audio_bytes = asyncio.run(fetch_fallback())
-            except Exception as fb_err:
-                logger.error(f"[LisethAudioManager] Error crítico en síntesis TTS: {fb_err}")
-                audio_bytes = b""
-
-        # Check if canceled during synthesis
-        if self._stop_requested or self.current_playback_id != playback_id or not audio_bytes:
-            self._is_playing = False
-            return
-
-        # ── Phase 2: Hardware Playback via Pygame Mixer ───────────────────────
         with self._playback_lock:
-            if self._stop_requested or self.current_playback_id != playback_id:
-                return
+            text_hash = self._hash_text(clean_text)
+            now = time.monotonic()
+            self._recent_playbacks = {h: ts for h, ts in self._recent_playbacks.items() if now - ts < 2}
+            if turn_id in self._recent_turns or (text_hash in self._recent_playbacks and priority != "urgent"):
+                return {"ok": False, "reason": "duplicate_suppressed"}
+            if self.current_playback_id:
+                self.stop()
+            assigned_turn = turn_id or str(uuid.uuid4())
+            assigned_playback = playback_id or str(uuid.uuid4())
+            self._recent_turns.append(assigned_turn)
+            self._recent_playbacks[text_hash] = now
+            self.current_turn_id = assigned_turn
+            self.current_playback_id = assigned_playback
+            self.last_error = None
+            self._stop_requested = False
+            voice = voice or self.official_voice
+            self._pending = (clean_text, assigned_turn, assigned_playback, voice,
+                             rate or self.default_rate, pitch or self.default_pitch, on_start, on_end)
+            if self._playback_thread is None:
+                self._playback_thread = threading.Thread(target=self._consume, name="LisethAudio", daemon=True)
+                self._playback_thread.start()
+            return {"ok": True, "turn_id": assigned_turn, "playback_id": assigned_playback,
+                    "voice": voice, "text": clean_text}
 
-            self._is_playing = True
-            self._is_paused = False
+    def _consume(self):
+        while True:
+            with self._playback_lock:
+                if self._pending is None:
+                    self._playback_thread = None
+                    return
+                job, self._pending = self._pending, None
+            self._execute_playback_worker(*job)
 
-            # Notify start callbacks
-            event_payload = {
-                "event": "start",
-                "turn_id": turn_id,
-                "playback_id": playback_id,
-                "voice": voice,
-                "text": text
-            }
-            if on_start:
+    def _notify(self, callbacks, payload):
+        for callback in callbacks:
+            if callback:
                 try:
-                    on_start(event_payload)
+                    callback(payload)
                 except Exception:
-                    pass
-            for cb in self._on_start_callbacks:
-                try:
-                    cb(event_payload)
-                except Exception:
-                    pass
+                    logger.exception("Error en un observador del reproductor.")
 
+    def _execute_playback_worker(self, text, turn_id, playback_id, voice, rate, pitch, on_start, on_end):
+        payload = {"turn_id": turn_id, "playback_id": playback_id, "voice": voice}
+        stream = None
         try:
-            self.initialize()
-            import pygame
-
-            mp3_stream = io.BytesIO(audio_bytes)
-            pygame.mixer.music.load(mp3_stream)
-            pygame.mixer.music.play()
-
-            logger.info(f"[LisethAudioManager] Reproduciendo voz oficial para turno '{turn_id}'...")
-
-            while pygame.mixer.music.get_busy() and not self._stop_requested and self.current_playback_id == playback_id:
+            render = (synthesize_local(text, rate, pitch) if voice == "windows"
+                      else synthesize_speech(text, voice=voice, rate=rate, pitch=pitch))
+            audio = asyncio.run(asyncio.wait_for(render, timeout=20))
+            with self._playback_lock:
+                if self.current_playback_id != playback_id:
+                    return
+                if not self.initialize() or not audio:
+                    raise RuntimeError("Audio o dispositivo de salida no disponible.")
+                import pygame
+                stream = io.BytesIO(audio)
+                pygame.mixer.music.load(stream)
+                pygame.mixer.music.set_volume(self.default_volume)
+                pygame.mixer.music.play()
+                self._is_playing = True
+                self._notify([on_start, *self._on_start_callbacks], {**payload, "event": "start", "text": text})
+            while True:
+                with self._playback_lock:
+                    if self.current_playback_id != playback_id:
+                        return
+                    if not self._is_paused and not pygame.mixer.music.get_busy():
+                        break
                 time.sleep(0.03)
-
-            if self._stop_requested or self.current_playback_id != playback_id:
-                pygame.mixer.music.stop()
-                logger.info(f"[LisethAudioManager] Reproducción detenida (Barge-in ejecutado para {playback_id[:8]}).")
-
-        except Exception as play_err:
-            logger.error(f"[LisethAudioManager] Error en reproducción de audio física: {play_err}")
-
+        except Exception as exc:
+            with self._playback_lock:
+                if self.current_playback_id == playback_id:
+                    self.last_error = "No se pudo sintetizar o reproducir la voz seleccionada."
+                    payload["error"] = self.last_error
+            logger.warning("Error de síntesis o reproducción (%s).", type(exc).__name__)
         finally:
             with self._playback_lock:
-                self._is_playing = False
-                self._is_paused = False
-                self.last_speech_end_time = time.time()
-                self.last_playback_id = playback_id
-                self._completed_turns.add(turn_id)
-
-                end_payload = {
-                    "event": "end",
-                    "turn_id": turn_id,
-                    "playback_id": playback_id,
-                    "interrupted": self._stop_requested,
-                    "duration_s": round(time.time() - start_time, 2)
-                }
-
-                if on_end:
-                    try:
-                        on_end(end_payload)
-                    except Exception:
-                        pass
-                for cb in self._on_end_callbacks:
-                    try:
-                        cb(end_payload)
-                    except Exception:
-                        pass
-
-                logger.info(f"[LisethAudioManager] Turno '{turn_id}' finalizado ({'Interrumpido' if self._stop_requested else 'Completado'}).")
+                if self.current_playback_id == playback_id:
+                    self.current_playback_id = None
+                    self.current_turn_id = None
+                    self._is_playing = self._is_paused = False
+                    self.last_speech_end_time = time.time()
+                    self.last_playback_id = playback_id
+                    self._notify([on_end, *self._on_end_callbacks], {**payload, "event": "end", "interrupted": False})
+                if stream is not None:
+                    stream.close()
 
     def stop(self, interrupted: bool = True) -> bool:
-        """
-        Immediately halts active speech output (Barge-In) and clears execution tokens.
-        Thread-safe and instantaneous.
-        """
-        self._stop_requested = True
-        self.current_playback_id = None
-
-        try:
-            import pygame
-            if pygame.mixer.get_init():
-                pygame.mixer.music.stop()
-        except Exception as e:
-            logger.debug(f"[LisethAudioManager] Error deteniendo mixer: {e}")
-
         with self._playback_lock:
-            self._is_playing = False
-            self._is_paused = False
+            current = self.current_playback_id
+            self._stop_requested = True
+            self._pending = None
+            self.current_playback_id = None
+            turn, self.current_turn_id = self.current_turn_id, None
+            if self._is_playing or self._is_paused:
+                try:
+                    import pygame
+                    pygame.mixer.music.stop()
+                except Exception:
+                    logger.debug("No se pudo detener el mezclador.", exc_info=True)
+            self._is_playing = self._is_paused = False
             self.last_speech_end_time = time.time()
-
-        logger.info(f"[LisethAudioManager] Habla detenida de inmediato (Barge-In={interrupted}).")
-        return True
+            if current:
+                self._notify(self._on_end_callbacks, {"event": "end", "turn_id": turn,
+                             "playback_id": current, "interrupted": interrupted})
+            return True
 
     def pause(self) -> bool:
         """Pauses speech playback."""

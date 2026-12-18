@@ -8,21 +8,23 @@ Coordinates:
 - Single owner of hardware microphone (via LisethMicrophoneManager).
 - Single owner of speech playback (via LisethAudioManager).
 - Hermes AI Multi-Agent reasoning synchronization.
-- Real-time Barge-In interruption (< 40ms) and acoustic echo suppression.
+- Voice interruption during playback and acoustic echo suppression.
 """
 import asyncio
-import io
+import queue
 import logging
 import re
 import threading
 import time
 import unicodedata
 import uuid
+from collections import deque
 from typing import Any, Callable, Dict, List, Optional, Set
 
 import numpy as np
 
 from app.services.audio_manager import audio_manager
+from app.services.speech_input import transcribe
 from app.services.microphone_manager import microphone_manager
 
 logger = logging.getLogger("jarvis.voice_engine")
@@ -69,7 +71,7 @@ SLEEP_TRIGGERS = [
 
 HALLUCINATIONS = [
     "subtitulado por", "subtítulos por", "amara.org", "gracias por ver",
-    "suscríbete", "suscribete", "transcripción por", "...", "silencio"
+    "suscríbete", "suscribete", "transcripción por", "..."
 ]
 
 
@@ -80,6 +82,13 @@ def normalize_text(text: str) -> str:
     nfkd = unicodedata.normalize("NFKD", text)
     cleaned = "".join(c for c in nfkd if not unicodedata.combining(c))
     return cleaned.lower().strip()
+
+
+def is_stop_command(text: str) -> bool:
+    words = normalize_text(text).strip(" .,!¡¿?")
+    if contains_wake_word(words):
+        words = extract_command(words)
+    return words in {normalize_text(trigger) for trigger in STOP_TRIGGERS}
 
 
 def contains_wake_word(text: str, custom_name: Optional[str] = None) -> bool:
@@ -133,24 +142,19 @@ class VoiceEngine:
         self._lock = threading.Lock()
         self._stop_requested: bool = False
 
-        # STT Recognizer
-        self._recognizer = None
-        self._init_recognizer()
+        self._lifecycle_lock = threading.RLock()
+        self._allow_remote = False
+        self._frames = queue.Queue(maxsize=32)
+        self._audio_buffer = []
+        self._interrupt_buffer = []
+        # Keep 192 ms of quiet onset, including soft consonants before the energy threshold.
+        self._pre_roll = deque(maxlen=3)
+        self._interrupt_worker = None
+        self._capture_session = 0
 
         # Connect with audio manager callbacks
         audio_manager.register_callback("start", self._on_playback_start)
         audio_manager.register_callback("end", self._on_playback_end)
-
-    def _init_recognizer(self):
-        try:
-            import speech_recognition as sr
-            self._recognizer = sr.Recognizer()
-            self._recognizer.energy_threshold = 280
-            self._recognizer.dynamic_energy_threshold = True
-            self._recognizer.pause_threshold = 0.5
-            self._recognizer.non_speaking_duration = 0.3
-        except Exception as e:
-            logger.warning(f"[VoiceEngine] speech_recognition no disponible: {e}")
 
     def _on_playback_start(self, data: Dict[str, Any]):
         """Called when LisethAudioManager physically begins playing audio on output hardware."""
@@ -162,9 +166,12 @@ class VoiceEngine:
         """Called when LisethAudioManager finishes speech playback or is interrupted."""
         self.is_speaking = False
         self.speech_end_time = time.time()
+        if data.get("error"):
+            self.last_error = data["error"]
+            self.broadcast_event("voice_error", {"error": self.last_error})
         self.broadcast_event("speaking", {"isSpeaking": False, "interrupted": data.get("interrupted", False)})
         if self.state in ["SPEAKING", "SYNTHESIZING"]:
-            self.set_state("LISTENING")
+            self.set_state("LISTENING" if self.is_running else "IDLE")
 
     def set_event_loop(self, loop: asyncio.AbstractEventLoop):
         """Injects running event loop for threadsafe SSE broadcasts."""
@@ -172,7 +179,7 @@ class VoiceEngine:
 
     def subscribe(self) -> asyncio.Queue:
         """Registers a queue for real-time SSE event delivery."""
-        q: asyncio.Queue = asyncio.Queue()
+        q: asyncio.Queue = asyncio.Queue(maxsize=64)
         with self._lock:
             self._subscribers.append(q)
         return q
@@ -188,14 +195,16 @@ class VoiceEngine:
         payload = {"type": event_type, "timestamp": time.time(), **data}
         with self._lock:
             subs = list(self._subscribers)
+        def deliver(q):
+            if q.full():
+                q.get_nowait()
+            q.put_nowait(payload)
+
         for q in subs:
             if self._loop and self._loop.is_running():
-                self._loop.call_soon_threadsafe(q.put_nowait, payload)
+                self._loop.call_soon_threadsafe(deliver, q)
             else:
-                try:
-                    q.put_nowait(payload)
-                except Exception:
-                    pass
+                deliver(q)
 
     @property
     def state(self) -> str:
@@ -233,43 +242,53 @@ class VoiceEngine:
         elif upper_state == "PAUSED" and play_chime:
             threading.Thread(target=self._play_tone, args=(440, 0.15), daemon=True).start()
 
-    def start(self):
-        """Starts background hardware microphone listener through MicrophoneManager."""
-        if self.is_running:
-            return
-        self.is_running = True
-        self.set_state("INITIALIZING")
-
-        # Open single microphone stream
-        microphone_manager.subscribe(self._on_incoming_audio_frame)
-        success = microphone_manager.start_capture()
-        if not success:
-            logger.error("[VoiceEngine] No se pudo inicializar micrófono; iniciando en modo degradado.")
-            self.set_state("ERROR", details={"error": microphone_manager.last_error})
-            return
-
-        self._master_thread = threading.Thread(target=self._vad_consumer_loop, name="LisethVoiceVADThread", daemon=True)
-        self._master_thread.start()
-        self.set_state("LISTENING")
-        logger.info("[VoiceEngine] Sistema Single Voice de Liseth activo y escuchando.")
+    def start(self, allow_remote=False):
+        """Open the microphone for a user-requested session."""
+        with self._lifecycle_lock:
+            if self.is_running:
+                return True
+            self.set_state("INITIALIZING")
+            self._allow_remote = allow_remote
+            self._capture_session += 1
+            self._frames = queue.Queue(maxsize=32)
+            self._pre_roll.clear()
+            self._audio_buffer.clear()
+            self._interrupt_buffer.clear()
+            self._is_recording = self._is_recording_interrupt = False
+            self._quiet_samples = self._interrupt_quiet_samples = 0
+            microphone_manager.subscribe(self._on_incoming_audio_frame)
+            if not microphone_manager.start_capture():
+                microphone_manager.unsubscribe(self._on_incoming_audio_frame)
+                self.last_error = microphone_manager.last_error
+                self.set_state("ERROR", details={"error": self.last_error})
+                return False
+            self.last_error = None
+            self.is_running = True
+            self.last_activity_time = time.time()
+            self._master_thread = threading.Thread(target=self._vad_consumer_loop,
+                                                   args=(self._capture_session, self._frames),
+                                                   name="LisethVoiceVAD", daemon=True)
+            self._master_thread.start()
+            self.set_state("LISTENING")
+            return True
 
     def stop(self):
-        """Stops microphone capture, speech output, and releases hardware."""
-        self.is_running = False
-        self.set_state("STOPPING")
-        microphone_manager.unsubscribe(self._on_incoming_audio_frame)
-        microphone_manager.stop_capture()
-        self.stop_speaking()
-        self.set_state("IDLE")
-        logger.info("[VoiceEngine] Sistema Single Voice detenido y recursos liberados.")
+        with self._lifecycle_lock:
+            self.is_running = False
+            self._capture_session += 1
+            self.set_state("STOPPING")
+            self._pre_roll.clear()
+            microphone_manager.unsubscribe(self._on_incoming_audio_frame)
+            microphone_manager.stop_capture()
+            self.stop_speaking()
+            self.set_state("IDLE")
 
     def pause(self):
-        """Pauses listening without shutting down engine."""
-        self.set_state("PAUSED", play_chime=True)
+        self.stop()
+        self.set_state("PAUSED")
 
     def resume(self):
-        """Resumes active listening."""
-        self.set_state("LISTENING", play_chime=True)
+        return self.start(allow_remote=self._allow_remote)
 
     def stop_speaking(self, interrupted: bool = False):
         """Immediately halts active speech output (Barge-In) via LisethAudioManager."""
@@ -286,7 +305,32 @@ class VoiceEngine:
         self.broadcast_event("stop_speaking", {"interrupted": interrupted})
         logger.info("[VoiceEngine] Habla y síntesis detenidas de inmediato (Barge-In ejecutado).")
 
-    def speak(self, text: str, voice: str = "es-CO-SalomeNeural", token: Optional[str] = None):
+    def calibrate_noise_floor(self, duration_ms: int = 500) -> float:
+        """
+        Measures ambient noise RMS over `duration_ms` without crashing on headless systems
+        and updates `energy_threshold` smoothly within [180.0, 2200.0].
+        """
+        samples = []
+        deadline = time.monotonic() + max(0.2, duration_ms / 1000.0)
+        try:
+            while time.monotonic() < deadline:
+                if not self._frames.empty():
+                    chunk = self._frames.get_nowait()
+                    if len(chunk) > 0:
+                        rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
+                        samples.append(rms)
+                else:
+                    time.sleep(0.02)
+        except Exception as exc:
+            logger.debug(f"[VoiceEngine] Calibración de ruido interrumpida: {exc}")
+
+        if samples:
+            ambient = float(np.median(samples))
+            self.energy_threshold = round(max(180.0, min(2200.0, ambient * 1.65)), 2)
+            self.broadcast_event("noise_calibrated", {"energyThreshold": self.energy_threshold})
+        return self.energy_threshold
+
+    def speak(self, text: str, voice: str = "windows", token: Optional[str] = None):
         """
         Routes all speech requests strictly through LisethAudioManager.
         Guarantees single official voice and prevents dual speech.
@@ -294,6 +338,8 @@ class VoiceEngine:
         if not text or not text.strip():
             return
 
+        if token and token != self.current_execution_token:
+            return
         if not token:
             token = str(uuid.uuid4())
             self.current_execution_token = token
@@ -324,25 +370,24 @@ class VoiceEngine:
             pass
 
     # ── VAD & Incoming Audio Frame Processing ──────────────────────────────────
-    def __init_subclass__(cls, **kwargs):
-        super().__init_subclass__(**kwargs)
-
-    # Frame queue for thread-safe processing
-    _frame_queue: asyncio.Queue = None
-    _audio_buffer: List[np.ndarray] = []
     _is_recording: bool = False
-    _silence_start: float = 0.0
+    _quiet_samples: int = 0
 
     # Barge-In interrupt state
-    _interrupt_buffer: List[np.ndarray] = []
     _is_recording_interrupt: bool = False
-    _interrupt_silence_start: float = 0.0
+    _interrupt_quiet_samples: int = 0
 
     def _on_incoming_audio_frame(self, chunk: np.ndarray):
         """Callback fed directly by LisethMicrophoneManager."""
         if not self.is_running or self.state in ["IDLE", "PAUSED", "ERROR"]:
             return
 
+        try:
+            self._frames.put_nowait(chunk)
+        except queue.Full:
+            pass
+
+    def _classify_frame(self, chunk):
         rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
 
         # ── 1. Barge-In Interruption while speaking ─────────────────────────
@@ -351,22 +396,26 @@ class VoiceEngine:
                 if not self._is_recording_interrupt:
                     self._is_recording_interrupt = True
                     self._interrupt_buffer.clear()
-                self._interrupt_buffer.append(chunk.copy())
-                self._interrupt_silence_start = 0.0
+                    self._interrupt_buffer.extend(self._pre_roll)
+                    self._pre_roll.clear()
+                self._interrupt_buffer.append(chunk)
+                self._interrupt_quiet_samples = 0
             elif self._is_recording_interrupt:
-                self._interrupt_buffer.append(chunk.copy())
-                if self._interrupt_silence_start == 0.0:
-                    self._interrupt_silence_start = time.time()
+                self._interrupt_buffer.append(chunk)
+                self._interrupt_quiet_samples += len(chunk)
+            else:
+                self._pre_roll.append(chunk)
             return
         else:
             if self._is_recording_interrupt:
                 self._is_recording_interrupt = False
                 self._interrupt_buffer.clear()
-                self._interrupt_silence_start = 0.0
+                self._interrupt_quiet_samples = 0
 
         # ── 2. Acoustic Echo Window Suppression ──────────────────────────────
         now = time.time()
         if (now - self.speech_end_time) < 0.45:
+            self._pre_roll.clear()
             return  # Suppress trailing speaker echoes
 
         # ── 3. Normal User Speech VAD Detection ──────────────────────────────
@@ -374,66 +423,85 @@ class VoiceEngine:
             if not self._is_recording:
                 self._is_recording = True
                 self._audio_buffer.clear()
+                self._audio_buffer.extend(self._pre_roll)
+                self._pre_roll.clear()
                 self.set_state("SPEECH_DETECTED")
                 self.set_state("RECORDING")
-            self._audio_buffer.append(chunk.copy())
-            self._silence_start = 0.0
+            self._audio_buffer.append(chunk)
+            self._quiet_samples = 0
         elif self._is_recording:
-            self._audio_buffer.append(chunk.copy())
-            if self._silence_start == 0.0:
-                self._silence_start = time.time()
+            self._audio_buffer.append(chunk)
+            self._quiet_samples += len(chunk)
+        else:
+            self._pre_roll.append(chunk)
 
-    def _vad_consumer_loop(self):
+    def _vad_consumer_loop(self, session, frames):
         """Monitors silence timeouts and dispatches speech buffers."""
-        while self.is_running:
-            time.sleep(0.03)
+        while self.is_running and session == self._capture_session:
+            try:
+                chunk = frames.get(timeout=0.1)
+            except queue.Empty:
+                chunk = None
+            if session != self._capture_session:
+                return
+            if chunk is not None:
+                self._classify_frame(chunk)
+            if time.time() - self.last_activity_time > 90 and not self.is_thinking and not self.is_speaking:
+                self.pause()
+                return
 
             # Barge-in completed evaluation
-            if (self.is_speaking or audio_manager.is_playing()) and self._is_recording_interrupt and self._interrupt_silence_start > 0.0:
-                if time.time() - self._interrupt_silence_start > 0.20:
+            if (self.is_speaking or audio_manager.is_playing()) and self._is_recording_interrupt:
+                if len(self._interrupt_buffer) >= 80 or self._interrupt_quiet_samples >= RATE // 4:
+                    if self._interrupt_worker and self._interrupt_worker.is_alive():
+                        # Retain the next command while the previous audio is being decoded.
+                        del self._interrupt_buffer[:-80]
+                        continue
                     self._is_recording_interrupt = False
-                    self._interrupt_silence_start = 0.0
+                    self._interrupt_quiet_samples = 0
                     if len(self._interrupt_buffer) >= 3:
                         collected = np.concatenate(self._interrupt_buffer)
-                        self._interrupt_buffer.clear()
-                        threading.Thread(target=self._check_and_handle_interrupt, args=(collected,), daemon=True).start()
-                    else:
-                        self._interrupt_buffer.clear()
+                        self._interrupt_worker = threading.Thread(
+                            target=self._check_and_handle_interrupt,
+                            args=(collected, session, self.current_execution_token),
+                            daemon=True,
+                        )
+                        self._interrupt_worker.start()
+                    self._interrupt_buffer.clear()
 
             # Normal speech phrase completion
-            if not self.is_speaking and not audio_manager.is_playing() and self._is_recording and self._silence_start > 0.0:
-                if time.time() - self._silence_start > 0.55:
+            if not self.is_speaking and not audio_manager.is_playing() and self._is_recording:
+                # Measure recorded silence, independent of scheduling delays while decoding.
+                if len(self._audio_buffer) >= 468 or self._quiet_samples >= RATE * 0.9:
                     self._is_recording = False
-                    self._silence_start = 0.0
+                    self._quiet_samples = 0
                     total_chunks = len(self._audio_buffer)
                     speech_ms = (total_chunks * CHUNK / RATE) * 1000.0
                     if speech_ms >= self.min_speech_duration_ms:
                         collected = np.concatenate(self._audio_buffer)
                         self._audio_buffer.clear()
-                        self._process_speech(collected)
+                        self._process_speech(collected, session)
                     else:
                         self._audio_buffer.clear()
                         self.set_state("LISTENING")
 
-    def _check_and_handle_interrupt(self, pcm_array: np.ndarray):
-        """Interprets barge-in audio while speaking."""
-        if not self.is_speaking and not audio_manager.is_playing():
-            return
+    def _check_and_handle_interrupt(self, pcm_array, session, token):
         try:
-            raw_bytes = pcm_array.tobytes()
             import speech_recognition as sr
-            audio_data = sr.AudioData(raw_bytes, RATE, 2)
-            if self._recognizer:
-                text = self._recognizer.recognize_google(audio_data, language="es-CO")
-                norm = normalize_text(text)
-                logger.info(f"[VoiceEngine] Interrupción detectada: '{text}'")
-                if any(trig in norm for trig in STOP_TRIGGERS):
+            audio = sr.AudioData(pcm_array.tobytes(), RATE, 2)
+            text = transcribe(audio, self._allow_remote)
+            if not is_stop_command(text):
+                return
+            with self._lifecycle_lock:
+                if session != self._capture_session or token != self.current_execution_token:
+                    return
+                if self.is_running and self.is_speaking and audio_manager.is_playing():
                     self.stop_speaking(interrupted=True)
-                    self.set_state("LISTENING", play_chime=False)
-        except Exception:
-            pass
+                    self.set_state("LISTENING")
+        except Exception as exc:
+            logger.debug("Fallo al interpretar interrupción (%s).", type(exc).__name__)
 
-    def _process_speech(self, pcm_array: np.ndarray):
+    def _process_speech(self, pcm_array: np.ndarray, session=None):
         """
         Executes strict execution order:
         LISTENING -> SPEECH_DETECTED -> RECORDING -> TRANSCRIBING ->
@@ -451,19 +519,9 @@ class VoiceEngine:
             import speech_recognition as sr
             audio_data = sr.AudioData(raw_bytes, RATE, 2)
 
-            transcript = ""
-            if self._recognizer:
-                try:
-                    transcript = self._recognizer.recognize_google(audio_data, language="es-CO")
-                except sr.UnknownValueError:
-                    self.set_state("LISTENING")
-                    return
-                except Exception as e:
-                    logger.warning(f"[VoiceEngine] Error en STT primario: {e}")
-                    self.set_state("LISTENING")
-                    return
-
-            transcript = transcript.strip()
+            transcript = transcribe(audio_data, self._allow_remote)
+            if session is not None and session != self._capture_session:
+                return
             norm = normalize_text(transcript)
 
             if not transcript or any(h in norm for h in HALLUCINATIONS):
@@ -477,7 +535,7 @@ class VoiceEngine:
             self.set_state("PROCESSING")
 
             # Direct Stop / Silence trigger
-            if any(trig in norm for trig in STOP_TRIGGERS):
+            if is_stop_command(transcript):
                 logger.info(f"[VoiceEngine] Comando de silencio recibido: '{transcript}'")
                 self.stop_speaking(interrupted=True)
                 ack = "En silencio, señor Santiago."
@@ -506,8 +564,10 @@ class VoiceEngine:
             self._execute_user_command(cmd)
 
         except Exception as e:
-            logger.error(f"[VoiceEngine] Error procesando habla: {e}", exc_info=True)
-            self.set_state("ERROR", details={"error": str(e)})
+            if session is None or session == self._capture_session:
+                self.last_error = str(e)
+                self.pause()
+                self.set_state("ERROR", details={"error": self.last_error})
 
     def _execute_user_command(self, text: str):
         """Sends command to Hermes AI Orchestrator enforcing single-voice sequencing."""
@@ -534,11 +594,12 @@ class VoiceEngine:
                 response_text = res.get("text", "")
                 executed_tools = res.get("executedTools", [])
 
-                logger.info(f"[VoiceEngine] Respuesta lista ({res.get('agent', 'hermes')}): '{response_text[:80]}...'")
+                logger.info("[VoiceEngine] Respuesta lista para reproducción.")
                 self.broadcast_event("response", {
                     "text": response_text,
                     "agent": res.get("agent", "hermes"),
                     "executedTools": executed_tools,
+                    "confirmations": res.get("confirmations", []),
                     "role": "assistant",
                     "token": token
                 })
@@ -558,7 +619,8 @@ class VoiceEngine:
                 self.broadcast_event("response", {"text": err_msg, "role": "assistant", "token": token})
                 self.speak(err_msg, token=token)
             finally:
-                self.is_thinking = False
+                if self.current_execution_token in (None, token):
+                    self.is_thinking = False
 
         threading.Thread(target=run_async, daemon=True).start()
 

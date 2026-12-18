@@ -2,7 +2,7 @@
 TTS Service for JARVIS / Liseth.
 Synthesizes speech using edge-tts with in-memory caching for low latency.
 """
-import io
+import asyncio
 import logging
 from typing import Dict, Optional
 
@@ -54,9 +54,12 @@ async def synthesize_speech(
 
         return audio_bytes
     except Exception as e:
-        logger.warning(f"Error sintetizando voz neuronal con edge-tts: {e}")
-        # In offline or mock environments, return simulated MP3 frame header
-        return b"\xff\xfb\x90\x64\x00\x00" + (b"\x00" * 200)
+        raise RuntimeError("El proveedor Edge no pudo sintetizar la voz.") from e
+
+
+async def synthesize_local(text: str, rate: str, pitch: str, volume: int = 100) -> bytes:
+    from app.services.local_speech import synthesize_windows
+    return await asyncio.to_thread(synthesize_windows, text, rate, pitch, volume=volume)
 
 
 class TTSService:

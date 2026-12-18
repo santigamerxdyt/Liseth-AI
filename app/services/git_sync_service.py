@@ -2,7 +2,7 @@
 Git Auto-Sync Service for Liseth AI / JARVIS.
 Automatically detects project changes, creates safe commits, and pushes to GitHub:
 - Respects .gitignore strictly (never commits .env, config/api_keys.json, tokens or databases).
-- Reads GitHub credentials securely from Windows Credential Manager.
+- Uses the configured origin and Git's own credential helper.
 - Supports on-demand vocal/text sync and autonomous background interval sync.
 - Generates structured telemetry reports on repository health and commits.
 """
@@ -11,12 +11,11 @@ from __future__ import annotations
 
 import datetime
 import logging
-import os
 import subprocess
 import threading
-import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from urllib.parse import urlsplit, urlunsplit
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger("jarvis.git_sync")
 
@@ -25,7 +24,7 @@ class GitSyncService:
     """Manages Git operations, repository tracking, and GitHub cloud synchronization."""
 
     def __init__(self, repo_dir: Optional[str] = None):
-        self.repo_dir = Path(repo_dir or r"c:\Users\Usuario\Desktop\MI LISEHT").resolve()
+        self.repo_dir = Path(repo_dir or Path(__file__).resolve().parents[2]).resolve()
         self._sync_lock = threading.Lock()
         self._watcher_thread: Optional[threading.Thread] = None
         self._stop_watcher_event = threading.Event()
@@ -44,7 +43,7 @@ class GitSyncService:
                 text=True,
                 check=False
             )
-            current_branch = branch_res.stdout.strip() or "main"
+            current_branch = branch_res.stdout.strip()
 
             # Check uncommitted status
             status_res = subprocess.run(
@@ -54,6 +53,8 @@ class GitSyncService:
                 text=True,
                 check=False
             )
+            if branch_res.returncode or status_res.returncode:
+                return {"error": "No se pudo consultar el repositorio local.", "clean": False, "uncommitted_count": 0}
             raw_status = status_res.stdout.strip()
             changed_files = [line.strip() for line in raw_status.split("\n") if line.strip()]
 
@@ -66,6 +67,9 @@ class GitSyncService:
                 check=False
             )
             remote_url = remote_res.stdout.strip()
+            if "://" in remote_url:
+                url = urlsplit(remote_url)
+                remote_url = urlunsplit((url.scheme, url.netloc.rsplit("@", 1)[-1], url.path, "", ""))
 
             # Check latest commit
             log_res = subprocess.run(
@@ -91,33 +95,6 @@ class GitSyncService:
             logger.error(f"Error checking git status: {e}", exc_info=True)
             return {"error": str(e), "clean": False, "uncommitted_count": 0}
 
-    def _get_github_token(self) -> Optional[str]:
-        """Safely retrieves the GitHub token from Windows Credential Manager."""
-        try:
-            import ctypes
-            from ctypes import wintypes
-            CRED_TYPE_GENERIC = 1
-            class CREDENTIAL(ctypes.Structure):
-                _fields_ = [('Flags', wintypes.DWORD), ('Type', wintypes.DWORD), ('TargetName', wintypes.LPWSTR), ('Comment', wintypes.LPWSTR), ('LastWritten', wintypes.FILETIME), ('CredentialBlobSize', wintypes.DWORD), ('CredentialBlob', ctypes.POINTER(ctypes.c_byte)), ('Persist', wintypes.DWORD), ('AttributeCount', wintypes.DWORD), ('Attributes', ctypes.c_void_p), ('TargetAlias', wintypes.LPWSTR), ('UserName', wintypes.LPWSTR)]
-            PCREDENTIAL = ctypes.POINTER(CREDENTIAL)
-            advapi32 = ctypes.WinDLL('advapi32.dll', use_last_error=True)
-            CredReadW = advapi32.CredReadW
-            CredReadW.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, ctypes.POINTER(PCREDENTIAL)]
-            CredReadW.restype = wintypes.BOOL
-            CredFree = advapi32.CredFree
-            CredFree.argtypes = [ctypes.c_void_p]
-
-            pcred = PCREDENTIAL()
-            if CredReadW('GitHub - https://api.github.com/santigamerxdyt', CRED_TYPE_GENERIC, 0, ctypes.byref(pcred)):
-                cred = pcred.contents
-                raw = bytes(ctypes.string_at(cred.CredentialBlob, cred.CredentialBlobSize))
-                token = raw.decode('utf-8', errors='ignore').strip('\x00\r\n ')
-                CredFree(pcred)
-                return token
-        except Exception as e:
-            logger.debug(f"Could not read credential via CredReadW: {e}")
-        return os.getenv("GH_TOKEN") or os.getenv("GITHUB_TOKEN")
-
     def sync_to_github(self, custom_message: Optional[str] = None) -> Dict[str, Any]:
         """
         Stages all allowed changes, commits, and pushes to GitHub.
@@ -125,70 +102,49 @@ class GitSyncService:
         """
         with self._sync_lock:
             status = self.get_status()
-            if status.get("clean"):
-                return {
-                    "success": True,
-                    "action": "none_needed",
-                    "message": "El repositorio ya se encuentra 100% al día con GitHub. No hay cambios pendientes por subir.",
-                    "branch": status.get("branch", "main"),
-                    "last_commit": status.get("last_commit")
-                }
+            if status.get("error"):
+                return {"success": False, "error": status["error"]}
+            if not status["branch"] or not status["remote_url"]:
+                return {"success": False, "error": "Se requieren una rama activa y un remoto origin."}
 
             try:
                 now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 commit_msg = custom_message or f"sync: Actualización automática del proyecto [{now_str}]"
 
-                # 1. Stage all changes (strictly honoring .gitignore)
-                add_res = subprocess.run(
-                    ["git", "add", "-A"],
-                    cwd=str(self.repo_dir),
-                    capture_output=True,
-                    text=True,
-                    check=False
-                )
-                if add_res.returncode != 0:
-                    return {"success": False, "error": f"Error en git add: {add_res.stderr.strip()}"}
-
-                # 2. Commit
-                commit_res = subprocess.run(
-                    ["git", "commit", "-m", commit_msg],
-                    cwd=str(self.repo_dir),
-                    capture_output=True,
-                    text=True,
-                    check=False
-                )
-                if commit_res.returncode != 0 and "nothing to commit" not in commit_res.stdout.lower():
-                    return {"success": False, "error": f"Error en git commit: {commit_res.stderr.strip()}"}
-
-                # 3. Push to origin main (using token if available for zero-prompt background pushes)
-                branch = status.get("branch", "main")
-                token = self._get_github_token()
-                push_target = f"https://{token}@github.com/santigamerxdyt/Liseth-AI.git" if token else "origin"
-
-                push_res = subprocess.run(
-                    ["git", "push", push_target, f"{branch}:{branch}"],
-                    cwd=str(self.repo_dir),
-                    capture_output=True,
-                    text=True,
-                    check=False
-                )
-
-                if push_res.returncode != 0:
-                    # Retry with plain origin if token failed
-                    push_res = subprocess.run(
-                        ["git", "push", "origin", branch],
+                if not status["clean"]:
+                    # 1. Stage all changes (strictly honoring .gitignore)
+                    add_res = subprocess.run(
+                        ["git", "add", "-A"],
                         cwd=str(self.repo_dir),
                         capture_output=True,
                         text=True,
                         check=False
                     )
+                    if add_res.returncode != 0:
+                        return {"success": False, "error": f"Error en git add: {add_res.stderr.strip()}"}
 
-                if push_res.returncode != 0:
-                    return {
-                        "success": False,
-                        "error": f"Error al subir a GitHub: {push_res.stderr.strip()}",
-                        "details": push_res.stderr
-                    }
+                    # 2. Commit
+                    commit_res = subprocess.run(
+                        ["git", "commit", "-m", commit_msg],
+                        cwd=str(self.repo_dir),
+                        capture_output=True,
+                        text=True,
+                        check=False
+                    )
+                    if commit_res.returncode != 0 and "nothing to commit" not in commit_res.stdout.lower():
+                        return {"success": False, "error": f"Error en git commit: {commit_res.stderr.strip()}"}
+
+                # Git handles the configured remote and its credential helper.
+                branch = status["branch"]
+                push_res = subprocess.run(
+                    ["git", "push", "--porcelain", "origin", f"HEAD:refs/heads/{branch}"],
+                    cwd=self.repo_dir, capture_output=True, text=True, check=False,
+                )
+                if push_res.returncode:
+                    return {"success": False, "error": "Git no pudo publicar la rama en origin."}
+                if any(line.startswith("=\t") for line in push_res.stdout.splitlines()):
+                    return {"success": True, "action": "none_needed", "branch": branch,
+                            "last_commit": status["last_commit"], "remote_url": status["remote_url"]}
 
                 # 4. Update telemetry
                 self.last_sync_time = now_str
@@ -208,7 +164,7 @@ class GitSyncService:
                     "commit_hash": self.last_commit_hash,
                     "commit_message": commit_msg,
                     "timestamp": now_str,
-                    "remote_url": "https://github.com/santigamerxdyt/Liseth-AI",
+                    "remote_url": status["remote_url"],
                     "message": f"Se sincronizaron y subieron {status.get('uncommitted_count', 0)} archivos modificados a GitHub con éxito."
                 }
 
@@ -262,7 +218,7 @@ class GitSyncService:
                 "Señor Santiago, su repositorio en GitHub ya se encuentra completamente actualizado.\n"
                 f"• Rama activa: `{sync_res.get('branch', 'main')}`\n"
                 f"• Último commit: {sync_res.get('last_commit', 'Al día')}\n"
-                "• Repositorio: https://github.com/santigamerxdyt/Liseth-AI"
+                f"• Repositorio: {sync_res.get('remote_url') or 'origin'}"
             )
 
         return (
@@ -271,8 +227,7 @@ class GitSyncService:
             f"• **Commit ID:** `{sync_res.get('commit_hash', 'N/A')}`\n"
             f"• **Mensaje:** {sync_res.get('commit_message')}\n"
             f"• **Hora:** {sync_res.get('timestamp')}\n"
-            f"• **Repositorio Público:** https://github.com/santigamerxdyt/Liseth-AI\n"
-            f"• **Enlace Web (GitHub Pages):** https://santigamerxdyt.github.io/Liseth-AI/"
+            f"• **Repositorio:** {sync_res.get('remote_url') or 'origin'}"
         )
 
 

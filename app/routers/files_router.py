@@ -1,12 +1,20 @@
 """
 File management routes for JARVIS / Liseth with strict path traversal protections.
 """
+import base64
+import binascii
+import csv
+import json
 import os
 import re
+import asyncio
+import hashlib
+import tempfile
 import uuid
 from pathlib import Path
 from typing import Optional
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from starlette.datastructures import UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
@@ -37,7 +45,7 @@ def _get_tenant_owner_prefix(request: Request) -> Optional[str]:
         payload = verify_session_token(token)
         if payload and payload.get("type") == "saas_user" and payload.get("uid"):
             return f"{payload['uid']}__"
-    return "anon__"
+    raise HTTPException(status_code=403, detail="Se requiere una cuenta o la sesión local del propietario.")
 
 MAX_UPLOAD_SIZE_BYTES = 25 * 1024 * 1024  # 25 MB maximum upload size (DoS protection)
 BLOCKED_UPLOAD_EXTENSIONS = {".exe", ".bat", ".cmd", ".vbs", ".scr", ".pif", ".msi"}
@@ -45,10 +53,13 @@ BLOCKED_UPLOAD_EXTENSIONS = {".exe", ".bat", ".cmd", ".vbs", ".scr", ".pif", ".m
 
 def sanitize_filename(filename: str) -> str:
     """Removes path traversal components and unsafe characters."""
-    filename = Path(filename).name
+    filename = Path(filename.replace("\\", "/")).name
     # Keep alphanumeric, dots, underscores, dashes
     filename = re.sub(r"[^\w\.-]", "_", filename)
-    return filename or "unnamed_file"
+    filename = filename.rstrip(". ")
+    if not filename or (hasattr(os.path, "isreserved") and os.path.isreserved(filename)):
+        return "unnamed_file"
+    return filename
 
 
 def validate_upload_constraints(filename: str, content_len: int) -> None:
@@ -75,7 +86,8 @@ def verify_path_safe(target_path: Path, allowed_root: Path) -> Path:
     resolved_root = allowed_root.resolve()
     resolved_target = target_path.resolve()
 
-    if not resolved_target.is_relative_to(resolved_root):
+    if (not resolved_target.is_relative_to(resolved_root)
+            or resolved_target == resolved_root or target_path.is_symlink()):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Acceso denegado: Intento de evasión de ruta (Path Traversal detectado)."
@@ -86,6 +98,32 @@ def verify_path_safe(target_path: Path, allowed_root: Path) -> Path:
 class SaveFileRequest(BaseModel):
     filename: str
     content: str
+    overwrite: bool = False
+
+
+def _write_verified(target: Path, content: bytes, overwrite: bool = False) -> None:
+    """Verify a sibling temporary file before atomically publishing it."""
+    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".liseth-", delete=False) as out:
+        temp = Path(out.name)
+    try:
+        with temp.open("wb") as out:
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+        with temp.open("rb") as check:
+            digest = hashlib.sha256()
+            for block in iter(lambda: check.read(65536), b""):
+                digest.update(block)
+        if digest.digest() != hashlib.sha256(content).digest():
+            raise OSError("El contenido guardado no superó la verificación.")
+        if overwrite:
+            os.replace(temp, target)
+        elif os.name == "nt":
+            temp.rename(target)  # Windows refuses an existing destination atomically.
+        else:
+            os.link(temp, target)
+    finally:
+        temp.unlink(missing_ok=True)
 
 
 @router.post("/upload")
@@ -96,104 +134,62 @@ async def upload_file(
     """
     Uploads a file into uploads/ safely, supporting both JSON base64 and multipart uploads.
     """
-    import base64
-    content_type = request.headers.get("content-type", "")
-
-    if "application/json" in content_type:
-        body = await request.json()
-        raw_name = body.get("name", "upload.bin")
-        file_type = body.get("type", "application/octet-stream")
-        b64_data = body.get("data", "")
-        if "," in b64_data:
-            b64_data = b64_data.split(",", 1)[1]
-        if len(b64_data) > int(MAX_UPLOAD_SIZE_BYTES * 1.4):
-            raise HTTPException(
-                status_code=getattr(status, "HTTP_413_CONTENT_TOO_LARGE", 413),
-                detail="El archivo codificado en Base64 excede el límite de 25 MB."
-            )
+    tenant = _get_tenant_owner_prefix(request) or ""
+    if "application/json" in request.headers.get("content-type", ""):
+        encoded_limit = 4 * ((MAX_UPLOAD_SIZE_BYTES + 2) // 3)
+        buffer = bytearray()
+        async for block in request.stream():
+            if len(buffer) + len(block) > encoded_limit + 8192:
+                raise HTTPException(413, detail="El archivo excede el límite permitido.")
+            buffer.extend(block)
         try:
-            content = base64.b64decode(b64_data)
-        except Exception:
-            raise HTTPException(status_code=400, detail="Formato base64 inválido")
+            body = json.loads(buffer)
+            if not isinstance(body, dict):
+                raise ValueError()
+            raw_name = body.get("name", "upload.bin")
+            file_type = body.get("type", "application/octet-stream")
+            encoded = body["data"]
+            if not all(isinstance(v, str) for v in (raw_name, file_type, encoded)):
+                raise ValueError()
+            if encoded.startswith("data:"):
+                encoded = encoded.split(",", 1)[1]
+            if len(encoded) > encoded_limit:
+                raise HTTPException(413, detail="El archivo excede el límite permitido.")
+            content = base64.b64decode(encoded, validate=True)
+        except (ValueError, KeyError, IndexError, binascii.Error) as exc:
+            raise HTTPException(400, detail="Carga JSON o base64 inválida.") from exc
+    else:
+        async with request.form(max_files=1, max_fields=4) as form:
+            file = form.get("file")
+            if not isinstance(file, UploadFile):
+                raise HTTPException(400, detail="No se envió ningún archivo.")
+            raw_name = file.filename or "upload.bin"
+            file_type = file.content_type or "application/octet-stream"
+            content = await file.read(MAX_UPLOAD_SIZE_BYTES + 1)
 
-        safe_name = sanitize_filename(raw_name)
-        validate_upload_constraints(safe_name, len(content))
-        tenant_prefix = _get_tenant_owner_prefix(request) or ""
-        raw_uuid = str(uuid.uuid4())
-        file_id = f"{tenant_prefix}{raw_uuid}"
-        stored_name = f"{tenant_prefix}{raw_uuid[:8]}_{safe_name}"
-        target_path = settings.UPLOADS_DIR / stored_name
-        verify_path_safe(target_path, settings.UPLOADS_DIR)
-
-        with open(target_path, "wb") as f:
-            f.write(content)
-
-        uploaded = UploadedFile(
-            id=file_id,
-            name=stored_name,
-            original_name=raw_name,
-            size=len(content),
-            file_type=file_type,
-            url=f"/api/files/{stored_name}",
-            file_path=str(target_path),
-        )
+    safe_name = sanitize_filename(raw_name)
+    validate_upload_constraints(safe_name, len(content))
+    file_id = f"{tenant}{uuid.uuid4()}"
+    stored_name = f"{file_id}_{safe_name}"
+    if len(stored_name.encode("utf-8")) > 250:
+        raise HTTPException(400, detail="El nombre del archivo es demasiado largo.")
+    target = verify_path_safe(settings.UPLOADS_DIR / stored_name, settings.UPLOADS_DIR)
+    await asyncio.to_thread(_write_verified, target, content)
+    uploaded = UploadedFile(
+        id=file_id, name=stored_name, original_name=raw_name, size=len(content),
+        file_type=file_type, url=f"/api/files/{stored_name}", file_path=str(target),
+    )
+    try:
         db.add(uploaded)
         await db.commit()
-
-        return {
-            "success": True,
-            "file": {
-                "id": file_id,
-                "name": stored_name,
-                "originalName": raw_name,
-                "size": len(content),
-                "type": file_type,
-                "url": f"/api/files/{stored_name}",
-            }
-        }
-
-    # Multipart form upload
-    form = await request.form()
-    file = form.get("file")
-    if not file:
-        raise HTTPException(status_code=400, detail="No se envió ningún archivo")
-
-    safe_name = sanitize_filename(getattr(file, "filename", "upload.bin"))
-    tenant_prefix = _get_tenant_owner_prefix(request) or ""
-    raw_uuid = str(uuid.uuid4())
-    file_id = f"{tenant_prefix}{raw_uuid}"
-    stored_name = f"{tenant_prefix}{raw_uuid[:8]}_{safe_name}"
-    target_path = settings.UPLOADS_DIR / stored_name
-    verify_path_safe(target_path, settings.UPLOADS_DIR)
-
-    content = await file.read(MAX_UPLOAD_SIZE_BYTES + 1)
-    validate_upload_constraints(safe_name, len(content))
-    with open(target_path, "wb") as f:
-        f.write(content)
-
-    uploaded = UploadedFile(
-        id=file_id,
-        name=stored_name,
-        original_name=getattr(file, "filename", safe_name),
-        size=len(content),
-        file_type=getattr(file, "content_type", "application/octet-stream"),
-        url=f"/api/files/{stored_name}",
-        file_path=str(target_path),
-    )
-    db.add(uploaded)
-    await db.commit()
-
-    return {
-        "success": True,
-        "file": {
-            "id": file_id,
-            "name": stored_name,
-            "originalName": getattr(file, "filename", safe_name),
-            "size": len(content),
-            "type": getattr(file, "content_type", "application/octet-stream"),
-            "url": f"/api/files/{stored_name}",
-        }
-    }
+    except Exception:
+        await db.rollback()
+        target.unlink(missing_ok=True)
+        raise
+    return {"success": True, "file": {
+        "id": file_id, "name": stored_name, "originalName": raw_name,
+        "size": len(content), "type": file_type, "url": f"/api/files/{stored_name}",
+    }}
 
 
 @router.get("/files", dependencies=[Depends(require_auth)])
@@ -232,7 +228,7 @@ async def get_files_catalog(request: Request):
     # 1. Archivos creados (host owner / CREATOR only, or tenant-prefixed)
     if settings.ARCHIVOS_CREADOS_DIR.exists():
         for p in settings.ARCHIVOS_CREADOS_DIR.iterdir():
-            if p.is_file():
+            if p.is_file() and not p.is_symlink() and not p.name.startswith(".liseth-"):
                 if tenant_prefix is not None and not p.name.startswith(tenant_prefix):
                     continue
                 try:
@@ -252,7 +248,7 @@ async def get_files_catalog(request: Request):
     # 2. Uploads
     if settings.UPLOADS_DIR.exists():
         for p in settings.UPLOADS_DIR.iterdir():
-            if p.is_file():
+            if p.is_file() and not p.is_symlink() and not p.name.startswith(".liseth-"):
                 if tenant_prefix is not None and not p.name.startswith(tenant_prefix):
                     continue
                 try:
@@ -290,33 +286,53 @@ async def get_uploaded_file(filename: str, request: Request):
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="Archivo no encontrado.")
 
-    return FileResponse(target)
+    return FileResponse(target, filename=safe_name, headers={
+        "Cache-Control": "private, no-store", "Content-Security-Policy": "sandbox; default-src 'none'",
+    })
 
 
 @router.get("/download-file", dependencies=[Depends(require_auth)])
-async def download_created_file(filename: str):
+async def download_created_file(filename: str, request: Request):
     """
     Downloads a generated file from archivos_creados/ safely.
     """
     safe_name = sanitize_filename(filename)
+    tenant = _get_tenant_owner_prefix(request)
+    if tenant and not safe_name.startswith(tenant):
+        raise HTTPException(status_code=403, detail="Archivo de otra cuenta.")
     target = verify_path_safe(settings.ARCHIVOS_CREADOS_DIR / safe_name, settings.ARCHIVOS_CREADOS_DIR)
 
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="Archivo generado no encontrado.")
 
-    return FileResponse(target, filename=safe_name)
+    return FileResponse(target, filename=safe_name, headers={
+        "Cache-Control": "private, no-store", "Content-Security-Policy": "sandbox; default-src 'none'",
+    })
 
 
 @router.post("/save-generated-file", dependencies=[Depends(require_auth)])
-async def save_generated_file(req: SaveFileRequest):
+async def save_generated_file(req: SaveFileRequest, request: Request):
     """
     Saves an AI-generated file into archivos_creados/ with traversal check.
     """
     safe_name = sanitize_filename(req.filename)
+    tenant = _get_tenant_owner_prefix(request)
+    if tenant and not safe_name.startswith(tenant):
+        safe_name = tenant + safe_name
+    from app.services.document_writer import render_document
+    validate_upload_constraints(safe_name, len(req.content.encode("utf-8")))
+    if len(safe_name.encode("utf-8")) > 250:
+        raise HTTPException(400, detail="El nombre del archivo es demasiado largo.")
     target = verify_path_safe(settings.ARCHIVOS_CREADOS_DIR / safe_name, settings.ARCHIVOS_CREADOS_DIR)
 
-    with open(target, "w", encoding="utf-8") as f:
-        f.write(req.content)
+    try:
+        content = await asyncio.to_thread(render_document, safe_name, req.content)
+        validate_upload_constraints(safe_name, len(content))
+        await asyncio.to_thread(_write_verified, target, content, req.overwrite)
+    except FileExistsError as exc:
+        raise HTTPException(409, "Ya existe. Elige otro nombre o confirma el reemplazo.") from exc
+    except (ValueError, csv.Error) as exc:
+        raise HTTPException(422, str(exc)) from exc
 
     return {
         "success": True,

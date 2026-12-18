@@ -64,7 +64,9 @@ def test_compute_file_hashes():
     hashes = compute_file_hashes(sys.executable)
     assert "sha256" in hashes
     assert "md5" in hashes
-    assert len(hashes["sha256"]) == 64
+    import hashlib
+    with open(sys.executable, "rb") as stream:
+        assert hashes["sha256"] == hashlib.file_digest(stream, "sha256").hexdigest()
     assert len(hashes["md5"]) == 32
 
 

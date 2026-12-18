@@ -11,6 +11,20 @@ from app.services.action_dispatcher import action_dispatcher
 from app.services.brain_router import detect_direct_intent
 
 
+@pytest.fixture(autouse=True)
+def local_repository(tmp_path, monkeypatch):
+    import subprocess
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(tmp_path / "gitconfig-qa"))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    subprocess.run(["git", "init", "-b", "main", str(tmp_path)], check=True, capture_output=True)
+    remote = str(tmp_path / "Liseth-AI.git")
+    subprocess.run(["git", "remote", "add", "origin", remote], cwd=tmp_path, check=True)
+    monkeypatch.setattr(git_sync_service, "repo_dir", tmp_path)
+    monkeypatch.setattr(git_sync_service, "sync_to_github", lambda: pytest.fail("Publicación inesperada"))
+    yield
+    git_sync_service.stop_background_watcher()
+
+
 class TestGitSyncService:
     """Primitives and telemetry tests for GitSyncService."""
 
@@ -25,7 +39,7 @@ class TestGitSyncService:
         assert isinstance(st["clean"], bool)
 
     def test_watcher_lifecycle(self):
-        assert not git_sync_service._stop_watcher_event.is_set()
+        assert not git_sync_service.get_status()["auto_sync_active"]
         git_sync_service.start_background_watcher(interval_seconds=3600)
         st = git_sync_service.get_status()
         assert st["auto_sync_active"] is True
@@ -33,6 +47,29 @@ class TestGitSyncService:
         git_sync_service.stop_background_watcher()
         st2 = git_sync_service.get_status()
         assert st2["auto_sync_active"] is False
+
+    def test_sync_uses_configured_local_origin(self, tmp_path):
+        import subprocess
+        work = tmp_path / "work"
+        remote = tmp_path / "remote.git"
+        def git(*args):
+            return subprocess.run(["git", *map(str, args)], check=True, capture_output=True, text=True).stdout.strip()
+        git("init", "--bare", remote)
+        git("init", "-b", "main", work)
+        git("-C", work, "remote", "add", "origin", remote)
+        git("-C", work, "config", "user.name", "QA")
+        git("-C", work, "config", "user.email", "qa@example.invalid")
+        (work / "fixture.txt").write_text("Prueba local", encoding="utf-8")
+        service = GitSyncService(str(work))
+        first = service.sync_to_github("Prueba local")
+        assert first["success"] and first["action"] == "synced"
+        assert git("-C", remote, "rev-parse", "main") == git("-C", work, "rev-parse", "HEAD")
+        assert service.sync_to_github()["action"] == "none_needed"
+
+    def test_missing_repository(self, tmp_path):
+        service = GitSyncService(str(tmp_path / "ausente"))
+        assert service.get_status()["error"]
+        assert not service.sync_to_github()["success"]
 
     def test_format_report_clean(self):
         mock_res = {
@@ -43,7 +80,7 @@ class TestGitSyncService:
         }
         report = git_sync_service.format_report(mock_res)
         assert "completamente actualizado" in report
-        assert "https://github.com/santigamerxdyt/Liseth-AI" in report
+        assert "Repositorio: origin" in report
 
     def test_format_report_synced(self):
         mock_res = {
@@ -57,7 +94,7 @@ class TestGitSyncService:
         report = git_sync_service.format_report(mock_res)
         assert "Sincronización con GitHub completada" in report
         assert "a1b2c3d" in report
-        assert "https://santigamerxdyt.github.io/Liseth-AI/" in report
+        assert "origin" in report
 
 
 class TestGitSyncAction:
@@ -67,7 +104,7 @@ class TestGitSyncAction:
         out = git_sync_action({"action": "status"})
         assert "Estado de Sincronización con GitHub" in out
         assert "Liseth-AI" in out
-        assert "https://santigamerxdyt.github.io/Liseth-AI/" in out
+        assert str(git_sync_service.repo_dir) in out
 
     def test_action_watcher_toggle(self):
         out_start = git_sync_action({"action": "start_watcher"})

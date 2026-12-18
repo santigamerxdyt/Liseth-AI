@@ -22,29 +22,23 @@ import json
 import shutil
 import subprocess
 import tempfile
+from itertools import islice
 from pathlib import Path
 from datetime import datetime
 
-# Model choice, timeout and fallback ladder all live in core/gemini.py.
-from core import gemini
+def _gemini_client():
+    """Open an explicitly configured provider only for actions that request AI."""
+    from app.config import settings
+    from google import genai
+    from google.genai import types
+    if not settings.GEMINI_API_KEY or not settings.GEMINI_MODEL:
+        raise RuntimeError("Configure el proveedor Gemini para analizar con IA.")
 
-def _get_api_key() -> str:
-    config_path = Path(__file__).resolve().parent.parent / "config" / "api_keys.json"
-    with open(config_path, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
-
-
-def _gemini_client(tier: str = gemini.SMART):
-    """Summarising documents and reading images — the reasoning tier, with a
-    long deadline because the input can be a whole file."""
-    class _W:
+    class DocumentModel:
         def generate_content(self, contents):
-            resp = gemini.call(contents, tier=tier, timeout_ms=90000)
-            if resp is None:
-                raise RuntimeError("every Gemini model on the ladder failed")
-            return resp
-
-    return _W()
+            with genai.Client(api_key=settings.GEMINI_API_KEY, http_options=types.HttpOptions(timeout=30000)) as client:
+                return client.models.generate_content(model=settings.GEMINI_MODEL, contents=contents)
+    return DocumentModel()
 
 
 def _detect_type(path: Path) -> str:
@@ -54,14 +48,17 @@ def _detect_type(path: Path) -> str:
     audio_exts = {"mp3", "wav", "ogg", "m4a", "aac", "flac", "wma", "opus"}
     code_exts  = {"py", "js", "ts", "jsx", "tsx", "html", "css", "java", "c",
                   "cpp", "cs", "go", "rs", "rb", "php", "swift", "kt", "sh",
-                  "bash", "ps1", "lua", "r", "m", "sql", "yaml", "toml"}
+                  "bash", "ps1", "lua", "r", "m", "sql"}
+    config_exts = {"toml", "ini", "cfg", "conf", "properties"}
     archive_exts = {"zip", "rar", "tar", "gz", "7z", "bz2", "xz"}
 
-    if ext in image_exts:  return "image"
-    if ext in video_exts:  return "video"
-    if ext in audio_exts:  return "audio"
-    if ext in code_exts:   return "code"
+    if ext in image_exts:   return "image"
+    if ext in video_exts:   return "video"
+    if ext in audio_exts:   return "audio"
+    if ext in code_exts:    return "code"
     if ext in archive_exts: return "archive"
+    if ext in ("yaml", "yml"): return "yaml"
+    if ext in config_exts:  return "config"
     if ext == "pdf":       return "pdf"
     if ext in ("docx", "doc"): return "docx"
     if ext in ("txt", "md", "rst", "log"): return "text"
@@ -80,10 +77,27 @@ def _file_size_str(path: Path) -> str:
     if size < 1024**3:     return f"{size/1024**2:.1f} MB"
     return f"{size/1024**3:.1f} GB"
 
+def _verify_written(path: Path, expected_min_bytes: int = 1) -> Path:
+    """Verifies written output file exists cleanly on disk and is non-empty."""
+    if not path.exists() or not path.is_file():
+        raise IOError(f"La escritura en '{path.name}' no se completó en disco.")
+    size = path.stat().st_size
+    if size < expected_min_bytes:
+        raise IOError(f"El archivo generado '{path.name}' quedó vacío ({size} bytes).")
+    return path
+
+
 def _output_path(src: Path, suffix: str, new_ext: str = None) -> Path:
     ext  = new_ext or src.suffix
     name = f"{src.stem}_{suffix}{ext}"
-    return src.parent / name
+    if Path(name).name != name or not re.fullmatch(r"\.[a-zA-Z0-9]{1,10}", ext):
+        raise ValueError("El nombre o formato de salida no es válido.")
+    from app.core.workspaces import workspace_path
+    from app.config import settings
+    try:
+        return workspace_path(src.parent / name, write=True)
+    except PermissionError:
+        return workspace_path(settings.ARCHIVOS_CREADOS_DIR / Path(name).name, write=True)
 
 def _process_image(path: Path, action: str, params: dict, speak=None) -> str:
     try:
@@ -189,11 +203,11 @@ def _process_pdf(path: Path, action: str, params: dict, speak=None) -> str:
                     text += (page.extract_text() or "") + "\n"
         except ImportError:
             try:
-                import PyPDF2
+                import pypdf
                 with open(path, "rb") as f:
-                    reader = PyPDF2.PdfReader(f)
+                    reader = pypdf.PdfReader(f)
                     for page in reader.pages:
-                        text += page.extract_text() + "\n"
+                        text += (page.extract_text() or "") + "\n"
             except ImportError:
                 return ""
         return text[:max_chars]
@@ -267,7 +281,7 @@ def _process_text_doc(path: Path, file_type: str, action: str,
             except ImportError:
                 return "python-docx not installed."
             except Exception as e:
-                return f"Read failed: {e}"
+                raise ValueError("No se pudo leer el documento.") from e
         else:
             return path.read_text(encoding="utf-8", errors="ignore")
 
@@ -282,11 +296,26 @@ def _process_text_doc(path: Path, file_type: str, action: str,
         return f"Word count: {words} words, {chars} characters, {lines} lines."
 
     if action == "extract_text":
-        if file_type != "txt":
+        if file_type != "text":
             out = _output_path(path, "extracted", ".txt")
             out.write_text(content, encoding="utf-8")
+            _verify_written(out)
             return f"Text extracted. Saved: {out.name}"
         return content[:2000]
+
+    if action in ("to_pdf", "to_docx", "to_html"):
+        ext_target = {"to_pdf": ".pdf", "to_docx": ".docx", "to_html": ".html"}[action]
+        out = _output_path(path, "converted", ext_target)
+        if action == "to_html":
+            import html as _html
+            body = _html.escape(content)
+            rendered = f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>{_html.escape(path.stem)}</title></head><body><pre>{body}</pre></body></html>".encode("utf-8")
+        else:
+            from app.services.document_writer import render_document
+            rendered = render_document(out.name, content)
+        out.write_bytes(rendered)
+        _verify_written(out)
+        return f"Converted to {ext_target.upper().lstrip('.')}. Saved: {out.name}"
 
     instruction = params.get("instruction", "")
     prompt_map  = {
@@ -319,6 +348,21 @@ def _process_text_doc(path: Path, file_type: str, action: str,
 
 def _process_data(path: Path, file_type: str, action: str,
                   params: dict, speak=None) -> str:
+    if action in ("info", "extract_text") and file_type in ("csv", "excel"):
+        if file_type == "csv":
+            import csv
+            with path.open(encoding="utf-8-sig", newline="") as source:
+                rows = list(islice(csv.reader(source, delimiter="\t" if path.suffix.lower() == ".tsv" else ","), 50))
+        else:
+            from openpyxl import load_workbook
+            workbook = load_workbook(path, read_only=True, data_only=True)
+            try:
+                sheet = workbook.active
+                rows = list(sheet.iter_rows(max_row=min(sheet.max_row or 50, 50),
+                                            max_col=min(sheet.max_column or 50, 50), values_only=True))
+            finally:
+                workbook.close()
+        return "\n".join("\t".join(str(v) if v is not None else "" for v in row[:50]) for row in rows)[:8000]
     try:
         import pandas as pd
     except ImportError:
@@ -328,7 +372,7 @@ def _process_data(path: Path, file_type: str, action: str,
 
     try:
         if file_type == "csv":
-            df = pd.read_csv(path, encoding="utf-8", errors="replace")
+            df = pd.read_csv(path, encoding="utf-8", encoding_errors="replace")
         else:
             df = pd.read_excel(path)
     except Exception as e:
@@ -450,33 +494,89 @@ def _process_json(path: Path, action: str, params: dict, speak=None) -> str:
                 df  = pd.DataFrame(data)
                 out = _output_path(path, "converted", ".csv")
                 df.to_csv(out, index=False)
+                _verify_written(out)
                 return f"Converted to CSV. Saved: {out.name}"
             return "JSON must be an array of objects to convert to CSV."
         except ImportError:
             return "pandas not installed."
 
+    if action == "to_yaml":
+        import yaml
+        out = _output_path(path, "converted", ".yaml")
+        out.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        _verify_written(out)
+        return f"Converted to YAML. Saved: {out.name}"
+
     return _process_json(path, "analyze", {"instruction": action})
+
+
+def _process_yaml(path: Path, action: str, params: dict, speak=None) -> str:
+    import yaml
+    action = action or "validate"
+    raw = path.read_text(encoding="utf-8", errors="ignore")
+    try:
+        data = yaml.safe_load(raw)
+    except Exception as exc:
+        return f"Invalid YAML: {exc}"
+
+    if action in ("validate", "info"):
+        kind = type(data).__name__ if data is not None else "empty"
+        return f"Valid YAML ({kind}, {_file_size_str(path)})."
+    if action == "format":
+        out = _output_path(path, "formatted", path.suffix or ".yaml")
+        out.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False), encoding="utf-8")
+        _verify_written(out)
+        return f"Formatted YAML saved: {out.name}"
+    if action == "to_json":
+        out = _output_path(path, "converted", ".json")
+        out.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+        _verify_written(out)
+        return f"Converted to JSON. Saved: {out.name}"
+    return _process_text_doc(path, "text", action, params, speak)
+
+
+def _process_config(path: Path, action: str, params: dict, speak=None) -> str:
+    action = action or "info"
+    raw = path.read_text(encoding="utf-8", errors="ignore")
+    ext = path.suffix.lower()
+    if ext == ".toml":
+        import tomllib
+        try:
+            data = tomllib.loads(raw)
+        except Exception as exc:
+            return f"Invalid TOML: {exc}"
+        if action in ("validate", "info"):
+            return f"Valid TOML ({len(data)} top-level keys, {_file_size_str(path)})."
+        if action == "to_json":
+            out = _output_path(path, "converted", ".json")
+            out.write_text(json.dumps(data, indent=2, ensure_ascii=False, default=str), encoding="utf-8")
+            _verify_written(out)
+            return f"Converted to JSON. Saved: {out.name}"
+    elif ext in (".ini", ".cfg", ".conf", ".properties"):
+        import configparser
+        parser = configparser.ConfigParser()
+        try:
+            parser.read_string(raw if "[" in raw else "[DEFAULT]\n" + raw)
+        except Exception as exc:
+            return f"Invalid INI/config: {exc}"
+        if action in ("validate", "info"):
+            return f"Valid config ({len(parser.sections())} sections, {_file_size_str(path)})."
+    return _process_text_doc(path, "text", action, params, speak)
 
 def _process_code(path: Path, action: str, params: dict, speak=None) -> str:
     action  = action or "explain"
     content = path.read_text(encoding="utf-8", errors="ignore")
     ext     = path.suffix.lstrip(".")
 
+    if action in ("check", "syntax", "validate"):
+        from app.services.code_analyzer import code_analyzer
+        res = code_analyzer.check_syntax(str(path))
+        if res["ok"] and not res["issues"]:
+            return f"{path.name}: sintaxis {ext.upper()} válida ({res['lines']} líneas)."
+        first = res["issues"][0]
+        return f"{path.name}, línea {first.get('line', 1)}: {first.get('message', 'Error de sintaxis')}"
     if action == "run":
-        if ext == "py":
-            try:
-                result = subprocess.run(
-                    ["python", str(path)],
-                    capture_output=True, text=True, timeout=30
-                )
-                out = result.stdout or result.stderr
-                return f"Output:\n{out[:2000]}" if out else "No output."
-            except subprocess.TimeoutExpired:
-                return "Execution timed out (30s)."
-            except Exception as e:
-                return f"Run failed: {e}"
-        return f"Direct execution not supported for .{ext} files."
-
+        return "La ejecución de programas requiere el conector de sistema y una aprobación."
     if action == "info":
         lines = content.count("\n")
         words = len(content.split())
@@ -535,18 +635,17 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
 
     if action == "transcribe":
         try:
-            model   = _gemini_client()
-            content = path.read_bytes()
-            mime    = {
-                "mp3": "audio/mp3", "wav": "audio/wav",
-                "ogg": "audio/ogg", "m4a": "audio/mp4",
-                "aac": "audio/aac", "flac": "audio/flac",
-            }.get(path.suffix.lstrip(".").lower(), "audio/mpeg")
-            response = model.generate_content([
-                "Transcribe all speech in this audio file accurately.",
-                {"mime_type": mime, "data": content}
-            ])
-            result = response.text.strip()
+            import speech_recognition as sr
+            from app.services.speech_input import transcribe
+            # Decode a bounded clip. Ask for a shorter input if it exceeds five minutes.
+            decoded = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
+                "-t", "301", "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"],
+                check=True, capture_output=True, timeout=60)
+            if len(decoded.stdout) > 300 * 32000:
+                return "Divide la grabación en fragmentos de cinco minutos o menos."
+            result = transcribe(sr.AudioData(decoded.stdout, 16000, 2))
+            if not result:
+                return "No se reconoció voz en la grabación."
             if params.get("save", True):
                 out = _output_path(path, "transcript", ".txt")
                 out.write_text(result, encoding="utf-8")
@@ -589,20 +688,27 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
 def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
     action = action or "info"
 
+    def render(args, out, timeout):
+        with tempfile.TemporaryDirectory(dir=out.parent, prefix=".liseth-") as temp:
+            candidate = Path(temp) / ("output" + out.suffix)
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path), *args, str(candidate)],
+                           capture_output=True, timeout=timeout, check=True)
+            if not candidate.is_file() or not candidate.stat().st_size:
+                raise ValueError("FFmpeg no generó contenido.")
+            if os.name == "nt":
+                candidate.rename(out)
+            else:
+                os.link(candidate, out)
 
     def _ffmpeg_available() -> bool:
-        try:
-            subprocess.run(["ffmpeg", "-version"], capture_output=True, timeout=3)
-            return True
-        except Exception:
-            return False
+        return shutil.which("ffmpeg") is not None
 
     if action == "info":
         try:
             result = subprocess.run(
                 ["ffprobe", "-v", "quiet", "-print_format", "json",
                  "-show_format", "-show_streams", str(path)],
-                capture_output=True, text=True, timeout=10
+                capture_output=True, text=True, timeout=10, check=True
             )
             data     = json.loads(result.stdout)
             fmt      = data.get("format", {})
@@ -623,10 +729,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found. Install ffmpeg to extract audio."
         out = _output_path(path, "audio", ".mp3")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), "-q:a", "0", "-map", "a", str(out), "-y"],
-                capture_output=True, timeout=300
-            )
+            render(["-q:a", "0", "-map", "a"], out, 300)
             return f"Audio extracted. Saved: {out.name}"
         except Exception as e:
             return f"Extract audio failed: {e}"
@@ -638,11 +741,10 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, f"trim", path.suffix)
         try:
-            cmd = ["ffmpeg", "-i", str(path), "-ss", str(start)]
+            cmd = ["-ss", str(start)]
             if end:
                 cmd += ["-to", str(end)]
-            cmd += ["-c", "copy", str(out), "-y"]
-            subprocess.run(cmd, capture_output=True, timeout=600)
+            render([*cmd, "-c", "copy"], out, 600)
             return f"Trimmed video saved: {out.name}"
         except Exception as e:
             return f"Trim failed: {e}"
@@ -653,11 +755,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, f"frame_{timestamp.replace(':', '')}", ".jpg")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), "-ss", timestamp,
-                 "-vframes", "1", str(out), "-y"],
-                capture_output=True, timeout=30
-            )
+            render(["-ss", timestamp, "-vframes", "1"], out, 30)
             return f"Frame extracted at {timestamp}. Saved: {out.name}"
         except Exception as e:
             return f"Extract frame failed: {e}"
@@ -668,13 +766,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, f"compressed_crf{crf}", ".mp4")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path),
-                 "-c:v", "libx264", "-crf", str(crf),
-                 "-preset", "medium", "-c:a", "copy",
-                 str(out), "-y"],
-                capture_output=True, timeout=1800
-            )
+            render(["-c:v", "libx264", "-crf", str(crf), "-preset", "medium", "-c:a", "copy"], out, 1800)
             before = _file_size_str(path)
             after  = _file_size_str(out)
             return f"Compressed: {before} → {after}. Saved: {out.name}"
@@ -682,22 +774,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return f"Compress failed: {e}"
 
     if action == "transcribe":
-        if not _ffmpeg_available():
-            return "ffmpeg not found. Needed for video transcription."
-        tmp_audio = Path(tempfile.mktemp(suffix=".mp3"))
-        try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), "-q:a", "0", "-map", "a",
-                 str(tmp_audio), "-y"],
-                capture_output=True, timeout=300
-            )
-            result = _process_audio(tmp_audio, "transcribe", params, speak)
-            return result
-        except Exception as e:
-            return f"Video transcription failed: {e}"
-        finally:
-            if tmp_audio.exists():
-                tmp_audio.unlink()
+        return _process_audio(path, "transcribe", params, speak)
 
     if action == "convert":
         fmt = params.get("format", "mp4").lstrip(".")
@@ -705,10 +782,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
             return "ffmpeg not found."
         out = _output_path(path, "converted", f".{fmt}")
         try:
-            subprocess.run(
-                ["ffmpeg", "-i", str(path), str(out), "-y"],
-                capture_output=True, timeout=1800
-            )
+            render([], out, 1800)
             return f"Converted to {fmt.upper()}. Saved: {out.name}"
         except Exception as e:
             return f"Convert failed: {e}"
@@ -737,13 +811,7 @@ def _process_archive(path: Path, action: str, params: dict, speak=None) -> str:
             return f"List failed: {e}"
 
     if action == "extract":
-        dest = Path(params.get("destination", str(path.parent / path.stem)))
-        dest.mkdir(parents=True, exist_ok=True)
-        try:
-            shutil.unpack_archive(path, dest)
-            return f"Extracted to: {dest}"
-        except Exception as e:
-            return f"Extract failed: {e}"
+        return "El adaptador permite listar el contenido. Usa el archivador de Windows para extraerlo a una carpeta elegida."
 
     return f"Unknown archive action: '{action}'. Try: list, extract"
 
@@ -786,7 +854,11 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
     if not file_path_str:
         return "No file path provided."
 
-    path = Path(file_path_str)
+    from app.core.workspaces import workspace_path
+    try:
+        path = workspace_path(Path(file_path_str))
+    except PermissionError as exc:
+        return str(exc)
     if not path.exists():
         return f"File not found: {file_path_str}"
     if not path.is_file():
@@ -802,6 +874,8 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
     if player:
         player.write_log(log_msg)
 
+    if path.suffix.lower() in {".xls", ".ppt", ".doc"}:
+        return "Formato Office antiguo. Guarde una copia como XLSX, PPTX o DOCX."
     if file_type == "unknown":
         try:
             content = path.read_text(encoding="utf-8", errors="ignore")[:10000]
@@ -820,7 +894,9 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
         "csv":     lambda p, a, pm, s: _process_data(p, "csv",   a, pm, s),
         "excel":   lambda p, a, pm, s: _process_data(p, "excel", a, pm, s),
         "json":    _process_json,
-        "xml":     lambda p, a, pm, s: _process_json(p, a, pm, s),  
+        "yaml":    _process_yaml,
+        "config":  _process_config,
+        "xml":     lambda p, a, pm, s: _process_text_doc(p, "text", a, pm, s),
         "code":    _process_code,
         "audio":   _process_audio,
         "video":   _process_video,

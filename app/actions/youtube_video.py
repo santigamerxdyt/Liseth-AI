@@ -58,8 +58,13 @@ _YT_VIDEO_FILTER = "EgIQAQ%3D%3D"
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from app.config import settings
+    if settings.GEMINI_API_KEY:
+        return settings.GEMINI_API_KEY
+    if API_CONFIG_PATH.exists():
+        with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
+            return json.load(f).get("gemini_api_key", "")
+    return ""
 
 
 def _open_url(url: str) -> None:
@@ -168,7 +173,7 @@ def _get_transcript(video_id: str) -> str | None:
 
 def _summarize_with_gemini(transcript: str, video_url: str) -> str:
     from google.genai import types
-    from core import gemini
+    from app.services.legacy_gemini_bridge import gemini
 
     max_chars = 80000
     truncated = transcript[:max_chars] + ("..." if len(transcript) > max_chars else "")

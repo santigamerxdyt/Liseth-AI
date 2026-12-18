@@ -290,7 +290,7 @@ class TestIndependentAuditScenarios:
     # --------------------------------------------------------------------------
     # SCENARIO D: USUARIO PREMIUM Y MONETIZACIÓN EN SANDBOX (PAYMENTS & PLANS)
     # --------------------------------------------------------------------------
-    def test_scenario_d_premium_subscription_and_sandbox_checkout(self):
+    def test_scenario_d_premium_subscription_and_sandbox_checkout(self, signed_webhook):
         buyer_email = _unique_email("premium_buyer")
         buyer_pw = "PremiumPass2026!"
         personal_code = "PIN_PREM_3311"
@@ -428,18 +428,12 @@ class TestIndependentAuditScenarios:
                 }
             },
         }
-        wh_res = client.post(
-            "/api/saas/billing/webhook",
-            json=webhook_event,
-        )
+        wh_res = signed_webhook(client, webhook_event)
         assert wh_res.status_code == 200
         wh_data = wh_res.json()
         assert wh_data.get("ok") is True
 
         # Idempotent repeat of same webhook event
-        wh_dup = client.post(
-            "/api/saas/billing/webhook",
-            json=webhook_event,
-        )
+        wh_dup = signed_webhook(client, webhook_event)
         assert wh_dup.status_code == 200
         assert wh_dup.json().get("idempotent_duplicate") is True

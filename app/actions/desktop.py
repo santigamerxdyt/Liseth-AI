@@ -24,9 +24,14 @@ def _get_base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 def _get_api_key() -> str:
+    from app.config import settings
+    if settings.GEMINI_API_KEY:
+        return settings.GEMINI_API_KEY
     path = _get_base_dir() / "config" / "api_keys.json"
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    if path.exists():
+        with open(path, "r", encoding="utf-8") as f:
+            return json.load(f).get("gemini_api_key", "")
+    return ""
     
 def _get_desktop() -> Path:
     if _OS == "Linux":
@@ -141,7 +146,7 @@ Output ONLY the Python code. No explanation, no markdown, no backticks.
 Task: {task}"""
 
     try:
-        from core import gemini
+        from app.services.legacy_gemini_bridge import gemini
         response = gemini.call(prompt, tier=gemini.SMART, timeout_ms=30_000)
         if response is None:
             return "ERROR: every Gemini model on the ladder failed"

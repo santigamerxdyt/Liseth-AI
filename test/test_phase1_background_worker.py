@@ -46,16 +46,25 @@ def test_background_worker_error_handling():
 
 
 def test_background_worker_cancellation():
-    worker = BackgroundWorkerService(max_workers=2)
+    import threading
+    worker = BackgroundWorkerService(max_workers=1)
+    entered, release = threading.Event(), threading.Event()
 
-    def long_job():
-        time.sleep(10.0)
-        return "done"
+    def wait_for_release():
+        entered.set()
+        release.wait(timeout=3)
 
-    task = worker.submit_task("Tarea larga", long_job)
-    ok = worker.cancel_task(task.task_id)
-    assert ok is True
-    assert task.status == TaskStatus.CANCELLED
+    try:
+        running = worker.submit_task("En curso", wait_for_release)
+        assert entered.wait(2)
+        queued = worker.submit_task("En cola", lambda: None)
+        assert worker.cancel_task(queued.task_id)
+        assert queued.status == TaskStatus.CANCELLED
+        assert not worker.cancel_task(running.task_id)
+        assert running.status == TaskStatus.RUNNING
+    finally:
+        release.set()
+        worker._executor.shutdown(wait=True)
 
 
 def test_task_delegator_action():

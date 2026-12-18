@@ -12,15 +12,15 @@ client = TestClient(app)
 client.post("/api/auth/login", json={"pin": settings.JARVIS_ACCESS_PIN})
 
 
-def test_brain_chat_endpoint_gemini_success():
+def test_brain_chat_endpoint_gemini_success(monkeypatch):
     # Mock brain_router generate_response
-    brain_router.generate_response = AsyncMock(return_value={
+    monkeypatch.setattr(brain_router, "generate_response", AsyncMock(return_value={
         "text": "Hola Santiago, ¿en qué puedo ayudarte hoy?",
         "brain": "gemini",
         "failover": False,
         "usage": {"input": 12, "output": 24},
         "model": "gemini-2.0-flash",
-    })
+    }))
 
     res = client.post(
         "/api/brain/chat",

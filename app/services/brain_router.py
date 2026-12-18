@@ -4,20 +4,23 @@ Primary Brain: Google Gemini with Dynamic Live Auto-Discovery, Exponential Backo
 Fallback Brain: Anthropic Claude
 """
 import asyncio
-import json
+import hashlib
 import logging
 import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple, Union
 import httpx
-from app.config import BASE_DIR, settings
+from app.config import settings
 from app.services.action_dispatcher import action_dispatcher, SYSTEM_TOOL_DECLARATIONS
+from app.services.local_chat import local_chat
 
 logger = logging.getLogger("jarvis.brain")
 
 DEFAULT_RATES = {
+    "qwen-local-default": {"input_per_1k": 0, "output_per_1k": 0},
     "gemini-2.5-flash": {"input_per_1k": 0.0001, "output_per_1k": 0.0004},
     "gemini-2.0-flash": {"input_per_1k": 0.0001, "output_per_1k": 0.0004},
     "gemini-1.5-flash": {"input_per_1k": 0.000075, "output_per_1k": 0.0003},
@@ -44,9 +47,6 @@ GEMINI_PRIORITY_MODELS = [
     "gemini-2.5-flash-lite",
     "gemini-1.5-flash",
     "gemini-flash-latest",
-    "gemini-3.8-flash",
-    "gemini-3.5-flash-lite",
-    "gemini-3.6-flash",
 ]
 
 
@@ -1072,21 +1072,14 @@ def detect_direct_intent(user_text: str) -> Optional[Tuple[str, Dict[str, Any], 
 class BrainRouter:
     def __init__(self):
         self.primary_brain: str = "gemini"
-        self.active_brain: str = "gemini"
+        self.active_brain: str = "idle"
+        self.active_model: str = ""
         self.forced_brain: Optional[str] = None
-        self.active_gemini_model: str = settings.GEMINI_MODEL or "gemini-3.1-flash-lite"
+        self.active_gemini_model: str = settings.GEMINI_MODEL
         self.last_failover: Optional[dict] = None
-        self.known_working_models: List[str] = [
-            "gemini-3.1-flash-lite",
-            "gemini-2.5-flash",
-            "gemini-2.0-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-1.5-flash",
-        ]
         self._http_client: Optional[httpx.AsyncClient] = None
         self._http_client_loop: Optional[Any] = None
-        self._invalid_keys: set = set()
-        self._pollinations_disabled: bool = False
+        self._provider_failures = {}
         self.stats: dict = {
             "today_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
             "today": {
@@ -1185,10 +1178,10 @@ class BrainRouter:
         """
         Autonomously discovers all active models from Google API that support generateContent.
         """
-        url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models"
         try:
             client = self.get_client()
-            resp = await client.get(url)
+            resp = await client.get(url, headers={"x-goog-api-key": api_key})
             if resp.status_code == 200:
                 data = resp.json()
                 discovered = []
@@ -1208,65 +1201,34 @@ class BrainRouter:
                     return discovered
         except Exception as e:
             logger.warning(f"Error descubriendo modelos en vivo: {e}")
-        return GEMINI_PRIORITY_MODELS
+        return []
 
     async def probe_candidate_models(self, api_key: str) -> List[Dict[str, Any]]:
         """
         Tests candidate models one by one and updates self.active_gemini_model.
         """
-        candidates = list(dict.fromkeys(GEMINI_PRIORITY_MODELS))
+        candidates = (await self.fetch_live_gemini_models(api_key))[:3]
         results = []
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            for model in candidates:
-                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-                payload = {
-                    "contents": [{"role": "user", "parts": [{"text": "ping"}]}],
-                    "generationConfig": {"maxOutputTokens": 5}
-                }
-                try:
-                    resp = await client.post(url, json=payload)
-                    if resp.status_code == 200:
-                        results.append({"model": model, "status": "working", "code": 200})
-                        if not any(r["status"] == "working" for r in results[:-1]):
-                            self.active_gemini_model = model
-                            logger.info(f"[PROBE] Modelo fijado a: {model}")
-                    else:
-                        results.append({"model": model, "status": "unavailable", "code": resp.status_code})
-                except Exception as e:
-                    results.append({"model": model, "status": "error", "error": str(e)})
+        client = self.get_client(timeout=8.0)
+        for model in candidates:
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+            payload = {
+                "contents": [{"role": "user", "parts": [{"text": "ping"}]}],
+                "generationConfig": {"maxOutputTokens": 5}
+            }
+            try:
+                resp = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload, timeout=8.0)
+                if resp.status_code == 200:
+                    results.append({"model": model, "status": "working", "code": 200})
+                    if not any(r["status"] == "working" for r in results[:-1]):
+                        self.active_gemini_model = model
+                        logger.info(f"[PROBE] Modelo fijado a: {model}")
+                else:
+                    results.append({"model": model, "status": "unavailable", "code": resp.status_code})
+            except Exception as e:
+                results.append({"model": model, "status": "error", "error": str(e)})
 
         return results
-
-    def _get_fallback_gemini_key(self) -> Optional[str]:
-        """Looks for an alternate Gemini key in SQLite or liseth_db.json."""
-        try:
-            import json, sqlite3
-            db_path = BASE_DIR / "data" / "jarvis.db"
-            if db_path.exists():
-                with sqlite3.connect(str(db_path)) as conn:
-                    cur = conn.cursor()
-                    cur.execute("SELECT value FROM app_settings WHERE key='config'")
-                    row = cur.fetchone()
-                    if row and row[0]:
-                        cfg = json.loads(row[0])
-                        k = cfg.get("apiKey", "").strip()
-                        if k and (k.startswith('AIzaSy') or k.startswith('AQ.')) and k != settings.GEMINI_API_KEY:
-                            return k
-        except Exception:
-            pass
-
-        try:
-            import json
-            json_path = BASE_DIR / "data" / "liseth_db.json"
-            if json_path.exists():
-                with open(json_path, "r", encoding="utf-8") as f:
-                    cfg = json.load(f).get("config", {})
-                    k = cfg.get("apiKey", "").strip()
-                    if k and (k.startswith('AIzaSy') or k.startswith('AQ.')) and k != settings.GEMINI_API_KEY:
-                        return k
-        except Exception:
-            pass
-        return None
 
     async def _execute_gemini_request(
         self,
@@ -1286,7 +1248,8 @@ class BrainRouter:
         }
         if system_prompt:
             payload["systemInstruction"] = {"parts": [{"text": system_prompt}]}
-        tools_to_use = tools if tools is not None else SYSTEM_TOOL_DECLARATIONS
+        tools_to_use = tools or []
+        allowed_names = {entry["name"] for entry in tools_to_use}
         if tools_to_use:
             payload["tools"] = [{"functionDeclarations": tools_to_use}]
 
@@ -1294,25 +1257,24 @@ class BrainRouter:
         queue = list(models_to_try)
         did_live_discovery = False
 
-        while queue:
+        while queue and len(attempted) < 3:
             model = queue.pop(0)
             if model in attempted:
                 continue
             attempted.add(model)
 
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             try:
                 client = self.get_client()
-                resp = await client.post(url, json=payload)
+                resp = await client.post(url, headers={"x-goog-api-key": api_key}, json=payload)
 
                 if resp.status_code in [403, 400] and ("leaked" in resp.text.lower() or "API_KEY" in resp.text or "key" in resp.text.lower() or "forbidden" in resp.text.lower()):
-                    self._invalid_keys.add(api_key)
-                    logger.warning(f"[GEMINI] Clave {api_key[:8]}... reportada como filtrada/restringida. Desactivada de la rotación.")
-                    raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:120]}")
+                    logger.warning("[Gemini] El proveedor rechazó la clave de esta consulta.")
+                    raise RuntimeError(f"HTTP {resp.status_code}")
 
                 if resp.status_code in [503, 502, 504, 404, 429, 500]:
                     logger.warning(f"[AUTO_HEAL] {model} devolvió HTTP {resp.status_code}. Probando siguiente modelo...")
-                    last_error = RuntimeError(f"HTTP {resp.status_code}: {resp.text[:100]}")
+                    last_error = RuntimeError(f"HTTP {resp.status_code}")
                     if resp.status_code == 404 and not did_live_discovery and not queue:
                         did_live_discovery = True
                         logger.info("[AUTO_HEAL] Modelos candidatos iniciales agotados con 404. Consultando modelos activos para esta clave...")
@@ -1341,10 +1303,16 @@ class BrainRouter:
                     for fc in function_calls:
                         fn_name = fc.get("name")
                         fn_args = fc.get("args", {})
+                        if fn_name not in allowed_names or not isinstance(fn_args, dict):
+                            return {"brain": "gemini", "model": model, "text": "La herramienta solicitada no está autorizada.",
+                                    "usage": {}, "executedTools": executed_tools}
                         try:
-                            t_res = await action_dispatcher.execute_tool(fn_name, fn_args)
-                        except Exception as te:
-                            t_res = f"Error ejecutando {fn_name}: {te}"
+                            t_res = await action_dispatcher.request_tool(fn_name, fn_args)
+                        except Exception:
+                            t_res = "Error al ejecutar la herramienta."
+                        if isinstance(t_res, dict) and t_res.get("requiresConfirmation"):
+                            return {"brain": "gemini", "model": model, "text": t_res["message"],
+                                    "usage": {}, "executedTools": executed_tools, "confirmations": [t_res["confirmation"]]}
                         executed_tools.append({"name": fn_name, "args": fn_args, "result": t_res})
 
                     followup_contents = list(formatted_contents)
@@ -1357,7 +1325,7 @@ class BrainRouter:
                     followup_payload = dict(payload)
                     followup_payload["contents"] = followup_contents
                     try:
-                        resp2 = await client.post(url, json=followup_payload)
+                        resp2 = await client.post(url, headers={"x-goog-api-key": api_key}, json=followup_payload)
                         if resp2.status_code == 200:
                             data2 = resp2.json()
                             cands2 = data2.get("candidates", [])
@@ -1368,8 +1336,10 @@ class BrainRouter:
                         logger.warning(f"Error en followup de Gemini: {fe}")
 
                     if not text:
-                        text = f"He completado la acción en su equipo: {', '.join([et['name'] for et in executed_tools])}."
+                        text = "\n".join(str(et["result"]) for et in executed_tools)
 
+                if not text.strip() or (not executed_tools and candidates[0].get("finishReason") == "MAX_TOKENS"):
+                    raise ValueError("Gemini devolvió una respuesta vacía o incompleta.")
                 usage = data.get("usageMetadata", {})
                 inp_tok = usage.get("promptTokenCount", 0)
                 out_tok = usage.get("candidatesTokenCount", 0)
@@ -1406,19 +1376,9 @@ class BrainRouter:
         **kwargs: Any,
     ) -> dict:
         """Calls Gemini API with candidate key cycling and self-healing model fallback."""
-        candidate_keys = []
-        if api_key_override:
-            candidate_keys.append(api_key_override)
-        if settings.GEMINI_API_KEY and settings.GEMINI_API_KEY not in candidate_keys:
-            candidate_keys.append(settings.GEMINI_API_KEY)
-        fallback_k = self._get_fallback_gemini_key()
-        if fallback_k and fallback_k not in candidate_keys:
-            candidate_keys.append(fallback_k)
-
-        # Filter out already revoked/leaked keys
-        valid_keys = [k for k in candidate_keys if k not in self._invalid_keys]
-        if not valid_keys:
-            raise ValueError("No hay claves de Gemini operativas (la clave actual fue reportada como filtrada/revocada).")
+        api_key = api_key_override or settings.GEMINI_API_KEY
+        if not api_key:
+            raise ValueError("No hay una clave de Gemini disponible.")
 
         if contents:
             formatted_contents = contents
@@ -1427,31 +1387,11 @@ class BrainRouter:
         else:
             raise ValueError("Se requiere al menos un prompt o historial contents.")
 
-        models_to_try = [self.active_gemini_model]
-        for m in GEMINI_PRIORITY_MODELS:
-            if m not in models_to_try:
-                models_to_try.append(m)
-
-        last_err = None
-        for k in valid_keys:
-            try:
-                res = await self._execute_gemini_request(k, models_to_try, formatted_contents, system_prompt, tools)
-                if settings.GEMINI_API_KEY != k:
-                    settings.GEMINI_API_KEY = k
-                    try:
-                        from app.routers.credentials_router import update_env_file
-                        update_env_file({"GEMINI_API_KEY": k})
-                        logger.info("[GEMINI] Clave alternativa activada y guardada en .env.")
-                    except Exception:
-                        pass
-                return res
-            except Exception as e:
-                last_err = e
-                logger.warning(f"[GEMINI] Clave {k[:8]}... falló ({e}). Probando alternativa si existe...")
-                continue
-
-        raise last_err or RuntimeError("No se pudo conectar con Gemini con ninguna de las claves disponibles.")
-
+        model = settings.GEMINI_MODEL or self.active_gemini_model
+        models = [model] if model else (await self.fetch_live_gemini_models(api_key))[:3]
+        if not models:
+            raise ValueError("Gemini no anunció modelos disponibles para esta cuenta.")
+        return await self._execute_gemini_request(api_key, models, formatted_contents, system_prompt, tools)
 
     async def call_claude(
         self,
@@ -1464,17 +1404,10 @@ class BrainRouter:
     ) -> dict:
         """Calls Anthropic Claude API with automatic error diagnostics and model candidates."""
         api_key = api_key_override or settings.ANTHROPIC_API_KEY
-        if not api_key or api_key in self._invalid_keys:
+        if not api_key:
             raise ValueError("ANTHROPIC_API_KEY no configurada o saldo en $0.")
 
-        candidate_models = [
-            settings.ANTHROPIC_MODEL,
-            "claude-3-5-sonnet-20241022",
-            "claude-3-5-haiku-20241022",
-            "claude-3-haiku-20240307",
-        ]
-        seen = set()
-        models_to_try = [m for m in candidate_models if m and not (m in seen or seen.add(m))]
+        models_to_try = [settings.ANTHROPIC_MODEL]
 
         url = "https://api.anthropic.com/v1/messages"
         headers = {
@@ -1498,46 +1431,46 @@ class BrainRouter:
             claude_messages.append({"role": "user", "content": "Hola"})
 
         last_err = None
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            for model in models_to_try:
-                payload: Dict[str, Any] = {
+        client = self.get_client(timeout=45.0)
+        for model in models_to_try:
+            payload: Dict[str, Any] = {
+                "model": model,
+                "max_tokens": 4096,
+                "messages": claude_messages,
+            }
+            if system_prompt:
+                payload["system"] = system_prompt
+
+            resp = await client.post(url, headers=headers, json=payload, timeout=45.0)
+            if resp.status_code == 200:
+                data = resp.json()
+                text = ""
+                for block in data.get("content", []):
+                    if block.get("type") == "text":
+                        text += block.get("text", "")
+
+                if not text.strip() or data.get("stop_reason") == "max_tokens":
+                    raise ValueError("Respuesta de Claude vacía o incompleta.")
+                usage = data.get("usage", {})
+                inp_tok = usage.get("input_tokens", 0)
+                out_tok = usage.get("output_tokens", 0)
+                self.record_usage("claude", inp_tok, out_tok, model)
+
+                return {
+                    "text": text,
+                    "brain": "claude",
                     "model": model,
-                    "max_tokens": 4096,
-                    "messages": claude_messages,
+                    "usage": {"input": inp_tok, "output": out_tok},
+                    "failover": True,
                 }
-                if system_prompt:
-                    payload["system"] = system_prompt
-
-                resp = await client.post(url, headers=headers, json=payload)
-                if resp.status_code == 200:
-                    data = resp.json()
-                    text = ""
-                    for block in data.get("content", []):
-                        if block.get("type") == "text":
-                            text += block.get("text", "")
-
-                    usage = data.get("usage", {})
-                    inp_tok = usage.get("input_tokens", 0)
-                    out_tok = usage.get("output_tokens", 0)
-                    self.record_usage("claude", inp_tok, out_tok, model)
-                    settings.ANTHROPIC_MODEL = model
-
-                    return {
-                        "text": text,
-                        "brain": "claude",
-                        "model": model,
-                        "usage": {"input": inp_tok, "output": out_tok},
-                        "failover": True,
-                    }
-                else:
-                    err_text = resp.text
-                    if "credit balance is too low" in err_text.lower():
-                        self._invalid_keys.add(api_key)
-                        raise RuntimeError("Anthropic Claude: El saldo de créditos de su cuenta es insuficiente ($0). Requiere recargar créditos en console.anthropic.com.")
-                    elif resp.status_code == 401:
-                        raise RuntimeError("Anthropic Claude: Clave de API inválida o no autorizada (401).")
-                    last_err = f"HTTP {resp.status_code}: {err_text[:120]}"
-                    logger.warning(f"[Claude] Modelo {model} falló: {last_err}")
+            else:
+                err_text = resp.text
+                if "credit balance is too low" in err_text.lower():
+                    raise RuntimeError("Anthropic Claude: El saldo de créditos de su cuenta es insuficiente ($0). Requiere recargar créditos en console.anthropic.com.")
+                elif resp.status_code == 401:
+                    raise RuntimeError("Anthropic Claude: Clave de API inválida o no autorizada (401).")
+                last_err = f"HTTP {resp.status_code}"
+                logger.warning(f"[Claude] Modelo {model} falló: {last_err}")
 
         raise RuntimeError(f"Claude falló: {last_err}")
 
@@ -1552,7 +1485,7 @@ class BrainRouter:
     ) -> dict:
         """Calls Groq API with automatic model candidate fallback."""
         api_key = api_key_override or settings.GROQ_API_KEY
-        if not api_key or api_key in self._invalid_keys:
+        if not api_key:
             raise ValueError("GROQ_API_KEY no configurada o clave previamente invalidada (HTTP 401).")
 
         url = "https://api.groq.com/openai/v1/chat/completions"
@@ -1578,57 +1511,47 @@ class BrainRouter:
         if not any(m.get("content") for m in messages if m.get("role") == "user"):
             messages.append({"role": "user", "content": prompt or "Hola Liseth"})
 
-        # List of candidate models to try in order of capability
-        candidates = [
-            settings.GROQ_MODEL,
-            "llama-3.3-70b-versatile",
-            "llama-3.1-8b-instant",
-            "mixtral-8x7b-32768",
-            "gemma2-9b-it",
-            "openai/gpt-oss-120b",
-            "openai/gpt-oss-20b",
-            "qwen/qwen3.8-27b",
-        ]
-        seen = set()
-        models_to_try = [c for c in candidates if c and not (c in seen or seen.add(c))]
+        models_to_try = [settings.GROQ_MODEL]
 
+        from app.services.personality import personality_manager
+        temp = float(kwargs.get("temperature", personality_manager.current.get_temperature()))
         last_err = None
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            for model in models_to_try:
-                payload = {
-                    "model": model,
-                    "messages": messages,
-                    "temperature": 0.7,
-                    "max_tokens": 3000,
-                }
-                try:
-                    resp = await client.post(url, headers=headers, json=payload)
-                    if resp.status_code == 200:
-                        data = resp.json()
-                        text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
-                        usage = data.get("usage", {})
-                        inp_tok = usage.get("prompt_tokens", 0)
-                        out_tok = usage.get("completion_tokens", 0)
-                        self.record_usage("groq", inp_tok, out_tok, model)
-                        settings.GROQ_MODEL = model
-                        return {
-                            "text": text,
-                            "brain": "groq",
-                            "model": model,
-                            "usage": {"input": inp_tok, "output": out_tok},
-                            "failover": True,
-                        }
-                    elif resp.status_code == 401 or "invalid_api_key" in resp.text:
-                        self._invalid_keys.add(api_key)
-                        logger.warning(f"[Groq] Clave API inválida (HTTP 401). Desactivando reintentos con Groq.")
-                        last_err = "Invalid API Key"
-                        break
-                    else:
-                        last_err = f"HTTP {resp.status_code}: {resp.text[:120]}"
-                        logger.warning(f"[Groq] Modelo {model} no disponible: {last_err}")
-                except Exception as e:
-                    last_err = str(e)
-                    logger.warning(f"[Groq] Error con modelo {model}: {e}")
+        client = self.get_client(timeout=20.0)
+        for model in models_to_try:
+            payload = {
+                "model": model,
+                "messages": messages,
+                "temperature": temp,
+                "max_tokens": 3000,
+            }
+            try:
+                resp = await client.post(url, headers=headers, json=payload, timeout=20.0)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+                    if not text or data["choices"][0].get("finish_reason") == "length":
+                        raise ValueError("Respuesta de Groq vacía o incompleta.")
+                    usage = data.get("usage", {})
+                    inp_tok = usage.get("prompt_tokens", 0)
+                    out_tok = usage.get("completion_tokens", 0)
+                    self.record_usage("groq", inp_tok, out_tok, model)
+                    return {
+                        "text": text,
+                        "brain": "groq",
+                        "model": model,
+                        "usage": {"input": inp_tok, "output": out_tok},
+                        "failover": True,
+                    }
+                elif resp.status_code == 401 or "invalid_api_key" in resp.text:
+                    logger.warning(f"[Groq] Clave API inválida (HTTP 401). Desactivando reintentos con Groq.")
+                    last_err = "HTTP 401"
+                    break
+                else:
+                    last_err = f"HTTP {resp.status_code}"
+                    logger.warning(f"[Groq] Modelo {model} no disponible: {last_err}")
+            except Exception as e:
+                last_err = str(e)
+                logger.warning(f"[Groq] Error con modelo {model}: {e}")
 
         raise RuntimeError(f"Groq falló con todos los modelos candidatos: {last_err}")
 
@@ -1669,19 +1592,22 @@ class BrainRouter:
         if not any(m.get("content") for m in messages if m.get("role") == "user"):
             messages.append({"role": "user", "content": prompt or "Hola Liseth"})
 
+        from app.services.personality import personality_manager
         payload = {
             "model": settings.OPENAI_MODEL or "gpt-4o-mini",
             "messages": messages,
-            "temperature": 0.7,
+            "temperature": float(kwargs.get("temperature", personality_manager.current.get_temperature())),
             "max_tokens": 3000,
         }
 
-        async with httpx.AsyncClient(timeout=20.0) as client:
-            resp = await client.post(url, headers=headers, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        client = self.get_client(timeout=20.0)
+        resp = await client.post(url, headers=headers, json=payload, timeout=20.0)
+        resp.raise_for_status()
+        data = resp.json()
 
         text = data.get("choices", [{}])[0].get("message", {}).get("content", "")
+        if not text or data["choices"][0].get("finish_reason") == "length":
+            raise ValueError("Respuesta de OpenAI vacía o incompleta.")
         usage = data.get("usage", {})
         inp_tok = usage.get("prompt_tokens", 0)
         out_tok = usage.get("completion_tokens", 0)
@@ -1725,12 +1651,14 @@ class BrainRouter:
             "stream": False,
         }
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.post(url, json=payload)
-            resp.raise_for_status()
-            data = resp.json()
+        client = self.get_client(timeout=30.0)
+        resp = await client.post(url, json=payload, timeout=30.0)
+        resp.raise_for_status()
+        data = resp.json()
 
         text = data.get("message", {}).get("content", "")
+        if not text or data.get("done") is False or data.get("done_reason") == "length":
+            raise ValueError("Respuesta de Ollama vacía o incompleta.")
         inp_tok = data.get("prompt_eval_count", 0)
         out_tok = data.get("eval_count", 0)
         self.record_usage("ollama", inp_tok, out_tok, settings.OLLAMA_MODEL)
@@ -1742,50 +1670,6 @@ class BrainRouter:
             "usage": {"input": inp_tok, "output": out_tok},
             "failover": True,
         }
-
-    async def call_pollinations_free(
-        self,
-        prompt: Optional[str] = None,
-        contents: Optional[List[dict]] = None,
-        system_prompt: Optional[str] = None,
-        **kwargs: Any,
-    ) -> dict:
-        """Free Neural AI Inference via Pollinations AI (Zero API keys)."""
-        candidate_text = prompt
-        if not candidate_text and contents:
-            for c in reversed(contents):
-                if c.get("role") in ["user"]:
-                    parts = c.get("parts", [])
-                    candidate_text = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
-                    if candidate_text:
-                        break
-        if not candidate_text:
-            raise ValueError("No prompt for free neural inference")
-
-        messages = []
-        if system_prompt:
-            messages.append({"role": "system", "content": system_prompt})
-        messages.append({"role": "user", "content": candidate_text})
-
-        if self._pollinations_disabled:
-            raise RuntimeError("Pollinations deshabilitado por requerir pago/token.")
-
-        url = "https://text.pollinations.ai/"
-        payload = {"messages": messages, "model": "openai", "seed": 42}
-        async with httpx.AsyncClient(timeout=6.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200 and resp.text:
-                text = resp.text.strip()
-                return {
-                    "text": text,
-                    "brain": "pollinations-free",
-                    "model": "openai-free",
-                    "usage": {"input": len(candidate_text), "output": len(text)},
-                    "failover": True,
-                }
-            if resp.status_code in [402, 429]:
-                self._pollinations_disabled = True
-            raise RuntimeError(f"Pollinations HTTP {resp.status_code}")
 
     async def generate_response(
         self,
@@ -1813,21 +1697,6 @@ class BrainRouter:
         if self.is_token_limit_exceeded():
             raise ValueError(f"Límite diario de tokens alcanzado ({settings.DAILY_TOKEN_LIMIT} tokens). Consulta pausada.")
 
-        # Ensure system_prompt has Liseth's soul personality if not provided
-        if not system_prompt:
-            try:
-                from app.services.soul_service import soul_service
-                if platform == "telegram":
-                    extra = (
-                        "Estás interactuando con tu creador y único administrador, el Señor Santiago, a través de Telegram. "
-                        "Responde siempre con absoluta dulzura, elegancia ejecutiva, lealtad y formato Markdown limpio (negrita, viñetas, sin bloques rotos) optimizado para mensajería móvil."
-                    )
-                    system_prompt = soul_service.build_system_instruction(extra)
-                else:
-                    system_prompt = soul_service.build_system_instruction()
-            except Exception as e:
-                logger.debug(f"[BrainRouter] Error cargando soul_service: {e}")
-
         # Zero-latency local Windows automation check
         candidate_text = prompt
         if not candidate_text and contents:
@@ -1838,158 +1707,139 @@ class BrainRouter:
                     if candidate_text:
                         break
 
-        SAFE_TENANT_SKILLS = {
-            "web_search",
-            "academic_research",
-            "business_strategy",
-            "business_finance",
-            "academic_helper",
-            "data_ml_toolkit",
-            "workspace_automation",
-            "unal_pensum",
-            "slopmonster",
-        }
-        allow_host_tools = bool(kwargs.get("allow_host_tools", True))
-
-        if candidate_text:
+        allow_host_tools = bool(kwargs.get("allow_host_tools", False))
+        requested = None if tools is None else {t.get("name") for t in tools if isinstance(t, dict)}
+        tools = [t for t in SYSTEM_TOOL_DECLARATIONS
+                 if allow_host_tools and (requested is None or t["name"] in requested)]
+        allowed = {t["name"] for t in tools}
+        if candidate_text and allow_host_tools:
             direct_intent = detect_direct_intent(candidate_text)
-            if direct_intent:
-                tool_name, tool_args, default_reply = direct_intent
-                if not allow_host_tools and tool_name not in SAFE_TENANT_SKILLS:
-                    logger.warning(f"[SECURITY] Bloqueada herramienta de host '{tool_name}' para usuario SaaS no propietario.")
-                    direct_intent = None
-            if direct_intent:
-                tool_name, tool_args, default_reply = direct_intent
-                logger.info(f"[DIRECT_INTENT] Ejecución local directa: {tool_name} {tool_args}")
+            if direct_intent and direct_intent[0] in allowed:
+                name, args, _ = direct_intent
+                base = {"brain": "native-automation", "model": "direct-intent", "usage": {"input": 0, "output": 0},
+                        "failover": False, "executedTools": []}
                 try:
-                    tool_res = await action_dispatcher.execute_tool(tool_name, tool_args)
-                    if tool_name == "system_monitor":
-                        reply_text = f"Señor Santiago: {tool_res}"
-                    elif tool_name == "undo":
-                        reply_text = f"{tool_res}, señor Santiago."
-                    elif tool_name in ("web_search", "academic_research", "business_strategy", "business_finance", "academic_helper", "data_ml_toolkit", "workspace_automation", "unal_pensum", "reverse_engineer", "ego_browser", "vercel_skills", "security_audit", "slopmonster", "git_sync"):
-                        if isinstance(tool_res, str) and tool_res.strip() and not tool_res.startswith("Error"):
-                            reply_text = f"{default_reply}\n\n{tool_res.strip()}"
-                        else:
-                            reply_text = default_reply
-                    elif "Error" in tool_res:
-                        reply_text = f"Señor Santiago, intenté realizar la acción pero se presentó un aviso: {tool_res}"
-                    else:
-                        reply_text = default_reply
+                    result = await action_dispatcher.request_tool(name, args)
+                except Exception:
+                    logger.exception("Fallo en la acción local %s", name)
+                    return {**base, "text": "Error al ejecutar la acción local."}
+                if isinstance(result, dict) and result.get("requiresConfirmation"):
+                    return {**base, "text": result["message"], "confirmations": [result["confirmation"]]}
+                return {**base, "text": str(result), "executedTools": [{"name": name, "args": args, "result": result}]}
 
-                    return {
-                        "text": reply_text,
-                        "brain": "native-automation",
-                        "model": "direct-intent",
-                        "usage": {"input": 0, "output": 0},
-                        "failover": False,
-                        "executedTools": [{"name": tool_name, "args": tool_args, "result": tool_res}],
-                    }
-                except Exception as ex:
-                    logger.warning(f"[DIRECT_INTENT] Error en ejecución directa ({ex}), continuando a LLM...")
+        if not system_prompt:
+            from app.services.soul_service import soul_service
+            system_prompt = soul_service.build_system_instruction(owner=allow_host_tools, message=candidate_text or "")
 
-        # If brain is manually forced
-        if self.forced_brain == "claude":
-            return await self.call_claude(prompt, contents, system_prompt, tools, api_key_claude)
-        elif self.forced_brain == "groq":
-            return await self.call_groq(prompt, contents, system_prompt, tools)
-        elif self.forced_brain == "openai":
-            return await self.call_openai(prompt, contents, system_prompt, tools)
-        elif self.forced_brain == "ollama":
-            return await self.call_ollama(prompt, contents, system_prompt, tools)
-        elif self.forced_brain == "gemini":
-            return await self.call_gemini(prompt, contents, system_prompt, tools, api_key_gemini)
+        if not candidate_text and not contents:
+            raise ValueError("La consulta está vacía.")
+        from app.services.model_orchestrator import model_orchestrator
 
-        # 1. Primary Brain: Gemini with self-healing
-        gemini_err = None
-        failover_errors = []
-        try:
-            res = await self.call_gemini(prompt, contents, system_prompt, tools, api_key_gemini)
-            self.active_brain = "gemini"
-            return res
-        except Exception as err:
-            gemini_err = err
-            failover_errors.append(f"Google Gemini: {err}")
-            logger.warning(f"[FAILOVER] Gemini no disponible ({err}). Activando cascada de cerebros auxiliares...")
+        # Keep complete recent messages (including multimodal parts), starting with a user turn.
+        text_only = True
+        if contents:
+            text_only = all("text" in part for turn in contents for part in turn.get("parts", []))
+            if text_only and (len(contents) > 10 or sum(len(str(c)) for c in contents) > 10000):
+                contents = model_orchestrator.compress_messages(contents, max_recent=8)
+            recent = contents[-12:]
+            offset = next((i for i, item in enumerate(recent) if item.get("role") == "user"), 0)
+            contents = recent[offset:]
 
-        # 2. Auxiliary Brain 1: Groq (ultra-rápido Llama 3.3 / GPT-OSS 120b)
-        if settings.GROQ_API_KEY or api_key_groq or hasattr(self.call_groq, "assert_awaited"):
+        use_host_providers = kwargs.get("use_host_providers", True)
+        providers = (
+            ("gemini", self.call_gemini, api_key_gemini or (settings.GEMINI_API_KEY if use_host_providers else None)),
+            ("groq", self.call_groq, api_key_groq or (settings.GROQ_API_KEY if use_host_providers else None)),
+            ("claude", self.call_claude, api_key_claude or (settings.ANTHROPIC_API_KEY if use_host_providers else None)),
+            ("openai", self.call_openai, api_key_openai or (settings.OPENAI_API_KEY if use_host_providers else None)),
+            ("ollama", self.call_ollama, settings.OLLAMA_ENABLED and use_host_providers),
+        )
+        # Prefer local CPU for short text turns. Multimodal input needs a compatible provider.
+        local = ("qwen-local", local_chat.respond, use_host_providers and text_only and local_chat.installed())
+        task_tier = model_orchestrator.classify_task(candidate_text or "")
+        complex_task = task_tier == "heavy" or bool(re.search(
+            r"\b(arquitectura|depura|demuestra|programa|optimiza|refactoriza|analiza)\b", candidate_text or "", re.I))
+        providers = (*providers, local) if complex_task else (local, *providers)
+        forced = self.forced_brain if use_host_providers else None
+
+        async def _execute_cascade() -> dict:
+            deadline = asyncio.get_running_loop().time() + 30
+            failover_errors = []
+            for name, provider, credential in providers:
+                if not credential or (forced and name != forced):
+                    continue
+                fingerprint = hashlib.sha256(str(credential).encode()).digest()[:16]
+                scope = (name, fingerprint)
+                failures, retry_at = self._provider_failures.get(scope, (0, 0))
+                if retry_at > time.monotonic():
+                    failover_errors.append(f"{name} en espera de recuperación")
+                    continue
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0:
+                    break
+                try:
+                    keyed = {} if name in {"ollama", "qwen-local"} else {"api_key_override": credential}
+                    result = await asyncio.wait_for(provider(prompt, contents, system_prompt, tools, **keyed),
+                                                    timeout=min(remaining, 27.0 if name == "qwen-local" else 12.0))
+                    is_complete, completeness_reason = model_orchestrator.check_response_completeness(result)
+                    if not is_complete:
+                        raise ValueError(f"Respuesta incompleta ({completeness_reason}).")
+                    self.active_brain = name
+                    self.active_model = result.get("model", "")
+                    self._provider_failures.pop(scope, None)
+                    if failover_errors:
+                        self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(),
+                                              "reason": failover_errors[0], "fallback": name}
+                    if name == "qwen-local":
+                        usage = result["usage"]
+                        self.record_usage(name, usage["input"], usage["output"], result["model"])
+                    result["failover"] = bool(failover_errors) or (not forced and name not in {"gemini", "qwen-local"})
+                    result["taskTier"] = task_tier
+                    return result
+                except Exception as exc:
+                    if scope not in self._provider_failures and len(self._provider_failures) >= 128:
+                        self._provider_failures.pop(next(iter(self._provider_failures)))
+                    failures = min(failures + 1, 6)
+                    delay = 0 if failures == 1 else min(120, 5 * 2 ** (failures - 2))
+                    self._provider_failures[scope] = failures, time.monotonic() + delay
+                    status = getattr(getattr(exc, "response", None), "status_code", None)
+                    reason = f"{name} HTTP {status}" if status else f"{name} ({type(exc).__name__})"
+                    failover_errors.append(reason)
+                    logger.warning("Proveedor no disponible: %s", reason)
+
+            # 7. Ultimate Safeguard: Embedded Autonomous Cognitive Engine (100% Offline & Native)
             try:
-                res = await self.call_groq(prompt, contents, system_prompt, tools, api_key_override=api_key_groq)
-                self.active_brain = "groq"
-                self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": str(gemini_err), "fallback": "groq"}
+                from app.services.embedded_brain import embedded_engine
+                res = embedded_engine.process(
+                    prompt=candidate_text or prompt or "",
+                    user_name="Señor Santiago",
+                    platform=platform or "general",
+                )
+                self.active_brain = "embedded-cognitive"
+                self.active_model = res.get("model", "")
+                self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": ", ".join(failover_errors) or "Sin proveedor disponible", "fallback": "embedded-engine"}
+                res["text"] = "Modo local por reglas. " + res["text"]
+                res["usage"] = {"input": 0, "output": 0}
+                res["taskTier"] = task_tier
                 return res
-            except Exception as groq_err:
-                failover_errors.append(f"Groq Cloud: {groq_err}")
-                logger.warning(f"Groq fallback falló: {groq_err}")
+            except Exception as emb_err:
+                logger.error(f"[FAILOVER] Error en motor cognitivo embebido: {emb_err}")
 
-        # 3. Auxiliary Brain 2: Claude (Anthropic)
-        if settings.ANTHROPIC_API_KEY or api_key_claude or hasattr(self.call_claude, "assert_awaited"):
-            try:
-                res = await self.call_claude(prompt, contents, system_prompt, tools, api_key_claude)
-                self.active_brain = "claude"
-                self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": str(gemini_err), "fallback": "claude"}
-                return res
-            except Exception as claude_err:
-                failover_errors.append(f"Anthropic Claude: {claude_err}")
-                logger.warning(f"Claude fallback falló: {claude_err}")
+            # Si ningún cerebro auxiliar está configurado o todos fallaron
+            diagnostics = "\n".join(f"• {e}" for e in failover_errors)
+            return {
+                "text": f"Señor Santiago, he intentado conectar con su cerebro principal y la cascada de cerebros auxiliares disponibles, pero se presentaron las siguientes novedades:\n\n{diagnostics}\n\nPor favor revise sus claves de API en el archivo `.env` o en el panel de configuración (⚙️) para restablecer la comunicación.",
+                "brain": "system",
+                "model": self.active_gemini_model,
+                "usage": {"input": 0, "output": 0},
+                "failover": False,
+                "autonomousNotice": True,
+                "taskTier": task_tier,
+            }
 
-        # 4. Auxiliary Brain 3: OpenAI
-        if settings.OPENAI_API_KEY or api_key_openai or hasattr(self.call_openai, "assert_awaited"):
-            try:
-                res = await self.call_openai(prompt, contents, system_prompt, tools, api_key_override=api_key_openai)
-                self.active_brain = "openai"
-                self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": str(gemini_err), "fallback": "openai"}
-                return res
-            except Exception as openai_err:
-                failover_errors.append(f"OpenAI: {openai_err}")
-                logger.warning(f"OpenAI fallback falló: {openai_err}")
-
-        # 5. Auxiliary Brain 4: Ollama Local (Offline en Windows)
-        if settings.OLLAMA_ENABLED or hasattr(self.call_ollama, "assert_awaited"):
-            try:
-                res = await self.call_ollama(prompt, contents, system_prompt, tools)
-                self.active_brain = "ollama"
-                self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": str(gemini_err), "fallback": "ollama (local)"}
-                return res
-            except Exception as ollama_err:
-                failover_errors.append(f"Ollama Local: {ollama_err}")
-                logger.warning(f"Ollama fallback falló: {ollama_err}")
-
-        # 6. Auxiliary Brain 5: Free Public Neural AI Inference (Pollinations AI)
-        try:
-            res = await self.call_pollinations_free(prompt, contents, system_prompt)
-            self.active_brain = "pollinations-free"
-            self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": str(gemini_err), "fallback": "pollinations-free"}
-            return res
-        except Exception as free_err:
-            failover_errors.append(f"Pollinations Free: {free_err}")
-            logger.debug(f"Pollinations free no disponible: {free_err}")
-
-        # 7. Ultimate Safeguard: Embedded Autonomous Cognitive Engine (100% Offline & Native)
-        try:
-            from app.services.embedded_brain import embedded_engine
-            res = embedded_engine.process(
-                prompt=candidate_text or prompt or "",
-                user_name="Señor Santiago",
-                platform=platform or "general",
-            )
-            self.active_brain = "embedded-cognitive"
-            self.last_failover = {"timestamp": datetime.now(timezone.utc).isoformat(), "reason": str(gemini_err), "fallback": "embedded-engine"}
-            return res
-        except Exception as emb_err:
-            logger.error(f"[FAILOVER] Error en motor cognitivo embebido: {emb_err}")
-
-        # Si ningún cerebro auxiliar está configurado o todos fallaron
-        diagnostics = "\n".join(f"• {e}" for e in failover_errors)
-        return {
-            "text": f"Señor Santiago, he intentado conectar con su cerebro principal y la cascada de cerebros auxiliares disponibles, pero se presentaron las siguientes novedades:\n\n{diagnostics}\n\nPor favor revise sus claves de API en el archivo `.env` o en el panel de configuración (⚙️) para restablecer la comunicación.",
-            "brain": "system",
-            "model": self.active_gemini_model,
-            "usage": {"input": 0, "output": 0},
-            "failover": False,
-            "autonomousNotice": True,
-        }
+        if not tools and text_only and candidate_text:
+            call_key = model_orchestrator.make_call_key(candidate_text, forced, str(len(contents or [])))
+            return await model_orchestrator.coalesce(call_key, _execute_cascade)
+        return await _execute_cascade()
 
 
 brain_router = BrainRouter()

@@ -18,12 +18,16 @@ MAX_BUILD_ATTEMPTS = 3
 # Model choice lives in core/gemini.py, and so does the timeout and the
 # fallback ladder. Writing a model name here is what left this file hanging
 # forever whenever that one alias was unwell.
-from core import gemini
+from app.services.legacy_gemini_bridge import gemini
 
 
 def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+    from app.config import settings
+    if settings.GEMINI_API_KEY:
+        return settings.GEMINI_API_KEY
+    if API_CONFIG_PATH.exists():
+        return json.loads(API_CONFIG_PATH.read_text(encoding="utf-8")).get("gemini_api_key", "")
+    return ""
 
 
 def _get_gemini(tier: str = gemini.SMART):

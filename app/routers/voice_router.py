@@ -12,13 +12,14 @@ import io
 import json
 import logging
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Form, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from app.services.voice_engine import voice_engine
+from app.services.tts_service import synthesize_speech
 from app.services.audio_manager import audio_manager
 from app.services.microphone_manager import microphone_manager
+from app.services.voice_engine import voice_engine
 from app.services.hermes_orchestrator import hermes_orchestrator
 from app.services.hermes_adapter import hermes_adapter
 from app.services.omniroute_gateway import omniroute_gateway
@@ -34,15 +35,24 @@ class StateChangeRequest(BaseModel):
 
 
 class AudioProcessRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=4000)
     session_id: Optional[str] = "default_session"
     modality: Optional[str] = "voice"
 
 
 class SpeakRequest(BaseModel):
-    text: str
+    text: str = Field(min_length=1, max_length=4000)
     voice: Optional[str] = None
     turn_id: Optional[str] = None
+
+
+class VoiceConfigRequest(BaseModel):
+    voice: Optional[str] = Field(default=None, max_length=100)
+    rate: Optional[str] = Field(default=None, pattern=r"^[+-]?\d{1,3}%$")
+    pitch: Optional[str] = Field(default=None, pattern=r"^[+-]?\d{1,3}Hz$")
+    volume: Optional[float] = Field(default=None, ge=0.0, le=1.0)
+    energy_threshold: Optional[float] = Field(default=None, ge=80.0, le=5000.0)
+    dynamic_energy_threshold: Optional[bool] = None
 
 
 @router.post("/stop")
@@ -65,6 +75,7 @@ async def get_voice_state():
         "lastTranscript": voice_engine.last_transcript,
         "lastError": voice_engine.last_error,
         "energyThreshold": voice_engine.energy_threshold,
+        "voiceConfig": audio_manager.get_settings(),
         "microphone": microphone_manager.get_status(),
         "currentTurnId": audio_manager.current_turn_id,
         "currentPlaybackId": audio_manager.current_playback_id,
@@ -82,18 +93,57 @@ async def speak_text_endpoint(req: SpeakRequest):
     return res
 
 
+@router.get("/config")
+async def get_voice_configuration():
+    """Returns current TTS + VAD voice configuration."""
+    return {
+        "ok": True,
+        "config": {
+            **audio_manager.get_settings(),
+            "energyThreshold": voice_engine.energy_threshold,
+            "dynamicEnergyThreshold": voice_engine.dynamic_energy_threshold,
+            "minSpeechDurationMs": voice_engine.min_speech_duration_ms,
+        },
+    }
+
+
+@router.post("/config")
+async def update_voice_configuration(req: VoiceConfigRequest):
+    """Updates active voice, rate, pitch, volume, and VAD noise threshold."""
+    cfg = audio_manager.configure(
+        voice=req.voice,
+        rate=req.rate,
+        pitch=req.pitch,
+        volume=req.volume,
+    )
+    if req.energy_threshold is not None:
+        voice_engine.energy_threshold = float(req.energy_threshold)
+    if req.dynamic_energy_threshold is not None:
+        voice_engine.dynamic_energy_threshold = bool(req.dynamic_energy_threshold)
+    return {
+        "ok": True,
+        "config": {
+            **cfg,
+            "energyThreshold": voice_engine.energy_threshold,
+            "dynamicEnergyThreshold": voice_engine.dynamic_energy_threshold,
+        },
+    }
+
+
+@router.post("/calibrate")
+async def calibrate_voice_noise_floor(duration_ms: int = 500):
+    """Calibrates microphone ambient noise threshold safely."""
+    threshold = await asyncio.to_thread(voice_engine.calibrate_noise_floor, max(200, min(2000, duration_ms)))
+    return {"ok": True, "energyThreshold": threshold}
+
+
 @router.post("/toggle")
 async def toggle_voice_state():
     """Toggles voice engine between LISTENING, PAUSED, and IDLE."""
-    if not voice_engine.is_running:
-        voice_engine.start()
-        voice_engine.set_state("LISTENING", play_chime=True)
-    elif voice_engine.state in ["LISTENING", "RECORDING", "SPEECH_DETECTED"]:
-        voice_engine.pause()
-    elif voice_engine.state == "PAUSED":
-        voice_engine.resume()
-    else:
-        voice_engine.set_state("LISTENING", play_chime=True)
+    if voice_engine.is_running:
+        await asyncio.to_thread(voice_engine.pause)
+    elif not await asyncio.to_thread(voice_engine.start):
+        raise HTTPException(503, "Micrófono no disponible.")
 
     return {
         "ok": True,
@@ -117,10 +167,11 @@ async def set_voice_state(req: StateChangeRequest):
         voice_engine.stop()
     elif target == "PAUSED":
         voice_engine.pause()
+    elif target == "LISTENING":
+        if not await asyncio.to_thread(voice_engine.start):
+            raise HTTPException(503, "Micrófono no disponible.")
     else:
-        if not voice_engine.is_running:
-            voice_engine.start()
-        voice_engine.set_state(target, play_chime=True)
+        raise HTTPException(400, "El motor administra las transiciones de procesamiento y reproducción.")
 
     return {"ok": True, "state": voice_engine.state}
 
@@ -139,44 +190,41 @@ async def execute_voice_command(req: AudioProcessRequest):
     return res
 
 
-@router.post("/transcribe")
-async def transcribe_audio_file(file: UploadFile = File(...)):
-    """
-    Transcribes uploaded audio buffer (e.g. from browser MediaRecorder)
-    and executes command through Hermes AI Orchestrator.
-    """
+def _decode_wav(data: bytes, allow_remote: bool) -> str:
+    import wave
+    import speech_recognition as sr
+    from app.services.speech_input import transcribe
     try:
-        import speech_recognition as sr
-        audio_bytes = await file.read()
+        with wave.open(io.BytesIO(data)) as wav:
+            if wav.getnchannels() != 1 or wav.getsampwidth() != 2 or not 8000 <= wav.getframerate() <= 48000:
+                raise ValueError("Se requiere WAV PCM, mono, de 16 bits.")
+            if wav.getnframes() > 30 * wav.getframerate():
+                raise ValueError("La grabación supera 30 segundos.")
+            audio = sr.AudioData(wav.readframes(wav.getnframes()), wav.getframerate(), 2)
+    except (EOFError, wave.Error) as exc:
+        raise ValueError("WAV inválido.") from exc
+    return transcribe(audio, allow_remote=allow_remote)
 
-        if len(audio_bytes) < 400:
-            return {"ok": False, "error": "Audio vacío o demasiado corto"}
 
-        r = sr.Recognizer()
-        audio_file = io.BytesIO(audio_bytes)
-        try:
-            with sr.AudioFile(audio_file) as source:
-                audio_data = r.record(source)
-                text = r.recognize_google(audio_data, language="es-CO")
-        except Exception:
-            # Fallback direct recognition if raw pcm
-            audio_data = sr.AudioData(audio_bytes, 16000, 2)
-            text = r.recognize_google(audio_data, language="es-CO")
-
-        text = text.strip()
-        if text:
-            res = await hermes_orchestrator.route_and_execute(prompt=text, modality="voice")
-            return {
-                "ok": True,
-                "text": text,
-                "agent": res.get("agent", "Main Assistant"),
-                "response": res.get("text", ""),
-                "executedTools": res.get("executedTools", []),
-            }
-        return {"ok": False, "error": "No se detectó habla en el audio."}
-    except Exception as e:
-        logger.warning(f"Error procesando audio subido: {e}")
-        return {"ok": False, "error": str(e)}
+@router.post("/transcribe")
+async def transcribe_audio_file(file: UploadFile = File(...), allow_remote: bool = Form(False)):
+    """Transcribe one recording. The chat submits the resulting text once."""
+    try:
+        data = await file.read(3_000_001)
+        if len(data) > 3_000_000:
+            raise HTTPException(413, "Grabación demasiado extensa.")
+        transcript = await asyncio.to_thread(_decode_wav, data, allow_remote)
+        if not transcript:
+            return {"ok": False, "error": "No se detectó habla."}
+        return {"ok": True, "text": transcript}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (PermissionError, RuntimeError) as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except (ImportError, OSError) as exc:
+        raise HTTPException(503, "Motor de transcripción no disponible.") from exc
+    finally:
+        await file.close()
 
 
 @router.get("/agents")

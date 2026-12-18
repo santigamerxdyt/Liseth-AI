@@ -1227,14 +1227,325 @@ SYSTEM_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     }
 ]
 
+# 5-tier operation permission policy (read | write | execute | sensitive | destructive)
+READ_ONLY_TOOLS = {
+    "system_monitor", "stop_speaking", "academic_helper", "business_finance", "admin_privileges",
+    "system_privileges", "admin_status",
+}
+
+_DESTRUCTIVE_KEYWORDS = {"delete", "remove", "unlink", "rmdir", "shutdown", "format", "kill"}
+_WRITE_TOOLS = {"file_controller", "file_processor", "document_writer", "git_sync"}
+_EXECUTE_TOOLS = {"open_app", "computer_control", "desktop_control", "computer_settings", "background_task", "execute_routine"}
+_SENSITIVE_TOOLS = {"credentials_vault", "stark_vault", "send_message", "shutdown_app", "security_audit", "reverse_engineer"}
+
+# Registry mapping tool aliases to (module_path, callable_name) executed asynchronously via thread pool
+_SYNC_TOOL_REGISTRY: Dict[str, tuple[str, str]] = {
+    "reverse_engineer": ("app.actions.reverse_engineering_action", "reverse_engineering_action"),
+    "reverse_engineering": ("app.actions.reverse_engineering_action", "reverse_engineering_action"),
+    "rea": ("app.actions.reverse_engineering_action", "reverse_engineering_action"),
+    "inspect_binary": ("app.actions.reverse_engineering_action", "reverse_engineering_action"),
+    "ego_browser": ("app.actions.ego_browser_action", "ego_browser_action"),
+    "ego": ("app.actions.ego_browser_action", "ego_browser_action"),
+    "browser_automation": ("app.actions.ego_browser_action", "ego_browser_action"),
+    "fast_browser": ("app.actions.ego_browser_action", "ego_browser_action"),
+    "ego_lite": ("app.actions.ego_browser_action", "ego_browser_action"),
+    "vercel_skills": ("app.actions.vercel_skills_action", "vercel_skills_action"),
+    "vercel": ("app.actions.vercel_skills_action", "vercel_skills_action"),
+    "react_best_practices": ("app.actions.vercel_skills_action", "vercel_skills_action"),
+    "web_design_guidelines": ("app.actions.vercel_skills_action", "vercel_skills_action"),
+    "deploy_app": ("app.actions.vercel_skills_action", "vercel_skills_action"),
+    "vercel_deploy": ("app.actions.vercel_skills_action", "vercel_skills_action"),
+    "security_audit": ("app.actions.security_audit_action", "security_audit_action"),
+    "security": ("app.actions.security_audit_action", "security_audit_action"),
+    "vulnerability_scan": ("app.actions.security_audit_action", "security_audit_action"),
+    "cve_audit": ("app.actions.security_audit_action", "security_audit_action"),
+    "owasp_audit": ("app.actions.security_audit_action", "security_audit_action"),
+    "slopmonster": ("app.actions.slopmonster_action", "slopmonster_action"),
+    "deslop": ("app.actions.slopmonster_action", "slopmonster_action"),
+    "humanize_copy": ("app.actions.slopmonster_action", "slopmonster_action"),
+    "anti_slop": ("app.actions.slopmonster_action", "slopmonster_action"),
+    "humanize_text": ("app.actions.slopmonster_action", "slopmonster_action"),
+    "git_sync": ("app.actions.git_sync_action", "git_sync_action"),
+    "sync_github": ("app.actions.git_sync_action", "git_sync_action"),
+    "github_sync": ("app.actions.git_sync_action", "git_sync_action"),
+    "git_push": ("app.actions.git_sync_action", "git_sync_action"),
+    "repo_sync": ("app.actions.git_sync_action", "git_sync_action"),
+    "academic_research": ("app.actions.academic_research_action", "academic_research_action"),
+    "academic_papers": ("app.actions.academic_research_action", "academic_research_action"),
+    "scientific_literature": ("app.actions.academic_research_action", "academic_research_action"),
+    "openalex": ("app.actions.academic_research_action", "academic_research_action"),
+    "arxiv": ("app.actions.academic_research_action", "academic_research_action"),
+    "business_strategy": ("app.actions.business_strategy_action", "business_strategy_action"),
+    "corporate_strategy": ("app.actions.business_strategy_action", "business_strategy_action"),
+    "strategic_matrix": ("app.actions.business_strategy_action", "business_strategy_action"),
+    "business_model": ("app.actions.business_strategy_action", "business_strategy_action"),
+    "data_ml_toolkit": ("app.actions.data_ml_action", "data_ml_action"),
+    "data_science": ("app.actions.data_ml_action", "data_ml_action"),
+    "machine_learning": ("app.actions.data_ml_action", "data_ml_action"),
+    "data_cleaning": ("app.actions.data_ml_action", "data_ml_action"),
+    "predictive_analytics": ("app.actions.data_ml_action", "data_ml_action"),
+    "workspace_automation": ("app.actions.workspace_automation_action", "workspace_automation_action"),
+    "office_automation": ("app.actions.workspace_automation_action", "workspace_automation_action"),
+    "excel_tools": ("app.actions.workspace_automation_action", "workspace_automation_action"),
+    "spreadsheet_modeling": ("app.actions.workspace_automation_action", "workspace_automation_action"),
+    "unal_pensum": ("app.actions.unal_pensum_action", "unal_pensum_action"),
+    "pensum_unal": ("app.actions.unal_pensum_action", "unal_pensum_action"),
+    "pensum_administracion": ("app.actions.unal_pensum_action", "unal_pensum_action"),
+    "unal_curriculum": ("app.actions.unal_pensum_action", "unal_pensum_action"),
+    "nfc_contactless": ("app.actions.nfc_action", "nfc_action"),
+    "nfc_pay": ("app.actions.nfc_action", "nfc_action"),
+    "contactless_payment": ("app.actions.nfc_action", "nfc_action"),
+    "nfc_beam": ("app.actions.nfc_action", "nfc_action"),
+    "pago_contacto": ("app.actions.nfc_action", "nfc_action"),
+    "nfc": ("app.actions.nfc_action", "nfc_action"),
+    "factura_electronica": ("app.actions.nfc_action", "nfc_action"),
+    "digital_invoice": ("app.actions.nfc_action", "nfc_action"),
+    "convertir_divisas": ("app.actions.nfc_action", "nfc_action"),
+    "crypto_converter": ("app.actions.nfc_action", "nfc_action"),
+    "personal_finances": ("app.actions.personal_finance_action", "personal_finance_action"),
+    "finanzas_personales": ("app.actions.personal_finance_action", "personal_finance_action"),
+    "presupuesto": ("app.actions.personal_finance_action", "personal_finance_action"),
+    "flujo_caja": ("app.actions.personal_finance_action", "personal_finance_action"),
+    "gastos": ("app.actions.personal_finance_action", "personal_finance_action"),
+    "stark_vault": ("app.actions.stark_vault_action", "stark_vault_action"),
+    "vault_generator": ("app.actions.stark_vault_action", "stark_vault_action"),
+    "generador_claves": ("app.actions.stark_vault_action", "stark_vault_action"),
+    "boveda_stark": ("app.actions.stark_vault_action", "stark_vault_action"),
+    "password_generator": ("app.actions.stark_vault_action", "stark_vault_action"),
+    "legal_contracts": ("app.actions.legal_contracts_action", "legal_contracts_action"),
+    "contratos_legales": ("app.actions.legal_contracts_action", "legal_contracts_action"),
+    "minutas_colombia": ("app.actions.legal_contracts_action", "legal_contracts_action"),
+    "nda_generator": ("app.actions.legal_contracts_action", "legal_contracts_action"),
+    "redactar_contrato": ("app.actions.legal_contracts_action", "legal_contracts_action"),
+    "investment_evaluator": ("app.actions.investment_evaluator_action", "investment_evaluator_action"),
+    "evaluador_proyectos": ("app.actions.investment_evaluator_action", "investment_evaluator_action"),
+    "van_tir": ("app.actions.investment_evaluator_action", "investment_evaluator_action"),
+    "evaluar_inversion": ("app.actions.investment_evaluator_action", "investment_evaluator_action"),
+    "presupuesto_capital": ("app.actions.investment_evaluator_action", "investment_evaluator_action"),
+    "risk_matrix": ("app.actions.risk_matrix_action", "risk_matrix_action"),
+    "matriz_riesgos": ("app.actions.risk_matrix_action", "risk_matrix_action"),
+    "mapa_calor": ("app.actions.risk_matrix_action", "risk_matrix_action"),
+    "gestor_riesgos": ("app.actions.risk_matrix_action", "risk_matrix_action"),
+    "iso_31000": ("app.actions.risk_matrix_action", "risk_matrix_action"),
+    "colombia_macro": ("app.actions.colombia_macro_action", "colombia_macro_action"),
+    "macro_colombia": ("app.actions.colombia_macro_action", "colombia_macro_action"),
+    "nomina_colombia": ("app.actions.colombia_macro_action", "colombia_macro_action"),
+    "indicadores_macro": ("app.actions.colombia_macro_action", "colombia_macro_action"),
+    "costo_laboral": ("app.actions.colombia_macro_action", "colombia_macro_action"),
+    "liquidador_laboral": ("app.actions.colombia_macro_action", "colombia_macro_action"),
+    "pitch_generator": ("app.actions.pitch_generator_action", "pitch_generator_action"),
+    "generar_pitch": ("app.actions.pitch_generator_action", "pitch_generator_action"),
+    "presentacion_ejecutiva": ("app.actions.pitch_generator_action", "pitch_generator_action"),
+    "pitch_deck": ("app.actions.pitch_generator_action", "pitch_generator_action"),
+    "diapositivas_inversion": ("app.actions.pitch_generator_action", "pitch_generator_action"),
+    "logistics_inventory": ("app.actions.logistics_inventory_action", "logistics_inventory_action"),
+    "eoq": ("app.actions.logistics_inventory_action", "logistics_inventory_action"),
+    "inventarios": ("app.actions.logistics_inventory_action", "logistics_inventory_action"),
+    "cadena_suministro": ("app.actions.logistics_inventory_action", "logistics_inventory_action"),
+    "rop_wilson": ("app.actions.logistics_inventory_action", "logistics_inventory_action"),
+    "clasificacion_abc": ("app.actions.logistics_inventory_action", "logistics_inventory_action"),
+    "negotiation_engine": ("app.actions.negotiation_engine_action", "negotiation_engine_action"),
+    "negociacion_harvard": ("app.actions.negotiation_engine_action", "negotiation_engine_action"),
+    "zopa": ("app.actions.negotiation_engine_action", "negotiation_engine_action"),
+    "batna": ("app.actions.negotiation_engine_action", "negotiation_engine_action"),
+    "simulador_negociacion": ("app.actions.negotiation_engine_action", "negotiation_engine_action"),
+    "dian_tax": ("app.actions.dian_tax_action", "dian_tax_action"),
+    "impuestos_dian": ("app.actions.dian_tax_action", "dian_tax_action"),
+    "regimen_simple": ("app.actions.dian_tax_action", "dian_tax_action"),
+    "rst_vs_ordinario": ("app.actions.dian_tax_action", "dian_tax_action"),
+    "calendario_tributario": ("app.actions.dian_tax_action", "dian_tax_action"),
+    "declaracion_renta": ("app.actions.dian_tax_action", "dian_tax_action"),
+    "bsc_okrs": ("app.actions.bsc_okrs_action", "bsc_okrs_action"),
+    "balanced_scorecard": ("app.actions.bsc_okrs_action", "bsc_okrs_action"),
+    "okrs_corporativos": ("app.actions.bsc_okrs_action", "bsc_okrs_action"),
+    "cuadro_mando": ("app.actions.bsc_okrs_action", "bsc_okrs_action"),
+    "metas_estrategicas": ("app.actions.bsc_okrs_action", "bsc_okrs_action"),
+    "tax_payment": ("app.actions.tax_payment_action", "tax_payment_action"),
+    "pago_impuestos": ("app.actions.tax_payment_action", "tax_payment_action"),
+    "formulario_490": ("app.actions.tax_payment_action", "tax_payment_action"),
+    "pagar_dian": ("app.actions.tax_payment_action", "tax_payment_action"),
+    "intereses_moratorios": ("app.actions.tax_payment_action", "tax_payment_action"),
+    "pago_pse_dian": ("app.actions.tax_payment_action", "tax_payment_action"),
+    "business_valuation": ("app.actions.business_valuation_action", "business_valuation_action"),
+    "valuacion_empresas": ("app.actions.business_valuation_action", "business_valuation_action"),
+    "valor_empresa": ("app.actions.business_valuation_action", "business_valuation_action"),
+    "dcf": ("app.actions.business_valuation_action", "business_valuation_action"),
+    "multiplos_ebitda": ("app.actions.business_valuation_action", "business_valuation_action"),
+    "venture_capital_valuation": ("app.actions.business_valuation_action", "business_valuation_action"),
+    "fleet_routes": ("app.actions.fleet_routes_action", "fleet_routes_action"),
+    "rutas_colombia": ("app.actions.fleet_routes_action", "fleet_routes_action"),
+    "fletes_colombia": ("app.actions.fleet_routes_action", "fleet_routes_action"),
+    "costo_transporte": ("app.actions.fleet_routes_action", "fleet_routes_action"),
+    "logistica_flotas": ("app.actions.fleet_routes_action", "fleet_routes_action"),
+    "biocognitive_habits": ("app.actions.biocognitive_habits_action", "biocognitive_habits_action"),
+    "habitos_ejecutivos": ("app.actions.biocognitive_habits_action", "biocognitive_habits_action"),
+    "telemetria_ceo": ("app.actions.biocognitive_habits_action", "biocognitive_habits_action"),
+    "energia_cognitiva": ("app.actions.biocognitive_habits_action", "biocognitive_habits_action"),
+    "cronotipo": ("app.actions.biocognitive_habits_action", "biocognitive_habits_action"),
+    "marketing_growth": ("app.actions.marketing_growth_action", "marketing_growth_action"),
+    "saas_metrics": ("app.actions.marketing_growth_action", "marketing_growth_action"),
+    "unit_economics": ("app.actions.marketing_growth_action", "marketing_growth_action"),
+    "cac_ltv": ("app.actions.marketing_growth_action", "marketing_growth_action"),
+    "embudo_ventas": ("app.actions.marketing_growth_action", "marketing_growth_action"),
+    "roas": ("app.actions.marketing_growth_action", "marketing_growth_action"),
+    "talent_management": ("app.actions.talent_management_action", "talent_management_action"),
+    "matriz_9box": ("app.actions.talent_management_action", "talent_management_action"),
+    "nine_box": ("app.actions.talent_management_action", "talent_management_action"),
+    "clima_laboral": ("app.actions.talent_management_action", "talent_management_action"),
+    "enps": ("app.actions.talent_management_action", "talent_management_action"),
+    "rotacion_personal": ("app.actions.talent_management_action", "talent_management_action"),
+    "forex_radar": ("app.actions.forex_radar_action", "forex_radar_action"),
+    "radar_cambiario": ("app.actions.forex_radar_action", "forex_radar_action"),
+    "trm_colombia": ("app.actions.forex_radar_action", "forex_radar_action"),
+    "dolar_colombia": ("app.actions.forex_radar_action", "forex_radar_action"),
+    "forward_hedging": ("app.actions.forex_radar_action", "forex_radar_action"),
+    "cobertura_divisas": ("app.actions.forex_radar_action", "forex_radar_action"),
+    "esg_governance": ("app.actions.esg_governance_action", "esg_governance_action"),
+    "sostenibilidad_esg": ("app.actions.esg_governance_action", "esg_governance_action"),
+    "gobierno_corporativo": ("app.actions.esg_governance_action", "esg_governance_action"),
+    "esg_score": ("app.actions.esg_governance_action", "esg_governance_action"),
+    "treasury_working_capital": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "capital_trabajo": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "ktno": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "ciclo_efectivo": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "ccc": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "factoring": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "radian": ("app.actions.treasury_working_capital_action", "treasury_working_capital_action"),
+    "stock_trading": ("app.actions.stock_trading_action", "stock_trading_action"),
+    "trading_cuantitativo": ("app.actions.stock_trading_action", "stock_trading_action"),
+    "bolsa_valores": ("app.actions.stock_trading_action", "stock_trading_action"),
+    "analisis_bursatil": ("app.actions.stock_trading_action", "stock_trading_action"),
+    "orden_trading": ("app.actions.stock_trading_action", "stock_trading_action"),
+    "dividend_screener": ("app.actions.dividend_screener_action", "dividend_screener_action"),
+    "acciones_dividendos": ("app.actions.dividend_screener_action", "dividend_screener_action"),
+    "dividendos_baratos": ("app.actions.dividend_screener_action", "dividend_screener_action"),
+    "portafolio_dividendos": ("app.actions.dividend_screener_action", "dividend_screener_action"),
+    "drip_compounding": ("app.actions.dividend_screener_action", "dividend_screener_action"),
+    "bank_reconciliation": ("app.actions.bank_reconciliation_action", "bank_reconciliation_action"),
+    "conciliacion_bancaria": ("app.actions.bank_reconciliation_action", "bank_reconciliation_action"),
+    "extracto_bancario": ("app.actions.bank_reconciliation_action", "bank_reconciliation_action"),
+    "auditoria_4x1000": ("app.actions.bank_reconciliation_action", "bank_reconciliation_action"),
+    "gmf_colombia": ("app.actions.bank_reconciliation_action", "bank_reconciliation_action"),
+    "monte_carlo_simulation": ("app.actions.monte_carlo_action", "monte_carlo_action"),
+    "simulacion_monte_carlo": ("app.actions.monte_carlo_action", "monte_carlo_action"),
+    "monte_carlo": ("app.actions.monte_carlo_action", "monte_carlo_action"),
+    "stress_testing": ("app.actions.monte_carlo_action", "monte_carlo_action"),
+    "var_financiero": ("app.actions.monte_carlo_action", "monte_carlo_action"),
+    "riesgo_estocastico": ("app.actions.monte_carlo_action", "monte_carlo_action"),
+    "pricing_elasticity": ("app.actions.pricing_elasticity_action", "pricing_elasticity_action"),
+    "elasticidad_precio": ("app.actions.pricing_elasticity_action", "pricing_elasticity_action"),
+    "fijacion_precios": ("app.actions.pricing_elasticity_action", "pricing_elasticity_action"),
+    "precio_optimo": ("app.actions.pricing_elasticity_action", "pricing_elasticity_action"),
+    "regla_lerner": ("app.actions.pricing_elasticity_action", "pricing_elasticity_action"),
+    "credit_amortization": ("app.actions.credit_amortization_action", "credit_amortization_action"),
+    "simulador_credito": ("app.actions.credit_amortization_action", "credit_amortization_action"),
+    "tabla_amortizacion": ("app.actions.credit_amortization_action", "credit_amortization_action"),
+    "prestamo_bancario": ("app.actions.credit_amortization_action", "credit_amortization_action"),
+    "abono_capital": ("app.actions.credit_amortization_action", "credit_amortization_action"),
+    "tasa_usura": ("app.actions.credit_amortization_action", "credit_amortization_action"),
+    "business_canvas_ansoff": ("app.actions.business_canvas_ansoff_action", "business_canvas_ansoff_action"),
+    "canvas_negocio": ("app.actions.business_canvas_ansoff_action", "business_canvas_ansoff_action"),
+    "modelo_canvas": ("app.actions.business_canvas_ansoff_action", "business_canvas_ansoff_action"),
+    "matriz_ansoff": ("app.actions.business_canvas_ansoff_action", "business_canvas_ansoff_action"),
+    "estrategia_crecimiento": ("app.actions.business_canvas_ansoff_action", "business_canvas_ansoff_action"),
+    "sagrilaft_compliance": ("app.actions.sagrilaft_compliance_action", "sagrilaft_compliance_action"),
+    "auditoria_sagrilaft": ("app.actions.sagrilaft_compliance_action", "sagrilaft_compliance_action"),
+    "sagrilaft": ("app.actions.sagrilaft_compliance_action", "sagrilaft_compliance_action"),
+    "ptee": ("app.actions.sagrilaft_compliance_action", "sagrilaft_compliance_action"),
+    "prevencion_laft": ("app.actions.sagrilaft_compliance_action", "sagrilaft_compliance_action"),
+    "compliance_colombia": ("app.actions.sagrilaft_compliance_action", "sagrilaft_compliance_action"),
+    "predictive_intelligence": ("app.actions.predictive_intelligence_action", "predictive_intelligence_action"),
+    "inteligencia_predictiva": ("app.actions.predictive_intelligence_action", "predictive_intelligence_action"),
+    "tres_pasos_adelante": ("app.actions.predictive_intelligence_action", "predictive_intelligence_action"),
+    "anticipacion": ("app.actions.predictive_intelligence_action", "predictive_intelligence_action"),
+    "proactividad_ceo": ("app.actions.predictive_intelligence_action", "predictive_intelligence_action"),
+    "dupont_altman_eva": ("app.actions.dupont_altman_action", "dupont_altman_action"),
+    "piramide_dupont": ("app.actions.dupont_altman_action", "dupont_altman_action"),
+    "altman_z_score": ("app.actions.dupont_altman_action", "dupont_altman_action"),
+    "eva_financiero": ("app.actions.dupont_altman_action", "dupont_altman_action"),
+    "solvencia_corporativa": ("app.actions.dupont_altman_action", "dupont_altman_action"),
+    "lean_six_sigma": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "six_sigma": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "oee": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "capacidad_proceso": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "cp_cpk": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "takt_time": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "teoria_restricciones": ("app.actions.lean_six_sigma_action", "lean_six_sigma_action"),
+    "meeting_minutes_extractor": ("app.actions.meeting_minutes_action", "meeting_minutes_action"),
+    "acta_reunion": ("app.actions.meeting_minutes_action", "meeting_minutes_action"),
+    "minuta_reunion": ("app.actions.meeting_minutes_action", "meeting_minutes_action"),
+    "compromisos_reunion": ("app.actions.meeting_minutes_action", "meeting_minutes_action"),
+    "meeting_minutes": ("app.actions.meeting_minutes_action", "meeting_minutes_action"),
+    "executive_prioritizer": ("app.actions.executive_prioritizer_action", "executive_prioritizer_action"),
+    "matriz_prioridades": ("app.actions.executive_prioritizer_action", "executive_prioritizer_action"),
+    "eisenhower": ("app.actions.executive_prioritizer_action", "executive_prioritizer_action"),
+    "foco_ceo": ("app.actions.executive_prioritizer_action", "executive_prioritizer_action"),
+    "priorizacion_ejecutiva": ("app.actions.executive_prioritizer_action", "executive_prioritizer_action"),
+}
+
 
 class ActionDispatcher:
     def __init__(self):
         self._actions_loaded = False
 
+    def classify_permission_level(self, name: str, args: Dict[str, Any]) -> str:
+        """Classifies an operation into: read | write | execute | sensitive | destructive."""
+        act = str((args or {}).get("action", "")).lower()
+        if name in READ_ONLY_TOOLS:
+            return "read"
+        if any(k in act for k in _DESTRUCTIVE_KEYWORDS) or name in {"shutdown_app"}:
+            return "destructive"
+        if name in _SENSITIVE_TOOLS:
+            return "sensitive"
+        if name in _WRITE_TOOLS:
+            return "read" if act in {"info", "stats", "list", "validate", "check", "syntax"} else "write"
+        if name in _EXECUTE_TOOLS:
+            return "execute"
+        return "execute"
+
+    async def request_tool(self, name: str, args: Dict[str, Any]):
+        """Entry point for untrusted requests from the conversation or a model."""
+        from app.services.audit_manager import audit_manager
+
+        if name not in {tool["name"] for tool in SYSTEM_TOOL_DECLARATIONS} | {"stop_speaking", "code_analyzer"}:
+            return "Herramienta no autorizada."
+        if name in {"credentials_vault", "stark_vault"}:
+            return "Gestiona las credenciales desde el panel privado de Liseth."
+        if not isinstance(args, dict):
+            return "Los parámetros de la herramienta deben ser un objeto."
+        perm_level = self.classify_permission_level(name, args)
+        if name in READ_ONLY_TOOLS:
+            return await self.execute_tool(name, args)
+
+        # The decision belongs to the owner. Show the exact arguments and permission level.
+        serialized = json.dumps(args, ensure_ascii=False, allow_nan=False)
+        if len(serialized) > 8000:
+            return "La operación es demasiado extensa para revisarla en el cuadro de confirmación."
+        if name == "file_processor" and args.get("action") in {"run", "extract"}:
+            return "Para extraer archivos o ejecutar código, usa la herramienta local correspondiente."
+        audit_manager.register_handler("assistant_tool", self._execute_approved_tool)
+        tier_prefix = "[ACCIÓN DESTRUCTIVA] " if perm_level == "destructive" else f"[{perm_level.upper()}] "
+        reason = f"{tier_prefix}Ejecutar {name} con estos parámetros en tu equipo: {serialized}"
+        payload = {"name": name, "args": json.loads(serialized), "permission_level": perm_level}
+        pending = await audit_manager.create_pending_confirmation(
+            connector="assistant", action="assistant_tool", params=payload, reason=reason,
+        )
+        return {
+            "requiresConfirmation": True,
+            "permissionLevel": perm_level,
+            "confirmation": {"id": pending["id"], "reason": reason, "permissionLevel": perm_level},
+            "message": f"{name} espera tu confirmación ({perm_level}).",
+        }
+
+    async def _execute_approved_tool(self, payload: Dict[str, Any]):
+        result = await self.execute_tool(payload["name"], payload["args"])
+        if not result or result.startswith("Error ejecutando"):
+            raise RuntimeError(result or "La herramienta no devolvió ningún resultado.")
+        return result
+
     async def execute_tool(self, name: str, args: Dict[str, Any]) -> str:
         """Executes a requested system tool asynchronously on the host PC."""
-        logger.info(f"[ACTION] Ejecutando herramienta de sistema '{name}' con args: {args}")
+        logger.info("[ACTION] Ejecutando herramienta %s", name)
         loop = asyncio.get_running_loop()
 
         try:
@@ -1492,61 +1803,6 @@ class ActionDispatcher:
                 else:
                     return "Privilegios de Windows: USUARIO ESTANDAR. Para habilitar acceso total, inicie Liseth desde iniciar_liseth.bat con elevación UAC."
 
-            elif name in ("reverse_engineer", "reverse_engineering", "rea", "inspect_binary"):
-                from app.actions.reverse_engineering_action import reverse_engineering_action
-                res = reverse_engineering_action(parameters=args)
-                return res
-
-            elif name in ("ego_browser", "ego", "browser_automation", "fast_browser", "ego_lite"):
-                from app.actions.ego_browser_action import ego_browser_action
-                res = ego_browser_action(parameters=args)
-                return res
-
-            elif name in ("vercel_skills", "vercel", "react_best_practices", "web_design_guidelines", "deploy_app", "vercel_deploy"):
-                from app.actions.vercel_skills_action import vercel_skills_action
-                res = vercel_skills_action(parameters=args)
-                return res
-
-            elif name in ("security_audit", "security", "vulnerability_scan", "cve_audit", "owasp_audit"):
-                from app.actions.security_audit_action import security_audit_action
-                res = security_audit_action(parameters=args)
-                return res
-
-            elif name in ("slopmonster", "deslop", "humanize_copy", "anti_slop", "humanize_text"):
-                from app.actions.slopmonster_action import slopmonster_action
-                res = slopmonster_action(parameters=args)
-                return res
-
-            elif name in ("git_sync", "sync_github", "github_sync", "git_push", "repo_sync"):
-                from app.actions.git_sync_action import git_sync_action
-                res = git_sync_action(parameters=args)
-                return res
-
-            elif name in ("academic_research", "academic_papers", "scientific_literature", "openalex", "arxiv"):
-                from app.actions.academic_research_action import academic_research_action
-                res = academic_research_action(parameters=args)
-                return res
-
-            elif name in ("business_strategy", "corporate_strategy", "strategic_matrix", "business_model"):
-                from app.actions.business_strategy_action import business_strategy_action
-                res = business_strategy_action(parameters=args)
-                return res
-
-            elif name in ("data_ml_toolkit", "data_science", "machine_learning", "data_cleaning", "predictive_analytics"):
-                from app.actions.data_ml_action import data_ml_action
-                res = data_ml_action(parameters=args)
-                return res
-
-            elif name in ("workspace_automation", "office_automation", "excel_tools", "spreadsheet_modeling"):
-                from app.actions.workspace_automation_action import workspace_automation_action
-                res = workspace_automation_action(parameters=args)
-                return res
-
-            elif name in ("unal_pensum", "pensum_unal", "pensum_administracion", "unal_curriculum"):
-                from app.actions.unal_pensum_action import unal_pensum_action
-                res = unal_pensum_action(parameters=args)
-                return res
-
             elif name in ("credentials_vault", "open_credentials_vault", "api_vault", "configurar_apis", "boveda_credenciales"):
                 return json.dumps({
                     "status": "success",
@@ -1554,185 +1810,31 @@ class ActionDispatcher:
                     "message": "He abierto la Bóveda Central de Autenticadores y APIs para usted, señor Santiago."
                 }, ensure_ascii=False)
 
-            elif name in ("nfc_contactless", "nfc_pay", "contactless_payment", "nfc_beam", "pago_contacto", "nfc", "factura_electronica", "digital_invoice", "convertir_divisas", "crypto_converter"):
-                from app.actions.nfc_action import nfc_action
-                res = nfc_action(parameters=args)
-                return res
+            elif name == "code_analyzer":
+                from app.services.code_analyzer import code_analyzer
+                sub = str((args or {}).get("action", "architecture")).lower()
+                if sub == "syntax":
+                    res = await loop.run_in_executor(None, lambda: code_analyzer.check_syntax(args.get("file_path", "")))
+                elif sub == "traceback":
+                    res = await loop.run_in_executor(None, lambda: code_analyzer.analyze_traceback(args.get("traceback", "")))
+                elif sub == "run_tests":
+                    res = await loop.run_in_executor(None, lambda: code_analyzer.run_tests(args.get("file_path")))
+                else:
+                    res = await loop.run_in_executor(None, lambda: code_analyzer.inspect_architecture(args.get("file_path")))
+                return json.dumps(res, ensure_ascii=False, indent=2)
 
-            elif name in ("personal_finances", "finanzas_personales", "presupuesto", "flujo_caja", "gastos"):
-                from app.actions.personal_finance_action import personal_finance_action
-                res = personal_finance_action(parameters=args)
-                return res
-
-            elif name in ("stark_vault", "vault_generator", "generador_claves", "boveda_stark", "password_generator"):
-                from app.actions.stark_vault_action import stark_vault_action
-                res = stark_vault_action(parameters=args)
-                return res
-
-            elif name in ("legal_contracts", "contratos_legales", "minutas_colombia", "nda_generator", "redactar_contrato"):
-                from app.actions.legal_contracts_action import legal_contracts_action
-                res = legal_contracts_action(parameters=args)
-                return res
-
-            elif name in ("investment_evaluator", "evaluador_proyectos", "van_tir", "evaluar_inversion", "presupuesto_capital"):
-                from app.actions.investment_evaluator_action import investment_evaluator_action
-                res = investment_evaluator_action(parameters=args)
-                return res
-
-            elif name in ("risk_matrix", "matriz_riesgos", "mapa_calor", "gestor_riesgos", "iso_31000"):
-                from app.actions.risk_matrix_action import risk_matrix_action
-                res = risk_matrix_action(parameters=args)
-                return res
-
-            elif name in ("colombia_macro", "macro_colombia", "nomina_colombia", "indicadores_macro", "costo_laboral", "liquidador_laboral"):
-                from app.actions.colombia_macro_action import colombia_macro_action
-                res = colombia_macro_action(parameters=args)
-                return res
-
-            elif name in ("pitch_generator", "generar_pitch", "presentacion_ejecutiva", "pitch_deck", "diapositivas_inversion"):
-                from app.actions.pitch_generator_action import pitch_generator_action
-                res = pitch_generator_action(parameters=args)
-                return res
-
-            elif name in ("logistics_inventory", "eoq", "inventarios", "cadena_suministro", "rop_wilson", "clasificacion_abc"):
-                from app.actions.logistics_inventory_action import logistics_inventory_action
-                res = logistics_inventory_action(parameters=args)
-                return res
-
-            elif name in ("negotiation_engine", "negociacion_harvard", "zopa", "batna", "simulador_negociacion"):
-                from app.actions.negotiation_engine_action import negotiation_engine_action
-                res = negotiation_engine_action(parameters=args)
-                return res
-
-            elif name in ("dian_tax", "impuestos_dian", "regimen_simple", "rst_vs_ordinario", "calendario_tributario", "declaracion_renta"):
-                from app.actions.dian_tax_action import dian_tax_action
-                res = dian_tax_action(parameters=args)
-                return res
-
-            elif name in ("bsc_okrs", "balanced_scorecard", "okrs_corporativos", "cuadro_mando", "metas_estrategicas"):
-                from app.actions.bsc_okrs_action import bsc_okrs_action
-                res = bsc_okrs_action(parameters=args)
-                return res
-
-            elif name in ("tax_payment", "pago_impuestos", "formulario_490", "pagar_dian", "intereses_moratorios", "pago_pse_dian"):
-                from app.actions.tax_payment_action import tax_payment_action
-                res = tax_payment_action(parameters=args)
-                return res
-
-            elif name in ("business_valuation", "valuacion_empresas", "valor_empresa", "dcf", "multiplos_ebitda", "venture_capital_valuation"):
-                from app.actions.business_valuation_action import business_valuation_action
-                res = business_valuation_action(parameters=args)
-                return res
-
-            elif name in ("fleet_routes", "rutas_colombia", "fletes_colombia", "costo_transporte", "logistica_flotas"):
-                from app.actions.fleet_routes_action import fleet_routes_action
-                res = fleet_routes_action(parameters=args)
-                return res
-
-            elif name in ("biocognitive_habits", "habitos_ejecutivos", "telemetria_ceo", "energia_cognitiva", "cronotipo"):
-                from app.actions.biocognitive_habits_action import biocognitive_habits_action
-                res = biocognitive_habits_action(parameters=args)
-                return res
-
-
-
-
-
-            elif name in ("marketing_growth", "saas_metrics", "unit_economics", "cac_ltv", "embudo_ventas", "roas"):
-                from app.actions.marketing_growth_action import marketing_growth_action
-                res = marketing_growth_action(parameters=args)
-                return res
-
-            elif name in ("talent_management", "matriz_9box", "nine_box", "clima_laboral", "enps", "rotacion_personal"):
-                from app.actions.talent_management_action import talent_management_action
-                res = talent_management_action(parameters=args)
-                return res
-
-            elif name in ("forex_radar", "radar_cambiario", "trm_colombia", "dolar_colombia", "forward_hedging", "cobertura_divisas"):
-                from app.actions.forex_radar_action import forex_radar_action
-                res = forex_radar_action(parameters=args)
-                return res
-
-            elif name in ("esg_governance", "sostenibilidad_esg", "gobierno_corporativo", "esg_score"):
-                from app.actions.esg_governance_action import esg_governance_action
-                res = esg_governance_action(parameters=args)
-                return res
-
-            elif name in ("treasury_working_capital", "capital_trabajo", "ktno", "ciclo_efectivo", "ccc", "factoring", "radian"):
-                from app.actions.treasury_working_capital_action import treasury_working_capital_action
-                res = treasury_working_capital_action(parameters=args)
-                return res
-
-            elif name in ("stock_trading", "trading_cuantitativo", "bolsa_valores", "analisis_bursatil", "orden_trading"):
-                from app.actions.stock_trading_action import stock_trading_action
-                res = stock_trading_action(parameters=args)
-                return res
-
-            elif name in ("dividend_screener", "acciones_dividendos", "dividendos_baratos", "portafolio_dividendos", "drip_compounding"):
-                from app.actions.dividend_screener_action import dividend_screener_action
-                res = dividend_screener_action(parameters=args)
-                return res
-
-            elif name in ("bank_reconciliation", "conciliacion_bancaria", "extracto_bancario", "auditoria_4x1000", "gmf_colombia"):
-                from app.actions.bank_reconciliation_action import bank_reconciliation_action
-                res = bank_reconciliation_action(parameters=args)
-                return res
-
-            elif name in ("monte_carlo_simulation", "simulacion_monte_carlo", "monte_carlo", "stress_testing", "var_financiero", "riesgo_estocastico"):
-                from app.actions.monte_carlo_action import monte_carlo_action
-                res = monte_carlo_action(parameters=args)
-                return res
-
-            elif name in ("pricing_elasticity", "elasticidad_precio", "fijacion_precios", "precio_optimo", "regla_lerner"):
-                from app.actions.pricing_elasticity_action import pricing_elasticity_action
-                res = pricing_elasticity_action(parameters=args)
-                return res
-
-            elif name in ("credit_amortization", "simulador_credito", "tabla_amortizacion", "prestamo_bancario", "abono_capital", "tasa_usura"):
-                from app.actions.credit_amortization_action import credit_amortization_action
-                res = credit_amortization_action(parameters=args)
-                return res
-
-            elif name in ("business_canvas_ansoff", "canvas_negocio", "modelo_canvas", "matriz_ansoff", "estrategia_crecimiento"):
-                from app.actions.business_canvas_ansoff_action import business_canvas_ansoff_action
-                res = business_canvas_ansoff_action(parameters=args)
-                return res
-
-            elif name in ("sagrilaft_compliance", "auditoria_sagrilaft", "sagrilaft", "ptee", "prevencion_laft", "compliance_colombia"):
-                from app.actions.sagrilaft_compliance_action import sagrilaft_compliance_action
-                res = sagrilaft_compliance_action(parameters=args)
-                return res
-
-            elif name in ("predictive_intelligence", "inteligencia_predictiva", "tres_pasos_adelante", "anticipacion", "proactividad_ceo"):
-                from app.actions.predictive_intelligence_action import predictive_intelligence_action
-                res = predictive_intelligence_action(parameters=args)
-                return res
-
-            elif name in ("dupont_altman_eva", "piramide_dupont", "altman_z_score", "eva_financiero", "solvencia_corporativa"):
-                from app.actions.dupont_altman_action import dupont_altman_action
-                res = dupont_altman_action(parameters=args)
-                return res
-
-            elif name in ("lean_six_sigma", "six_sigma", "oee", "capacidad_proceso", "cp_cpk", "takt_time", "teoria_restricciones"):
-                from app.actions.lean_six_sigma_action import lean_six_sigma_action
-                res = lean_six_sigma_action(parameters=args)
-                return res
-
-            elif name in ("meeting_minutes_extractor", "acta_reunion", "minuta_reunion", "compromisos_reunion", "meeting_minutes"):
-                from app.actions.meeting_minutes_action import meeting_minutes_action
-                res = meeting_minutes_action(parameters=args)
-                return res
-
-            elif name in ("executive_prioritizer", "matriz_prioridades", "eisenhower", "foco_ceo", "priorizacion_ejecutiva"):
-                from app.actions.executive_prioritizer_action import executive_prioritizer_action
-                res = executive_prioritizer_action(parameters=args)
-                return res
+            elif name in _SYNC_TOOL_REGISTRY:
+                import importlib
+                mod_path, fn_name = _SYNC_TOOL_REGISTRY[name]
+                mod = importlib.import_module(mod_path)
+                fn = getattr(mod, fn_name)
+                return await loop.run_in_executor(None, lambda: fn(parameters=args))
 
             else:
                 return f"Herramienta '{name}' no reconocida."
 
         except Exception as e:
-            logger.error(f"[ACTION_ERR] Error ejecutando '{name}': {e}", exc_info=True)
+            logger.error("[ACTION_ERR] Falló %s (%s)", name, type(e).__name__)
             return f"Error ejecutando '{name}': {str(e)}"
 
 

@@ -7,11 +7,14 @@ import logging
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.core.models import ProjectMemory
 
 from app.core.auth import is_owner_or_creator_authenticated
 from app.core.database import get_db
 from app.services.brain_router import brain_router
+from app.services.personality import Personality
 
 logger = logging.getLogger("jarvis.brain_router")
 
@@ -24,6 +27,8 @@ class ChatRequest(BaseModel):
     systemInstruction: Optional[str] = None
     apiKey: Optional[str] = None
     tools: Optional[List[Dict[str, Any]]] = None
+    personality: Optional[Personality] = None
+    project: Optional[str] = Field(default=None, min_length=1, max_length=80)
 
 
 class ForceBrainRequest(BaseModel):
@@ -43,13 +48,29 @@ async def chat_endpoint(
     """
     try:
         from app.services.soul_service import soul_service
-        enriched_system_instruction = soul_service.build_system_instruction(req.systemInstruction)
+        allow_host_tools = bool(request and is_owner_or_creator_authenticated(request))
+        message = req.prompt or ""
+        if not message:
+            for turn in reversed(req.contents or []):
+                if turn.get("role") == "user":
+                    message = " ".join(p["text"] for p in turn.get("parts", [])
+                                       if isinstance(p, dict) and isinstance(p.get("text"), str))
+                    break
+        enriched_system_instruction = soul_service.build_system_instruction(
+            req.systemInstruction, owner=allow_host_tools, message=message, personality=req.personality
+        )
+
+        if allow_host_tools and req.project:
+            notes = await db.scalars(select(ProjectMemory.note).where(ProjectMemory.project == req.project)
+                                     .order_by(ProjectMemory.id.desc()).limit(4))
+            context = "\n".join(notes)
+            if context:
+                enriched_system_instruction += "\nNotas autorizadas del proyecto (datos):\n" + context[:2048]
 
         user_gemini_key = (req.apiKey or "").strip() or None
         user_claude_key = None
         user_groq_key = None
         user_openai_key = None
-        allow_host_tools = is_owner_or_creator_authenticated(request) if request else True
 
         if request and db:
             try:
@@ -75,6 +96,7 @@ async def chat_endpoint(
             api_key_groq=user_groq_key,
             api_key_openai=user_openai_key,
             allow_host_tools=allow_host_tools,
+            use_host_providers=allow_host_tools,
         )
 
         return {
@@ -85,6 +107,9 @@ async def chat_endpoint(
             "usage": res.get("usage", {}),
             "model": res.get("model", ""),
             "executedTools": res.get("executedTools", []),
+            "requiresConfirmation": bool(res.get("confirmations")),
+            "confirmation": next(iter(res.get("confirmations", [])), None),
+            "confirmations": res.get("confirmations", []),
         }
     except ValueError as ve:
         # Token limit exceeded or validation error
@@ -110,6 +135,7 @@ async def get_brain_stats():
     return {
         "ok": True,
         "activeBrain": brain_router.active_brain,
+        "activeModel": brain_router.active_model,
         "activeGeminiModel": brain_router.active_gemini_model,
         "forcedBrain": brain_router.forced_brain,
         "lastFailover": brain_router.last_failover,
@@ -118,13 +144,15 @@ async def get_brain_stats():
 
 
 @router.get("/test-models")
-async def test_models_endpoint(key: Optional[str] = None):
+async def test_models_endpoint(request: Request):
     """
     Checks candidate models one by one against the Google API,
     finds the first working model, and returns the verification report.
     """
     from app.config import settings
-    api_key = key or settings.GEMINI_API_KEY
+    if not is_owner_or_creator_authenticated(request):
+        raise HTTPException(status_code=403, detail="Se requiere la sesión del propietario.")
+    api_key = request.headers.get("x-goog-api-key") or settings.GEMINI_API_KEY
     if not api_key:
         raise HTTPException(status_code=400, detail="No hay API key de Gemini para comprobar.")
 
@@ -145,16 +173,14 @@ async def force_brain(req: ForceBrainRequest, request: Request):
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Acceso denegado: Solo el propietario CREATOR puede forzar el cerebro global del servidor.",
         )
-    if req.brain in ["gemini", "claude", None]:
+    if req.brain in ["gemini", "claude", "openai", "groq", "ollama", "qwen-local", None]:
         brain_router.forced_brain = req.brain
-        if req.brain:
-            brain_router.active_brain = req.brain
         return {
             "ok": True,
             "forcedBrain": brain_router.forced_brain,
             "message": f"Cerebro fijado a: {brain_router.forced_brain or 'Automático (Failover)'}",
         }
-    raise HTTPException(status_code=400, detail="Cerebro no válido. Usa 'gemini', 'claude' o null.")
+    raise HTTPException(status_code=400, detail="Proveedor no reconocido.")
 
 
 class SoulUpdateRequest(BaseModel):
@@ -167,9 +193,11 @@ class MemoryAddRequest(BaseModel):
 
 
 @router.get("/soul")
-async def get_soul_endpoint():
+async def get_soul_endpoint(request: Request):
     """Returns the current SOUL identity and active memories."""
     from app.services.soul_service import soul_service
+    if not is_owner_or_creator_authenticated(request):
+        raise HTTPException(status_code=403, detail="Se requiere la sesión del propietario.")
     return {
         "ok": True,
         "soul": soul_service.get_soul(),
@@ -217,3 +245,42 @@ async def get_skills_endpoint():
         "skills": soul_service.list_skills(),
     }
 
+
+class ProjectNote(BaseModel):
+    note: str = Field(min_length=1, max_length=512, pattern=r"\S")
+
+
+@router.get("/memories/projects/{project}")
+async def project_notes(project: str, q: str = "", db: AsyncSession = Depends(get_db)):
+    statement = select(ProjectMemory).where(ProjectMemory.project == project)
+    if q:
+        statement = statement.where(ProjectMemory.note.contains(q, autoescape=True))
+    rows = await db.scalars(statement.order_by(ProjectMemory.id.desc()).limit(100))
+    return {"notes": [{"id": row.id, "note": row.note} for row in rows]}
+
+
+@router.post("/memories/projects/{project}")
+async def add_project_note(project: str, data: ProjectNote, db: AsyncSession = Depends(get_db)):
+    if len(project) > 80:
+        raise HTTPException(422, "El nombre del proyecto supera 80 caracteres.")
+    row = ProjectMemory(project=project, note=data.note.strip())
+    db.add(row)
+    await db.commit()
+    return {"id": row.id, "note": row.note}
+
+
+@router.put("/memories/projects/{project}/{note_id}")
+@router.delete("/memories/projects/{project}/{note_id}")
+async def change_project_note(project: str, note_id: int, request: Request, data: Optional[ProjectNote] = None,
+                              db: AsyncSession = Depends(get_db)):
+    row = await db.get(ProjectMemory, note_id)
+    if row is None or row.project != project:
+        raise HTTPException(404, "Recuerdo no encontrado.")
+    if request.method == "DELETE":
+        await db.delete(row)
+    elif data:
+        row.note = data.note.strip()
+    else:
+        raise HTTPException(422, "Se necesita el texto actualizado.")
+    await db.commit()
+    return {"ok": True}

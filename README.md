@@ -1,135 +1,87 @@
-# LISETH AI — Copiloto Autónomo, Plataforma SaaS & Asistente Personal Ejecutivo v3.0
-> **Exclusivo para Señor Santiago Huérfano López (Superadmin CREATOR)**  
-> Plataforma de inteligencia artificial multi-inquilino de escritorio y web, con arquitectura de voz única colombiana (`es-CO-SalomeNeural`), integración de Bóveda Obsidian, orquestación Hermes AI, vinculación soberana a Google Firebase, verificación de identidad en inicio (2FA) y optimización ergonómica completa para smartphones.
+# LISETH AI — Asistente Personal Autónoma, Modular y Preparada 24/7 (v4.0)
+
+> **Asistente personal de IA modular en Python (FastAPI) y JS/HTML** con orquestación multimodelo resiliente, personalidad contextual configurable, sistema de voz local/híbrido de un único canal activo, automatización con permisos por niveles, memoria inteligente aislada por proyectos, analizador de código y telemetría 24/7 con recuperación acotada.
 
 ---
 
-## 🌟 Visión General
+## Arquitectura Principal (`app/`)
 
-**Liseth AI** es un ecosistema autónomo de inteligencia artificial desarrollado en **Python 3.10+** (con backend de alto rendimiento **FastAPI** / **Uvicorn** y frontend interactivo de escritorio / web). Integra arquitecturas multi-cerebro (**Google Gemini 3.5**, **Anthropic Claude 3.5**, **Groq LLaMA 3.3**, **OpenAI GPT-4o**), síntesis de voz neuronal oficial en tiempo real, 48 módulos tácticos HUD y un vault estructurado de conocimiento compatible con Obsidian.
-
-Para una guía detallada de todas las capacidades, consulte los documentos oficiales:
-- 📄 **[`Manual_Liseth.pdf`](Manual_Liseth.pdf)** — Manual Ejecutivo Integral (43 secciones, recompilado dinámicamente).
-- 📘 **[`GUIA_USO_LISEHT.md`](GUIA_USO_LISEHT.md)** — Guía Rápida de Operación, Voz y Despliegue Móvil.
-- 🏛️ **[`Knowledge/00 - HOME/PROJECT COMMAND CENTER.md`](Knowledge/00%20-%20HOME/PROJECT%20COMMAND%20CENTER.md)** — Centro de Mando del Vault Obsidian.
-
----
-
-## 🚀 Capacidades y Módulos Principales del Sistema
-
-| Módulo / Subsistema | Motor / Componente | Descripción Operativa |
+| Subsistema | Módulos clave | Responsabilidad |
 |---|---|---|
-| **1. Arquitectura de Voz Única Oficial** | `app/services/audio_manager.py` | Voz oficial inmutable `es-CO-SalomeNeural` (Microsoft Edge-TTS en español colombiano) con Mutex singleton, deduplicación de audio y neutralización de motores redundantes. |
-| **2. Control Central de Micrófono** | `app/services/microphone_manager.py` | Posesión exclusiva del hardware de audio (`sounddevice`), prevención de colisiones de captura y supresión de eco acústico. |
-| **3. Orquestación Silenciosa Hermes AI** | `app/services/hermes_orchestrator.py` | Integración del orquestador NousResearch Hermes Agent y sus 8 Named Bots; razonan en segundo plano en silencio y canalizan la respuesta hablada por Liseth. |
-| **4. Seguridad de Inicio (Launch Code 2FA)** | `app/routers/auth_router.py` | Verificación de identidad obligatoria al iniciar la app o web. Valida contra PIN maestro (Señor Santiago) o código de seguridad personal (usuarios). |
-| **5. Plataforma SaaS & Firebase Soberano** | `app/services/saas_service.py` | Multi-inquilino comercial vinculado a Google Firebase (`liseth-saas-ai`). Usuarios colocan sus propias API Keys de IA y adquieren planes activos. |
-| **6. Pasarelas de Pago Múltiples** | `app/routers/saas_router.py` | Checkout integrado para Colombia e internacional (Stripe, Wompi, Bold, Nequi, Daviplata, PSE, Cripto) con libro mayor de créditos inmutable. |
-| **7. Optimización Móvil Ergonómica** | `index.html` & `app/static/` | Viewport dinámico (`interactive-widget=resizes-content`), prevención de auto-zoom en iOS Safari (`font-size: 16px !important;`), touch targets de 44px y layout vertical. |
-| **8. Bóveda de Conocimiento Obsidian** | `Knowledge/` & `.obsidian/` | Vault inteligente con MOCs de Arquitectura, IA, Monetización y Seguridad. Protocolo de contexto progresivo de 5 niveles para Antigravity. |
-| **9. Automatización de Windows y PC** | `app/actions/computer_*.py` | Control de volumen, brillo, teclado, ratón, ventanas y atajos con 0 ms de latencia y autoelevación UAC a Administrador. |
-| **10. Cerebros en Cascada y Auto-Heal** | `app/services/brain_router.py` | Conmutación instantánea ante cuotas agotadas: Gemini 3.5 -> Claude 3.5 -> Groq LLaMA 3.3 -> OpenAI GPT-4o. |
-| **11. Ecosistema NFC y Pagos por Contacto** | `app/routers/nfc_router.py` | Emisión de tarjetas virtuales vCard, lectura de credenciales y simulación de transacciones sin contacto. |
-| **12. Auditoría Integral SAST & Ciberseguridad**| `app/services/security_audit_service.py` | Análisis de vulnerabilidades OWASP Top 10, CWE Top 25, prevención de inyecciones y control estricto de roles (RBAC). |
+| **Orquestador Multimodelo & IA** | `app/services/brain_router.py`, `model_orchestrator.py`, `token_optimizer_service.py`, `omniroute_gateway.py`, `local_chat.py`, `embedded_brain.py` | Enrutamiento por complejidad (`light`/`medium`/`heavy`), compresión de historial, detección de respuestas truncadas, coalescencia de llamadas concurrentes idénticas, pool HTTP reutilizable, conmutación ante fallos y respaldo local offline (`qwen-local` + motor embebido). |
+| **Personalidad Dinámica** | `app/services/personality.py`, `soul_service.py`, `app/routers/memory_router.py` | 9 perfiles contextuales (`profesional`, `técnica`, `amistosa`, `creativa`, `divertida`, `dulce`, `juguetona`, `académica`, `ejecutiva`) más detección `auto` ponderada por contexto, con controles de tono, creatividad, formalidad, detalle y proyecto activo. |
+| **Sistema de Voz y Audio** | `app/services/audio_manager.py`, `voice_engine.py`, `microphone_manager.py`, `local_speech.py`, `tts_service.py`, `speech_input.py` | Máquina de estados de 16 estados, singleton de audio sin superposiciones, deduplicación por hash, Barge-In / interrupción instantánea, calibración de ruido ambiente (`POST /api/voice/calibrate`) y síntesis offline Windows SAPI5 sin excepciones XML (`Microsoft Helena Desktop`). |
+| **Memoria Inteligente** | `app/services/memory_service.py`, `app/routers/memory_router.py` | Persistencia SQLite separada en 8 ámbitos (`conversation`, `short_term` con TTL, `long_term`, `preference`, `project` aislado, `technical`, `pending_task`, `action_history`), filtrado de relleno, búsqueda, actualización, borrado y redacción automática de secretos. |
+| **Automatización y Permisos** | `app/services/action_dispatcher.py`, `audit_manager.py`, `app/connectors/system_connector.py` | Política explícita de 5 niveles (`read`, `write`, `execute`, `sensitive`, `destructive`), confirmación previa del propietario para escritura/ejecución/borrado, ejecución en `ThreadPoolExecutor` sin bloquear el bucle asyncio y raíces autorizadas por `LISETH_WORKSPACE_ROOTS`. |
+| **Google Workspace Real** | `app/connectors/google_workspace.py`, `app/routers/google_router.py` | Intercambio real de códigos OAuth 2.0 y llamadas HTTP REST para Gmail, Calendar, Tasks y Drive. Nunca simula éxito si falta un token OAuth válido (`executed: False, requiresAuth: True`). |
+| **Gestión Universal de Archivos** | `app/actions/file_processor.py`, `app/services/document_writer.py`, `app/routers/files_router.py` | Lectura, creación y conversión con verificación post-escritura para PDF, DOCX, XLSX, PPTX, CSV/TSV, JSON, YAML, XML, TOML/INI/CFG, Markdown, código fuente, imágenes, audio/vídeo (FFmpeg) y listado de archivos comprimidos. |
+| **Ingeniería de Código** | `app/services/code_analyzer.py`, `app/routers/code_router.py` | Mapa de arquitectura y dependencias internas, validación sintáctica multilenguaje, análisis de tracebacks con localización en código fuente, edición controlada con respaldo automático en `data/backups/code/` y reversión si falla la sintaxis, más ejecución segura de `pytest`. |
+| **Estabilidad 24/7 y Monitor** | `app/services/diagnostics_service.py`, `background_worker_service.py`, `heartbeat_service.py`, `app/main.py` | Buffer acotado de errores con redacción de secretos, cola de tareas persistida en disco (`data/background_tasks.json`) con detección honesta tras reinicios, watchdog con back-off exponencial acotado y propuestas de auto-optimización sujetas a autorización manual. |
+| **Interfaz Cyber-HUD** | `jarvis.html`, `index.html`, `app/static/` | Centro de Control lateral (`Monitor 24/7`, `Personalidad`, `Memoria`, `Voz & Mic`, `Código`), selector de modelos y personalidad, e indicador visual permanente cuando el micrófono o la voz están activos. |
 
 ---
 
-## 📱 Experiencia en Dispositivos Móviles (Celulares)
+## Sistema de Voz y Condiciones de Uso Verificadas
 
-Liseth puede ser utilizada directamente desde cualquier teléfono inteligente (iPhone o Android):
-1. Inicie Liseth en su computadora mediante `iniciar_liseth.bat` o `INICIAR_WEB.bat`.
-2. En el navegador del celular (Safari / Chrome), abra la dirección de red local de la PC (ejemplo: `http://192.168.1.15:3000`).
-3. La interfaz se adaptará automáticamente a una sola columna vertical con botones de fácil pulsación (touch targets >= 44px), sin auto-zoom en campos de texto y con desbloqueo proactivo de audio.
+| Motor / Voz | Modo | Coste / Licencia verificada | Estado |
+|---|---|---|---|
+| `windows` (`Microsoft Helena Desktop`, es-ES) | **100% Local Offline** | Incluida con licencia de escritorio Windows SAPI5 (uso local gratuito sin API ni suscripción; no redistribuible). | **Activa y verificada** |
+| `es-MX-DaliaNeural` / `es-CO-SalomeNeural` (`edge-tts`) | Online (Internet) | Cliente `edge-tts` (LGPL-3.0) sobre endpoints Web Read Aloud de Microsoft; sin coste de tarifa, pero sin SLA comercial ni funcionamiento sin internet. | **Activa (opcional online)** |
+| `kokoro-onnx` (`ef_dora`) / `piper-tts` | Local Offline opcional | Open-source (`Kokoro-82M` Apache 2.0; `piper1-gpl` GPL-3.0 + licencia por voz). Requiere descarga externa de modelos `.onnx`. | **Evaluada / No preinstalada** |
 
 ---
 
-## 🛠️ Instalación y Puesta en Marcha
+## Instalación y Puesta en Marcha (Windows 10/11 64-bit)
 
-### 1. Requisitos Previos
-- **Sistema Operativo:** Windows 10 u 11 (64-bit).
-- **Python:** Versión 3.10 o superior (recomendado Python 3.12+ o 3.14).
-- **Git:** Para clonar el repositorio.
-
-### 2. Clonar el Repositorio
-```bash
-git clone https://github.com/santigamerxdyt/Liseth-AI.git
-cd Liseth-AI
-```
-
-### 3. Crear el Entorno Virtual e Instalar Dependencias
-```bash
+```powershell
 python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
-```
-
-### 4. Configurar Variables de Entorno
-Copie el archivo de plantilla `.env.example` a `.env`:
-```bash
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 copy .env.example .env
 ```
-Abra `.env` y agregue su clave de Google Gemini (`GEMINI_API_KEY`), el PIN de acceso maestro (`JARVIS_ACCESS_PIN`) y opcionalmente las claves de Anthropic, Groq u OpenAI.
 
-### 5. Iniciar la Aplicación
-Liseth incluye lanzadores rápidos con autoelevación de privilegios de Administrador:
+Configura en `.env` al menos `JARVIS_ACCESS_PIN`, `MASTER_ENCRYPTION_KEY`, y opcionalmente `GEMINI_API_KEY` / `GROQ_API_KEY` / `ANTHROPIC_API_KEY` / `OPENAI_API_KEY` o instala los modelos locales opcionales (`tools/install_voice_model.py`, `tools/install_local_chat.py`).
 
-- **Modo Escritorio (Ventana Nativa con voz y hardware):**
-  ```bash
-  iniciar_liseth.bat
+### Arranque Local
+- **Servidor Web (sin bloqueo de consola):**
+  ```powershell
+  .\.venv\Scripts\python.exe run.py --no-browser
   ```
-  *o alternativamente:*
-  ```bash
-  INICIAR_ESCRITORIO.bat
-  ```
-
-- **Modo Servidor Web (Dashboard navegador en http://localhost:3000):**
-  ```bash
-  INICIAR_WEB.bat
-  ```
-
-- **Ejecución directa por comando:**
-  ```bash
-  python desktop_app.py
-  ```
+  O haz doble clic en `INICIAR_WEB.bat` (abre `http://127.0.0.1:8000` por defecto).
+- **Aplicación de Escritorio:** `INICIAR_ESCRITORIO.bat` o `iniciar_liseth.bat`.
 
 ---
 
-## 🧪 Pruebas Unitarias y Calidad de Código
+## Operación Continua 24/7 en Windows
 
-El repositorio cuenta con una suite completa de pruebas automatizadas con cobertura total:
+1. **Programador de Tareas de Windows (`schtasks`):**
+   - Programa: ruta absoluta a `.venv\Scripts\python.exe`
+   - Argumentos: `run.py --no-browser`
+   - Directorio de inicio: ruta absoluta del proyecto (`c:\Users\Usuario\Desktop\MI LISEHT`)
+   - Configura **No iniciar una nueva instancia**, **Reiniciar si falla (máx. 3 veces cada 1 minuto)** y desactiva la detención automática por duración.
+2. **Endpoints de Salud y Supervisión:**
+   - `GET /health` -> disponibilidad HTTP básica
+   - `GET /api/system/diagnostics` -> estado de SQLite, RAM (`processRssMiB`), proveedores en cooldown, estado de voz/micrófono, tareas y anomalías detectadas
+   - `GET /api/system/diagnostics/errors` -> registro reciente de errores redactado
+   - `POST /api/system/diagnostics/watchdog` -> verificación y recuperación controlada del pool en segundo plano y limpieza de memoria temporal expirada
+3. **Dependencias externas documentadas:** Gemini, Groq, Claude, OpenAI, Edge TTS, Google Workspace OAuth2 y Telegram dependen de red y credenciales activas; si faltan o caen, Liseth mantiene operativas las herramientas locales, los archivos, el analizador de código y el respaldo offline (`qwen-local` / motor embebido).
 
-```bash
-python -m pytest test/ -v
+---
+
+## Pruebas Automatizadas Reales
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest test\test_rebuild_architecture.py -v
+.\.venv\Scripts\python.exe tools\verify_local.py
+.\.venv\Scripts\python.exe tools\verify_local.py --extended
+node --test test/suite.js
 ```
 
-Todas las pruebas pasan al 100%:
-- `test_single_voice_architecture.py` (Arquitectura de voz única, mutex singleton, supresión de duplicaciones y sincronización Hermes).
-- `test_mobile_and_launch_auth.py` (Código de verificación 2FA, inicio obligatorio en app/web y salvaguardas móviles).
-- `test_saas_platform.py` (Multi-inquilino, aislamiento de datos, planes, pasarelas de pago y vinculación Firebase).
-- `test_user_brain_keys.py` (Almacenamiento cifrado de API keys propias de usuarios).
-- `test_manual_pdf.py` (Generación dinámica del manual PDF ejecutivo de 43 secciones).
+Para validar hardware físico de altavoces y micrófono por separado:
+```powershell
+.\.venv\Scripts\python.exe tools\verify_audio_hardware.py
+.\.venv\Scripts\python.exe tools\verify_audio_hardware.py --voz-usuario
+```
 
----
+## Modo de Uso Libre
 
-## 📄 Licencia y Propiedad
-
-© 2026 **Santiago Huérfano López**. Todos los derechos reservados.  
-Propiedad intelectual y tecnológica protegida bajo los términos de `LEGAL_TERMS_AND_COPYRIGHT.md`.
-
-
-## Modo de uso libre
-
-Activado por solicitud del propietario. `access-mode.js` es el interruptor compartido
-por las interfaces y los servidores Python y Node: `freeAccess: true` permite usar
-el asistente sin cuenta, inicio de sesi?n ni compra de planes. El portal SaaS,
-los registros (incluido Firebase), pagos, recargas, referidos y webhooks comerciales
-quedan deshabilitados. No se crean cuentas ni se eliminan datos existentes.
-Las herramientas de an?lisis financiero del asistente siguen disponibles.
-
-Las operaciones administrativas del servidor Python conservan la protecci?n para
-accesos remotos; el uso local no requiere PIN. Las claves y los costes propios de
-los proveedores de IA siguen dependiendo de la configuraci?n del propietario.
-
-Mantener este modo hasta que el propietario solicite reactivarlo. Para reactivar,
-cambiar `true` a `false` en `access-mode.js`, reiniciar el servidor y recargar la
-interfaz. Reiniciar y recargar tambi?n es necesario al activar el modo libre.
+Controlado en `access-mode.js` (`freeAccess: true` permite uso local directo sin registro ni pagos SaaS; cambia a `false` y reinicia el servidor si deseas reactivar multiusuario y facturación).

@@ -344,7 +344,7 @@ class TestPaymentCases:
                 assert p.amount_usd == 30.0
         asyncio.run(verify_payment())
 
-    def test_25_sandbox_payment_failed_status_handling(self):
+    def test_25_sandbox_payment_failed_status_handling(self, signed_webhook):
         email = _gen_email("pay_failed")
         reg = client.post("/api/saas/auth/register", json={"email": email, "password": "Password123!"})
         u_id = reg.json()["user"]["id"]
@@ -361,7 +361,7 @@ class TestPaymentCases:
                 }
             },
         }
-        res = client.post("/api/saas/billing/webhook", json=webhook_event)
+        res = signed_webhook(client, webhook_event)
         assert res.status_code == 200
 
         async def verify_grace_period():
@@ -372,7 +372,7 @@ class TestPaymentCases:
                 assert sub.grace_period_ends_at is not None
         asyncio.run(verify_grace_period())
 
-    def test_26_valid_stripe_webhook_processed(self):
+    def test_26_valid_stripe_webhook_processed(self, signed_webhook):
         email = _gen_email("pay_webhook_ok")
         reg = client.post("/api/saas/auth/register", json={"email": email, "password": "Password123!"})
         u_id = reg.json()["user"]["id"]
@@ -382,21 +382,19 @@ class TestPaymentCases:
             "type": "invoice.payment_succeeded",
             "data": {"object": {"user_id": u_id, "plan_code": "PRO", "billing_cycle": "monthly"}},
         }
-        res = client.post("/api/saas/billing/webhook", json=event)
+        res = signed_webhook(client, event)
         assert res.status_code == 200
         assert res.json()["ok"] is True
 
-    def test_27_invalid_webhook_signature_rejected(self):
-        # When stripe webhook secret is simulated, bad signature raises 400
-        # If no webhook secret is configured the server processes gracefully (200)
-        # or returns 404 when the referenced user/event cannot be resolved
-        bad_sig = "invalid_crypto_signature"
-        event = {"id": "evt_bad", "type": "checkout.session.completed", "data": {}}
-        res = client.post("/api/saas/billing/webhook", headers={"Stripe-Signature": bad_sig}, json=event)
-        # Without server webhook secret configured it gracefully processes, or raises 400/404
-        assert res.status_code in {200, 400, 404}
+    def test_27_invalid_webhook_signature_rejected(self, signed_webhook, monkeypatch):
+        event = {"id": "evt_fixture", "type": "test", "data": {}}
+        response = client.post("/api/saas/billing/webhook", headers={"Stripe-Signature": "invalid"}, json=event)
+        assert response.status_code == 400
+        assert client.post("/api/saas/billing/webhook", json=event).status_code == 400
+        monkeypatch.setattr(settings, "STRIPE_WEBHOOK_SECRET", "")
+        assert client.post("/api/saas/billing/webhook", json=event).status_code == 503
 
-    def test_28_repeated_webhook_idempotency(self):
+    def test_28_repeated_webhook_idempotency(self, signed_webhook):
         email = _gen_email("pay_idempotent")
         reg = client.post("/api/saas/auth/register", json={"email": email, "password": "Password123!"})
         u_id = reg.json()["user"]["id"]
@@ -406,9 +404,9 @@ class TestPaymentCases:
             "type": "invoice.payment_succeeded",
             "data": {"object": {"user_id": u_id, "plan_code": "BUSINESS", "billing_cycle": "monthly"}},
         }
-        res1 = client.post("/api/saas/billing/webhook", json=event)
+        res1 = signed_webhook(client, event)
         assert res1.status_code == 200
-        res2 = client.post("/api/saas/billing/webhook", json=event)
+        res2 = signed_webhook(client, event)
         assert res2.status_code == 200
         assert res2.json().get("idempotent_duplicate") is True
 
@@ -468,7 +466,7 @@ class TestPaymentCases:
         u = chk.json()["user"]
         assert u["usage"]["monthly_credits_allocated"] == 30000
 
-    def test_34_prevention_of_unpaid_benefit_activation(self):
+    def test_34_prevention_of_unpaid_benefit_activation(self, signed_webhook):
         email = _gen_email("pay_prevention")
         reg = client.post("/api/saas/auth/register", json={"email": email, "password": "Password123!"})
         tok = reg.json()["token"]
@@ -478,7 +476,7 @@ class TestPaymentCases:
             "type": "checkout.session.completed",
             "data": {"object": {"user_id": "usr_nonexistent_fake", "plan_code": "ENTERPRISE"}},
         }
-        res = client.post("/api/saas/billing/webhook", json=fake_event)
+        res = signed_webhook(client, fake_event)
         assert res.status_code == 404
 
 

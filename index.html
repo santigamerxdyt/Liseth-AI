@@ -7906,6 +7906,136 @@
       gap: 14px !important;
     }
 
+    /* Liseth Command Drawer & Live Voice/Mic Indicator */
+    .hud-mic-indicator {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid rgba(0, 229, 255, 0.3);
+      background: rgba(11, 18, 32, 0.88);
+      color: #a5f3fc;
+      white-space: nowrap;
+    }
+    .hud-mic-indicator .mic-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+    .hud-mic-indicator.mic-live {
+      border-color: #ff4d6d;
+      color: #ffe4e6;
+      background: rgba(127, 29, 29, 0.72);
+    }
+    .hud-mic-indicator.mic-live .mic-dot {
+      background: #ff4d6d;
+      box-shadow: 0 0 8px #ff4d6d;
+    }
+    .hud-mic-indicator.voice-speaking {
+      border-color: #38ef7d;
+      color: #d1fae5;
+    }
+    .hud-mic-indicator.voice-speaking .mic-dot {
+      background: #38ef7d;
+      box-shadow: 0 0 8px #38ef7d;
+    }
+    .liseth-drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 14, 0.65);
+      z-index: 9990;
+      display: none;
+    }
+    .liseth-drawer-backdrop.open { display: block; }
+    .liseth-command-drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(560px, 96vw);
+      height: 100vh;
+      background: #070d19;
+      border-left: 1px solid rgba(0, 229, 255, 0.35);
+      box-shadow: -12px 0 36px rgba(0, 0, 0, 0.65);
+      z-index: 9991;
+      display: none;
+      flex-direction: column;
+      color: #e2e8f0;
+    }
+    .liseth-command-drawer.open { display: flex; }
+    .liseth-drawer-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid rgba(0, 229, 255, 0.2);
+    }
+    .liseth-drawer-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 10px 16px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .liseth-tab-btn {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      background: rgba(15, 23, 42, 0.7);
+      color: #cbd5e1;
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .liseth-tab-btn.active {
+      background: rgba(0, 229, 255, 0.18);
+      border-color: #00e5ff;
+      color: #ffffff;
+    }
+    .liseth-drawer-body {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      font-size: 0.85rem;
+    }
+    .liseth-panel-card {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 10px;
+      padding: 12px;
+    }
+    .liseth-form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .liseth-input, .liseth-textarea {
+      width: 100%;
+      box-sizing: border-box;
+      background: #0b1220;
+      border: 1px solid rgba(0, 229, 255, 0.28);
+      color: #f8fafc;
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-size: 0.82rem;
+    }
+    .liseth-btn-primary {
+      background: rgba(0, 229, 255, 0.2);
+      border: 1px solid #00e5ff;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 7px 12px;
+      font-weight: 600;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
   </style>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#04070d">
@@ -7917,7 +8047,7 @@
   <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
   <script>
     window.lisethFirebaseConfig = {
-      apiKey: "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q",
+      apiKey: "",
       authDomain: "liseth-saas-ai.firebaseapp.com",
       projectId: "liseth-saas-ai",
       storageBucket: "liseth-saas-ai.firebasestorage.app",
@@ -7927,7 +8057,7 @@
     };
     try {
       if (!window.LISETH_FREE_ACCESS && window.firebase && (!window.firebase.apps || !window.firebase.apps.length)) {
-        window.firebase.initializeApp(window.lisethFirebaseConfig);
+        if (window.lisethFirebaseConfig.apiKey) window.firebase.initializeApp(window.lisethFirebaseConfig);
       }
     } catch (e) {}
   </script>
@@ -7936,7 +8066,7 @@
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/13.2.0/firebase-analytics.js";
 
     const firebaseConfig = {
-      apiKey: "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q",
+      apiKey: "",
       authDomain: "liseth-saas-ai.firebaseapp.com",
       projectId: "liseth-saas-ai",
       storageBucket: "liseth-saas-ai.firebasestorage.app",
@@ -7946,7 +8076,7 @@
     };
 
     try {
-      if (!window.LISETH_FREE_ACCESS) {
+      if (!window.LISETH_FREE_ACCESS && firebaseConfig.apiKey) {
       const app = initializeApp(firebaseConfig);
       window.lisethFirebaseApp = app;
       if (window.location.protocol.startsWith("http")) {
@@ -8003,9 +8133,21 @@
         <span class="hud-nav-icon">📁</span>
         <span class="hud-nav-label">Espacios & Conversaciones</span>
       </a>
-      <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-memory" onclick="openSaasModal(); switchSaasTab('workspace');">
+      <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-memory" onclick="openLisethCommandDrawer('memory')">
         <span class="hud-nav-icon">🧠</span>
-        <span class="hud-nav-label">Cerebro de Memoria</span>
+        <span class="hud-nav-label">Memoria Inteligente</span>
+      </a>
+      <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-diagnostics" onclick="openLisethCommandDrawer('diagnostics')">
+        <span class="hud-nav-icon">🩺</span>
+        <span class="hud-nav-label">Monitor 24/7 & Errores</span>
+      </a>
+      <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-personality" onclick="openLisethCommandDrawer('personality')">
+        <span class="hud-nav-icon">🎭</span>
+        <span class="hud-nav-label">Personalidad & Voz</span>
+      </a>
+      <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-code" onclick="openLisethCommandDrawer('code')">
+        <span class="hud-nav-icon">🛠️</span>
+        <span class="hud-nav-label">Ingeniería de Código</span>
       </a>
 
       <div class="hud-nav-group-title">INTELIGENCIA & HERRAMIENTAS</div>
@@ -8082,11 +8224,37 @@
     </div>
 
     <div class="hud-top-right">
-      <select class="hud-model-select" id="hud-model-select" onchange="switchModelProfileUI(this.value)" title="Modelo de IA Inteligente">
-        <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash-Lite (Rápido)</option>
-        <option value="gemini-2.5-flash" selected>Gemini 2.5 Flash (Equilibrado)</option>
-        <option value="gemini-2.5-pro">Gemini 2.5 Pro (Razonamiento / Código)</option>
+      <div class="hud-mic-indicator" id="hud-mic-indicator" role="status" aria-live="polite" title="Estado en vivo de micrófono y voz de Liseth">
+        <span class="mic-dot"></span>
+        <span id="hud-mic-indicator-text">Voz: En espera</span>
+      </div>
+
+      <select class="hud-model-select" id="hud-personality-select" onchange="switchPersonalityProfileUI(this.value)" aria-label="Personalidad contextual de Liseth">
+        <option value="auto">Personalidad: Auto</option>
+        <option value="profesional">Profesional</option>
+        <option value="técnica">Técnica</option>
+        <option value="amistosa">Amistosa</option>
+        <option value="creativa">Creativa</option>
+        <option value="divertida">Divertida</option>
+        <option value="dulce">Dulce</option>
+        <option value="juguetona">Juguetona</option>
+        <option value="académica">Académica</option>
+        <option value="ejecutiva">Ejecutiva</option>
       </select>
+
+      <select class="hud-model-select" id="hud-model-select" onchange="switchModelProfileUI(this.value)" aria-label="Proveedor de IA del servidor" disabled>
+        <option value="">Proveedor automático</option>
+        <option value="gemini" disabled>Gemini</option>
+        <option value="groq" disabled>Groq</option>
+        <option value="claude" disabled>Claude</option>
+        <option value="openai" disabled>OpenAI</option>
+        <option value="ollama" disabled>Ollama local</option>
+        <option value="qwen-local" disabled>Qwen local</option>
+      </select>
+
+      <button class="hud-toggle-btn" id="btn-liseth-suite" onclick="openLisethCommandDrawer('diagnostics')" title="Monitor 24/7, Personalidad, Memoria y Código">
+        <span>🩺</span>
+      </button>
 
       <button class="hud-toggle-btn" id="btn-quick-agenthub" onclick="openAgentHubModal()" title="AI Agent Hub (Cerebros y Agentes)">
         <span>🤖</span>
@@ -8923,8 +9091,9 @@
             <div class="input-field-group">
               <label for="voice-model-select">Seleccione una Voz Femenina:</label>
               <select id="voice-model-select" class="vault-input" style="padding: 8px 10px;">
+                <option value="windows:default" selected>Español de Windows · local</option>
                 <optgroup label="🌟 Voces Femeninas Neuronales (Humanas, Dulces y Armoniosas)">
-                  <option value="es-CO-SalomeNeural" selected>Salomé (Colombia) • Dulce, Cálida y Melodiosa</option>
+                  <option value="es-CO-SalomeNeural">Salomé (Colombia) • Dulce, Cálida y Melodiosa</option>
                   <option value="es-MX-DaliaNeural">Dalia (México) • Juvenil, Dulce y Expresiva (Estilo Anime)</option>
                   <option value="es-ES-ElviraNeural">Elvira (España) • Suave, Elegante y Aristocrática</option>
                   <option value="es-US-PalomaNeural">Paloma (Hispanoamérica) • Expresiva, Clara y Natural</option>
@@ -8942,6 +9111,8 @@
               </select>
             </div>
 
+            <label><input type="checkbox" id="voice-remote-stt"> Autorizar el envío de audio a Google si falta el reconocimiento local</label>
+            <label>Volumen <input id="voice-volume" type="range" min="0" max="100" value="85"></label>
             <div class="voice-desc-box" id="voice-description-text">
               Salomé (Colombia): Entonación sumamente humana, suave, tranquila, dulce y melodiosa. Transmite calidez, cercanía y perfecta armonía.
             </div>
@@ -9318,7 +9489,7 @@
               Código PIN numérico para desbloquear el asistente si se encuentra en modo custodia o protegido.
             </div>
             <div>
-              <input type="password" class="vault-input" id="vault-access-pin" data-key-name="JARVIS_ACCESS_PIN" placeholder="1234" maxlength="8" />
+              <input type="password" class="vault-input" id="vault-access-pin" data-key-name="JARVIS_ACCESS_PIN" placeholder="PIN personal" maxlength="8" />
             </div>
           </div>
 
@@ -9428,6 +9599,14 @@
 
       <div class="section-title"><span>💾 Copia de Seguridad & Memoria</span></div>
       <div class="memory-sync-actions">
+        <fieldset><legend>Memoria del proyecto</legend>
+          <label>Proyecto activo <input id="memory-project" class="input-text" maxlength="80"></label>
+          <label>Nota <input id="memory-note" class="input-text" maxlength="512"></label>
+          <button type="button" id="store-project-note" class="btn-secondary">Recordar</button>
+          <button type="button" id="list-project-notes" class="btn-secondary">Ver recuerdos</button>
+          <div id="project-notes" aria-live="polite"></div>
+        </fieldset>
+        <label><input type="checkbox" id="remember-chat"> Guardar el historial de conversación en este dispositivo</label>
         <button class="btn-memory-action" id="btn-export-memory" type="button" title="Descargar archivo JSON con toda la memoria">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
@@ -9771,7 +9950,7 @@
         </div>
         <div class="hud-telemetry-item">
           <span>⏱️ TAREAS CRON:</span>
-          <strong id="hud-telemetry-tasks">4 Activas</strong>
+          <strong id="hud-telemetry-tasks">Sin consultar</strong>
         </div>
         <div class="hud-telemetry-item">
           <span>🛡️ SEGURIDAD:</span>
@@ -10416,12 +10595,12 @@
           </div>
 
           <div style="margin-top: 14px;">
-            <label style="font-size: 0.8rem; color: var(--text-muted); display: block; margin-bottom: 4px;">Tono conversacional de Liseth:</label>
-            <select id="pref-user-tone" class="input-text" style="width: 100%;">
-              <option value="formal">Formal y Leal (Estilo JARVIS Stark)</option>
-              <option value="dulce">Cálido y Tierno (Liseth Dulce)</option>
-              <option value="tecnico">Técnico y Ejecutivo (Directo y conciso)</option>
-            </select>
+<label>Personalidad<select class="input-text" data-personality="profile"><option value="auto">Auto</option><option value="profesional">Profesional</option><option value="técnica">Técnica</option><option value="amistosa">Amistosa</option><option value="creativa">Creativa</option><option value="divertida">Divertida</option><option value="dulce">Dulce</option><option value="juguetona">Juguetona</option><option value="académica">Académica</option><option value="ejecutiva">Ejecutiva</option></select></label>
+<label>Tono<select class="input-text" data-personality="tone"><option value="neutro">Neutro</option><option value="cálido">Cálido</option><option value="directo">Directo</option></select></label>
+<label>Creatividad<select class="input-text" data-personality="creativity"><option value="media">Media</option><option value="baja">Baja</option><option value="alta">Alta</option></select></label>
+<label>Formalidad<select class="input-text" data-personality="formality"><option value="neutra">Neutra</option><option value="informal">Informal</option><option value="formal">Formal</option></select></label>
+<label>Detalle<select class="input-text" data-personality="detail"><option value="normal">Normal</option><option value="breve">Breve</option><option value="detallado">Detallado</option></select></label>
+
           </div>
 
           <div style="margin-top: 12px;">
@@ -10528,6 +10707,7 @@
         <div style="background: rgba(18, 28, 48, 0.6); padding: 12px; border-radius: 8px; border: 1px solid rgba(45, 90, 160, 0.3); text-align: center;">
           <div style="font-size: 0.72rem; color: var(--text-muted);">USUARIO / SO:</div>
           <div id="pc-os-val" style="font-size: 0.85rem; font-weight: 600; color: #ffffff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Windows</div>
+          <output id="pc-service-health" aria-live="polite">Diagnóstico pendiente</output>
         </div>
       </div>
 
@@ -10600,7 +10780,7 @@
           </div>
           <div>
             <label style="font-size: 0.68rem; color: #94a3b8; display: block;">Web API Key (Firebase SDK):</label>
-            <input type="text" id="fb-cfg-api-key" value="AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q" readonly placeholder="AIzaSy..." style="width: 100%; background: #090d16; border: 1px solid #334155; color: #94a3b8; padding: 6px; border-radius: 4px; font-size: 0.76rem;" />
+            <input type="text" id="fb-cfg-api-key" value="" readonly placeholder="AIzaSy..." style="width: 100%; background: #090d16; border: 1px solid #334155; color: #94a3b8; padding: 6px; border-radius: 4px; font-size: 0.76rem;" />
           </div>
           <div>
             <label style="font-size: 0.68rem; color: #94a3b8; display: block;">Auth Domain:</label>
@@ -11106,6 +11286,17 @@
                 <span>ARCHIVOS DISPONIBLES</span>
                 <button id="btn-dv-refresh-files" class="btn-refresh-mini" title="Actualizar lista">🔄</button>
               </div>
+              <details>
+                <summary>Crear documento</summary>
+                <form id="document-editor">
+                  <label>Nombre con extensión <input name="filename" required placeholder="informe.docx"></label>
+                  <label>Contenido <textarea name="content" rows="5" required></textarea></label>
+                  <small>Para XLSX, separa columnas con comas. Para PPTX, separa diapositivas con una línea de tres guiones.</small>
+                  <label><input name="overwrite" type="checkbox"> Reemplazar el archivo existente</label>
+                  <button type="submit">Guardar documento</button>
+                  <output aria-live="polite"></output>
+                </form>
+              </details>
               <div class="dv-file-list" id="dv-file-list">
                 <div class="dv-loading-files">Cargando catálogo...</div>
               </div>
@@ -14832,14 +15023,15 @@ Seleccione los datos arriba y pulse 'Redactar Minuta Legal' para previsualizar e
       // Parámetros de Voz Neuronal Femenina Humana y Armoniosa
       let voiceSettings = {
         enabled: true,
-        voiceId: "es-CO-SalomeNeural",
-        provider: "edge",
+        voiceId: "default",
+        provider: "windows",
         pitch: "+10Hz",
         rate: "+0%"
       };
 
       // Catálogo de descripciones y muestras de voces femeninas dulces y armoniosas
       const VOICE_DETAILS = {
+        "windows:default": { badge: "Voz local", desc: "La voz española instalada en Windows sintetiza el texto en este equipo.", sample: "Hola, soy Liseth. ¿En qué trabajamos hoy?" },
         "es-CO-SalomeNeural": {
           badge: "Recomendada • Dulce y Cálida",
           desc: "Salomé (Colombia): Entonación sumamente humana, suave, pacífica, dulce y melodiosa. Transmite calidez, cercanía y una armonía natural inigualable.",
@@ -14936,7 +15128,7 @@ Tus habilidades clave:
         "gemini-2.5-flash-lite",
         "gemini-flash-latest"
       ];
-      let activeGeminiModel = localStorage.getItem("liseth_active_gemini_model") || "gemini-3.8-flash";
+      let activeGeminiModel = localStorage.getItem("liseth_active_gemini_model") || "";
 
       // Elementos del DOM
       const orb = document.getElementById("orb");
@@ -15096,6 +15288,7 @@ Tus habilidades clave:
         setupPersonalizationEvents();
         setupSystemPCEvents();
         setupDynamicViewerManager();
+        initializeAvatarMode();
         applyPersonalization(currentCustomization);
         setViewMode(currentViewMode);
         syncPersonalizationFromServer();
@@ -15341,7 +15534,11 @@ Tus habilidades clave:
       }
 
       voiceModelSelect.addEventListener("change", (e) => {
+        const selection = e.target.value.split(":");
+        voiceSettings.provider = selection.length === 1 ? "edge" : selection[0];
+        voiceSettings.voiceId = selection.at(-1);
         updateVoiceDescription(e.target.value);
+        saveVoiceSettings();
       });
 
       voicePitchSlider.addEventListener("input", (e) => {
@@ -15406,57 +15603,33 @@ Tus habilidades clave:
 
         if (!clean) return;
 
-        // SISTEMA SINGLE VOICE: Enrutar a través de LisethAudioManager (POST /api/voice/speak)
-        if (isServerConnected && !isGitHubPages) {
-          fetch("/api/voice/speak", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              text: clean,
-              voice: "es-CO-SalomeNeural"
-            })
-          }).catch(err => {
-            console.warn("[Single Voice Engine] Error al solicitar habla centralizada:", err);
-          });
-          return;
-        }
-
-        // Modo offline / GitHub Pages sin backend Python
-        const ttsUrl = `/api/tts?voice=es-CO-SalomeNeural&text=${encodeURIComponent(clean)}`;
-        fetch(ttsUrl)
-          .then(async (response) => {
-            if (!response.ok) throw new Error(`TTS status ${response.status}`);
-            const blob = await response.blob();
-            const blobUrl = URL.createObjectURL(blob);
-            const audio = new Audio(blobUrl);
-            activeAudioElement = audio;
-
-            audio.onplay = () => {
-              isSpeaking = true;
-              if (typeof window.setOrbState === "function") window.setOrbState("speaking");
-              orb.classList.add("speaking");
-              statusLabel.textContent = "Liseth le asiste con voz viva y melodiosa...";
-              if (transcriptSpeaker) transcriptSpeaker.textContent = "LISETH (HABLANDO)";
-            };
-
-            audio.onended = () => {
-              try { URL.revokeObjectURL(blobUrl); } catch(e) {}
-              activeAudioElement = null;
-              handleSpeechOutputFinished();
-            };
-
-            audio.onerror = () => {
-              try { URL.revokeObjectURL(blobUrl); } catch(err) {}
-              activeAudioElement = null;
-              handleSpeechOutputFinished();
-            };
-
-            return audio.play();
-          })
-          .catch((err) => {
-            console.warn("[Single Voice Engine] Motor TTS no disponible:", err);
-            handleSpeechOutputFinished();
-          });
+        if (!isServerConnected) { showToast("La síntesis requiere el servidor local."); return; }
+        const generation = speechGeneration;
+        const volume = Number(document.getElementById("voice-volume").value) / 100;
+        fetch("/api/tts", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({text: clean.slice(0, 2000), voice: voiceSettings.voiceId,
+            provider: voiceSettings.provider, rate: voiceSettings.rate, pitch: voiceSettings.pitch})
+        }).then(async response => {
+          if (!response.ok) {
+            const info = await response.json().catch(() => ({}));
+            throw new Error(typeof info.error === "string" ? info.error :
+              typeof info.detail === "string" ? info.detail : "Este servidor no admite la voz seleccionada.");
+          }
+          const blob = await response.blob();
+          if (generation !== speechGeneration) return;
+          const audio = new Audio(URL.createObjectURL(blob));
+          activeAudioElement = audio;
+          audio.volume = volume;
+          audio.onplay = () => { isSpeaking = true; orb.classList.add("speaking"); statusLabel.textContent = "Liseth está hablando"; };
+          audio.onended = audio.onerror = () => {
+            URL.revokeObjectURL(audio.src);
+            if (generation === speechGeneration) { activeAudioElement = null; handleSpeechOutputFinished(); }
+          };
+          await audio.play();
+        }).catch(error => {
+          if (generation === speechGeneration) { stopSpeaking(); handleSpeechOutputFinished(); showToast(error.message); }
+        });
       }
 
       function fallbackLocalSpeech(text) {
@@ -15481,7 +15654,9 @@ Tus habilidades clave:
         }
       }
 
+      let speechGeneration = 0;
       function stopSpeaking() {
+        speechGeneration++;
         if (activeAudioElement) {
           try {
             activeAudioElement.pause();
@@ -15529,7 +15704,7 @@ Tus habilidades clave:
       // --- SISTEMA DE COMUNICACIÓN POR VOZ BIDIRECCIONAL CONTINUA (ALWAYS-ON & MODO REPOSO) ---
 
       let voiceAssistantState = "off";    // "active" | "standby" | "off"
-      let continuousListeningEnabled = true;
+      let continuousListeningEnabled = false;
       let standbyTimer = null;             // Contador de 20 segundos de inactividad
       let voiceInputTimer = null;          // Pausa de silencio para auto-envío tras hablar
 
@@ -15636,6 +15811,7 @@ Tus habilidades clave:
         }
       }
 
+      micBtn.addEventListener("click", toggleListening);
       function setupSpeechRecognition() {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRecognition) {
@@ -15805,7 +15981,7 @@ Tus habilidades clave:
             }
           };
 
-          micBtn.addEventListener("click", toggleListening);
+
 
           // Estado inicial listo
           voiceAssistantState = "off";
@@ -15897,6 +16073,7 @@ Tus habilidades clave:
                   btnToggleView.classList.add("has-unread");
                 }
 
+                for (const item of data.confirmations || []) renderSensitiveActionPrompt(item);
                 if (data.executedTools && data.executedTools.length > 0) {
                   if (data.executedTools.some(t => t.name === "stop_speaking")) {
                     stopSpeaking();
@@ -15936,6 +16113,8 @@ Tus habilidades clave:
       let pcmProcessorNode = null;
       let pcmRecordedSamples = [];
       let isPcmRecording = false;
+      let pcmStarting = false;
+      let pcmDeadline;
       let pcmSilenceTimer = null;
       let pcmLastSpeechTime = 0;
 
@@ -15946,23 +16125,7 @@ Tus habilidades clave:
           window.isLisethAuthenticated = true;
           return token;
         }
-        try {
-          const res = await _nativeFetch("/api/auth/login", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ pin: "1590" })
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.ok && data.token) {
-              localStorage.setItem("liseth_session_token", data.token);
-              sessionStorage.setItem("liseth_active_session_authenticated", "true");
-              window.isLisethAuthenticated = true;
-              if (typeof authModal !== "undefined" && authModal) authModal.classList.remove("active");
-              return data.token;
-            }
-          }
-        } catch(e) {}
+        if (typeof authModal !== "undefined" && authModal) authModal.classList.add("active");
         return "";
       }
       window.ensureAuthenticatedSession = ensureAuthenticatedSession;
@@ -15995,13 +16158,15 @@ Tus habilidades clave:
       }
 
       async function startPcmVoiceRecording() {
-        if (isPcmRecording) return;
+        if (isPcmRecording || pcmStarting) return;
+        pcmStarting = true;
         try {
           const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
           if (!AudioCtxClass) {
             showToast("⚠️ Su navegador no soporta grabación de audio.");
             return;
           }
+          if (!navigator.mediaDevices?.getUserMedia) { showToast("El micrófono necesita HTTPS o localhost."); return; }
           pcmAudioContext = new AudioCtxClass({ sampleRate: 16000 });
           if (pcmAudioContext.state === "suspended") {
             await pcmAudioContext.resume();
@@ -16015,6 +16180,7 @@ Tus habilidades clave:
           pcmProcessorNode = pcmAudioContext.createScriptProcessor(2048, 1, 1);
           pcmRecordedSamples = [];
           isPcmRecording = true;
+          pcmDeadline = setTimeout(stopPcmVoiceRecordingAndSubmit, 20000);
           pcmLastSpeechTime = Date.now();
 
           if (typeof window.setOrbState === "function") window.setOrbState("listening");
@@ -16049,15 +16215,16 @@ Tus habilidades clave:
           pcmProcessorNode.connect(pcmAudioContext.destination);
           showToast("🎤 Liseth le escucha atentamente • Hable ahora...");
         } catch(err) {
-          console.warn("[Liseth Audio] Error accediendo a micrófono:", err);
-          showToast("⚠️ Permiso de micrófono requerido en el navegador.");
+          pcmMediaStream?.getTracks().forEach(track => track.stop());
+          if (pcmAudioContext && pcmAudioContext.state !== "closed") await pcmAudioContext.close();
           isPcmRecording = false;
-          if (typeof window.setOrbState === "function") window.setOrbState("idle");
-        }
+          showToast("Micrófono no disponible. Revise el permiso de captura.");
+        } finally { pcmStarting = false; }
       }
 
       async function stopPcmVoiceRecordingAndSubmit() {
         if (!isPcmRecording) return;
+        clearTimeout(pcmDeadline);
         isPcmRecording = false;
         if (pcmSilenceTimer) clearTimeout(pcmSilenceTimer);
 
@@ -16086,6 +16253,7 @@ Tus habilidades clave:
           const token = await ensureAuthenticatedSession();
           const formData = new FormData();
           formData.append("file", wavBlob, "voice_command.wav");
+          formData.append("allow_remote", document.getElementById("voice-remote-stt").checked ? "true" : "false");
 
           const headers = {};
           if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -16096,35 +16264,12 @@ Tus habilidades clave:
             body: formData
           });
 
-          if (res.ok) {
-            const data = await res.json();
-            if (data.ok && data.text) {
-              appendUserMessageWithFiles(data.text, []);
-              conversationHistory.push({ role: "user", parts: [{ text: data.text }] });
-              saveChatHistory();
-              saveChatToServer();
-
-              if (typeof window.toggleOrbDockMode === "function") {
-                window.toggleOrbDockMode(true);
-              }
-
-              if (data.response) {
-                appendMessage("assistant", data.response, true);
-                conversationHistory.push({ role: "model", parts: [{ text: data.response }] });
-                saveChatHistory();
-                saveChatToServer();
-                speakText(data.response);
-              } else {
-                userInput.value = data.text;
-                handleSend();
-              }
-            } else if (data.error) {
-              showToast("⚠️ " + data.error);
-              if (typeof window.setOrbState === "function") window.setOrbState("idle");
-            }
-          }
-        } catch(e) {
-          console.warn("[Liseth Voice] Error en transcripción:", e);
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.detail || data.error || "No se pudo transcribir.");
+          userInput.value = data.text;
+          await handleSend();
+        } catch (error) {
+          showToast(error.message);
           if (typeof window.setOrbState === "function") window.setOrbState("idle");
         }
       }
@@ -16135,28 +16280,9 @@ Tus habilidades clave:
           return;
         }
 
-        // Detectar si el navegador soporta Google Web Speech de forma fiable
-        const isChromiumClean = !navigator.userAgent.includes("OPR/") && !navigator.userAgent.includes("Opera") && !navigator.userAgent.includes("Firefox");
-        const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-        if (SpeechRec && isChromiumClean && recognition) {
-          if (voiceAssistantState === "active") {
-            enterStandbyMode();
-            showToast("🟣 Modo Reposo: Liseth sigue escuchando en segundo plano (diga 'Liseth').");
-          } else if (voiceAssistantState === "standby") {
-            activateVoiceMode(true);
-            showToast("🟢 Liseth atenta • Hable ahora, Santiago.");
-          } else {
-            continuousListeningEnabled = true;
-            stopSpeaking();
-            activateVoiceMode(true);
-            showToast("🟢 Comunicación por voz activa • Liseth le escucha atentamente.");
-          }
-          return;
-        }
-
-        // Failsafe universal de alta fidelidad: Motor de audio PCM WAV directo a Liseth
-        startPcmVoiceRecording();
+        if (!isServerConnected) { showToast("Inicie Liseth en el equipo para usar el micrófono."); return; }
+        stopSpeaking();
+        await startPcmVoiceRecording();
       }
 
       function stopListeningVisuals() {
@@ -16353,12 +16479,12 @@ Tus habilidades clave:
       }
 
       async function saveChatToServer() {
-        if (!isServerConnected) return;
+        if (localStorage.getItem("liseth_remember_chat") !== "true" || !isServerConnected) return;
         try {
           await fetch("/api/history", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ history: conversationHistory })
+            body: JSON.stringify({ history: conversationHistory.slice(-128) })
           });
         } catch(e) {}
       }
@@ -17072,8 +17198,6 @@ Tus habilidades clave:
       // sin requerir servidor local ni clave API externa.
 
       async function callLisethEmbeddedBrain(history, previousError = null) {
-        // Simular un pequeño retardo realista de procesamiento cognitivo (350ms - 550ms)
-        await new Promise(r => setTimeout(r, 450));
 
         // Obtener último mensaje del usuario
         const lastUserTurn = [...history].reverse().find(t => t.role === "user");
@@ -17559,11 +17683,18 @@ Tus habilidades clave:
 
       // --- LLAMADA UNIFICADA AL CEREBRO IA (BRAIN ROUTER O CLIENTE DIRECTO) ---
 
+      const personalityInputs = Array.from(document.querySelectorAll("[data-personality]"));
+      for (const input of personalityInputs) {
+        const saved = localStorage.getItem("liseth_style_" + input.dataset.personality);
+        if (Array.from(input.options).some(option => option.value === saved)) input.value = saved;
+        input.addEventListener("change", () => localStorage.setItem("liseth_style_" + input.dataset.personality, input.value));
+      }
+
       async function callGeminiAPI(apiKey, history) {
         // 1. Si el servidor local está activo, invocar mediante /api/brain/chat (Failover Gemini/Claude + Function Calling de Google)
         if (isServerConnected) {
           const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 20000);
+          const timeoutId = setTimeout(() => controller.abort(), 40000);
           try {
             const token = await ensureAuthenticatedSession();
             const headers = { "Content-Type": "application/json" };
@@ -17577,8 +17708,10 @@ Tus habilidades clave:
               credentials: "include",
               signal: controller.signal,
               body: JSON.stringify({
-                systemInstruction: buildEffectiveSystemInstruction(),
-                contents: history,
+                systemInstruction: buildEffectiveSystemInstruction(false),
+                contents: history.slice(-12),
+                project: projectInput.value.trim() || null,
+                personality: Object.fromEntries(personalityInputs.map(input => [input.dataset.personality, input.value])),
                 apiKey: apiKey || ""
               })
             });
@@ -17588,9 +17721,7 @@ Tus habilidades clave:
               const data = await serverRes.json();
 
               // Si requirió confirmación del usuario para acción sensible
-              if (data.requiresConfirmation && data.confirmation) {
-                renderSensitiveActionPrompt(data.confirmation);
-              }
+              for (const item of data.confirmations || (data.confirmation ? [data.confirmation] : [])) renderSensitiveActionPrompt(item);
 
               // Si ejecutó una herramienta de Google Workspace
               if (data.executedTool) {
@@ -17609,62 +17740,23 @@ Tus habilidades clave:
               showToast("🛑 Límite diario de tokens alcanzado.");
               return `🛑 **Atención:** ${errData.error || 'Se ha alcanzado el límite diario de tokens configurado.'}\n\nLas consultas se han detenido de forma preventiva para proteger sus cuotas y costes. Puede ampliar el límite en su archivo \`.env\` (\`DAILY_TOKEN_LIMIT\`).`;
             }
-          } catch (servErr) {
-            clearTimeout(timeoutId);
-            console.warn("Fallo o timeout en /api/brain/chat, recurriendo a cliente directo:", servErr);
-          }
+            throw new Error("Respuesta del servidor no disponible (HTTP " + serverRes.status + ").");
+          } finally { clearTimeout(timeoutId); }
         }
 
         // 2. Si el usuario configuró una API Key en la web, consultar directamente a Google Gemini en el navegador
         if (apiKey && apiKey.trim()) {
-          const candidatePool = [activeGeminiModel, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-2.0-flash", "gemini-1.5-flash"];
-          const orderedCandidateModels = [...new Set(candidatePool.filter(Boolean))].slice(0, 2);
-
-          let lastError = null;
-          for (const model of orderedCandidateModels) {
-            try {
-              const result = await executeGeminiRequest(model, apiKey, history);
-              if (activeGeminiModel !== model) {
-                activeGeminiModel = model;
-                try { localStorage.setItem("liseth_active_gemini_model", model); } catch(e) {}
-                console.log(`[Liseth AI] Modelo verificado y guardado como activo: ${model}`);
-              }
-              return result;
-            } catch (err) {
-              lastError = err;
-              const isRetryableError =
-                err.code === "TIMEOUT" || err.code === 404 || err.code === 503 || err.code === 429 || err.code === 500 || err.code === 502 ||
-                err.status === "NOT_FOUND" || err.status === "UNAVAILABLE" || err.status === "RESOURCE_EXHAUSTED" ||
-                (err.googleMessage && (
-                  err.googleMessage.toLowerCase().includes("not found") ||
-                  err.googleMessage.toLowerCase().includes("unavailable") ||
-                  err.googleMessage.toLowerCase().includes("demand") ||
-                  err.googleMessage.toLowerCase().includes("overloaded") ||
-                  err.googleMessage.toLowerCase().includes("try again later") ||
-                  err.googleMessage.toLowerCase().includes("no longer available") ||
-                  err.googleMessage.toLowerCase().includes("not supported")
-                ));
-
-              if (isRetryableError) {
-                console.warn(`[Liseth AI] Modelo ${model} no disponible (${err.code}), comprobando el siguiente modelo...`, err);
-                continue;
-              }
-              break;
-            }
-          }
-          if (lastError) {
-            console.warn("Fallo en modelos de Gemini, recurriendo al cerebro cognitivo de Liseth Cloud:", lastError);
-            return await callLisethEmbeddedBrain(history, lastError);
-          }
+          if (!activeGeminiModel) throw new Error("Seleccione un modelo disponible para su clave.");
+          return await executeGeminiRequest(activeGeminiModel, apiKey, history.slice(-12));
         }
 
         // 3. MODO NUBE AUTÓNOMO SIN DEPENDENCIAS (GITHUB PAGES / MODO WEB SIN API KEY NI SERVIDOR)
-        return await callLisethEmbeddedBrain(history);
+        return "Modo local por reglas. " + await callLisethEmbeddedBrain(history);
       }
 
       // Generar instrucción de sistema enriquecida con la ficha del usuario
-      function buildEffectiveSystemInstruction() {
-        let basePrompt = SYSTEM_INSTRUCTION;
+      function buildEffectiveSystemInstruction(includeIdentity = true) {
+        let basePrompt = includeIdentity ? SYSTEM_INSTRUCTION : "";
         let profileAddendum = "";
 
         if (userProfile) {
@@ -17694,7 +17786,7 @@ Tus habilidades clave:
       }
 
       async function executeGeminiRequest(modelName, apiKey, history) {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent`;
 
         const payload = {
           system_instruction: {
@@ -17713,7 +17805,7 @@ Tus habilidades clave:
         try {
           response = await fetch(endpoint, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
             signal: controller.signal,
             body: JSON.stringify(payload)
           });
@@ -18007,6 +18099,7 @@ Tus habilidades clave:
       // SISTEMA INTEGRAL DE MEMORIA, CONVERSACIONES Y PERFIL
       // ============================================================
 
+      window.showToast = showToast;
       function showToast(message, duration = 3500) {
         if (!lisethToast) return;
         lisethToast.textContent = message;
@@ -18137,7 +18230,50 @@ Tus habilidades clave:
         }
       }
 
+      const projectInput = document.getElementById("memory-project");
+      projectInput.value = localStorage.getItem("liseth_memory_project") || "";
+      projectInput.onchange = () => localStorage.setItem("liseth_memory_project", projectInput.value.trim());
+      async function refreshProjectNotes(add = false) {
+        const list = document.getElementById("project-notes");
+        const project = projectInput.value.trim();
+        if (!project) { list.textContent = "Indique el proyecto."; return; }
+        const url = "/api/brain/memories/projects/" + encodeURIComponent(project);
+        try {
+          const note = document.getElementById("memory-note");
+          if (add) {
+            const saved = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({note: note.value})});
+            if (!saved.ok) throw new Error("No se pudo guardar el recuerdo.");
+            note.value = "";
+          }
+          const response = await fetch(url);
+          if (!response.ok) throw new Error("No se pudo consultar la memoria.");
+          const data = await response.json();
+          list.replaceChildren();
+          if (!data.notes.length) list.textContent = "Sin recuerdos en este proyecto.";
+          for (const item of data.notes) {
+            const row = document.createElement("div"), button = document.createElement("button");
+            row.append(document.createTextNode(item.note + " "));
+            button.type = "button"; button.textContent = "Olvidar";
+            button.onclick = async () => {
+              if (!confirm("¿Olvidar esta nota?")) return;
+              try {
+                const deleted = await fetch(url + "/" + item.id, {method: "DELETE"});
+                if (!deleted.ok) throw new Error();
+                await refreshProjectNotes();
+              } catch { list.textContent = "No se pudo confirmar la eliminación."; }
+            };
+            row.append(button); list.append(row);
+          }
+        } catch (error) { list.textContent = error.message; }
+      }
+      document.getElementById("store-project-note").onclick = () => refreshProjectNotes(true);
+      document.getElementById("list-project-notes").onclick = () => refreshProjectNotes();
+      const rememberChat = document.getElementById("remember-chat");
+      rememberChat.checked = localStorage.getItem("liseth_remember_chat") === "true";
+      rememberChat.onchange = () => localStorage.setItem("liseth_remember_chat", String(rememberChat.checked));
+
       function saveChatHistory() {
+        if (localStorage.getItem("liseth_remember_chat") !== "true") return;
         try {
           if (!activeConversationId) {
             activeConversationId = "conv_" + Date.now();
@@ -19501,23 +19637,23 @@ Tus habilidades clave:
           </div>
         `;
 
-        bubble.querySelector(".btn-confirm-action").addEventListener("click", async () => {
-          bubble.innerHTML = `<div style="color: #38ef7d;">✓ Acción aprobada y enviada a ejecución...</div>`;
-          await fetch("/api/audit/confirm", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ confirmId: conf.id, approved: true })
-          });
-        });
-
-        bubble.querySelector(".btn-reject-action").addEventListener("click", async () => {
-          bubble.innerHTML = `<div style="color: #ff5c77;">✕ Acción rechazada por usted, Santiago.</div>`;
-          await fetch("/api/audit/confirm", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ confirmId: conf.id, approved: false })
-          });
-        });
+        async function decide(approved) {
+          for (const button of bubble.querySelectorAll("button")) button.disabled = true;
+          try {
+            const token = await ensureAuthenticatedSession();
+            const response = await fetch("/api/audit/confirm", {
+              method: "POST", credentials: "same-origin",
+              headers: { "Content-Type": "application/json", ...(token ? {Authorization: "Bearer " + token} : {}) },
+              body: JSON.stringify({confirmId: conf.id || conf.confirmId, approved})
+            });
+            const data = await response.json();
+            if (!response.ok || !data.ok) throw new Error(data.detail || "No se pudo verificar el resultado.");
+            const result = data.result || {};
+            bubble.textContent = result.error || ({executed: "Acción ejecutada.", approved: "Aprobación registrada.", rejected: "Acción rechazada."}[result.status] || "Decisión registrada.");
+          } catch (error) { bubble.textContent = "Resultado sin confirmar. " + error.message; }
+        }
+        bubble.querySelector(".btn-confirm-action").onclick = () => decide(true);
+        bubble.querySelector(".btn-reject-action").onclick = () => decide(false);
 
         row.appendChild(bubble);
         chatMessages.appendChild(row);
@@ -20430,6 +20566,15 @@ Tus habilidades clave:
             if (ramEl && d.memory) ramEl.textContent = `${(d.memory.total_gb - d.memory.available_gb).toFixed(1)} / ${d.memory.total_gb} GB`;
             if (diskEl && d.disk) diskEl.textContent = `${d.disk.free_gb} GB Libre`;
             if (osEl) osEl.textContent = `${d.user} • ${d.os}`;
+            const out = document.getElementById("pc-service-health");
+            try {
+              const resp = await fetch("/api/system/diagnostics");
+              if (!resp.ok) throw new Error();
+              const health = await resp.json();
+              out.textContent = "Almacenamiento " + (health.storage ? "disponible" : "degradado")
+                + " · Micrófono " + (health.microphoneActive ? "activo" : "apagado")
+                + " · " + health.jobsPending + " tareas pendientes · " + health.toolsDeclared + " herramientas declaradas";
+            } catch { out.textContent = "Diagnóstico sin conexión"; }
           }
         } catch(e) {}
       }
@@ -20803,6 +20948,27 @@ Tus habilidades clave:
             fileListEl.innerHTML = `<div style="color: #ff5c77; padding: 12px; font-size: 0.78rem;">Error cargando archivos: ${e.message}</div>`;
           }
         }
+
+        const documentEditor = document.getElementById("document-editor");
+        documentEditor.onsubmit = async event => {
+          event.preventDefault();
+          const fields = documentEditor.elements;
+          const output = documentEditor.querySelector("output");
+          const button = documentEditor.querySelector("button");
+          button.disabled = true;
+          try {
+            const response = await fetch("/api/save-generated-file", {method: "POST",
+              headers: {"Content-Type": "application/json"}, body: JSON.stringify({
+                filename: fields.filename.value, content: fields.content.value, overwrite: fields.overwrite.checked
+              })});
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || result.error || "Error al guardar.");
+            output.textContent = "Guardado: " + (result.filename || result.file.name);
+            fields.overwrite.checked = false;
+            await loadFilesCatalog();
+          } catch (error) { output.textContent = error.message; }
+          finally { button.disabled = false; }
+        };
 
         async function previewFileItem(path, url, name, ext) {
           if (!filePreviewPane) return;
@@ -24805,15 +24971,15 @@ const cardEsg = document.getElementById("hud-card-esg");
       }
 
       // Inicializar modo de avatar y plan predictivo al cargar
-      document.addEventListener("DOMContentLoaded", function() {
+      function initializeAvatarMode() {
         const isDesktop = window.innerWidth >= 768;
         const savedMode = localStorage.getItem("liseth_avatar_mode") || (isDesktop ? "avatar3d" : "human");
-        window.setAvatarMode(savedMode);
-        window.refreshPredictivePlan();
+        if (typeof window.setAvatarMode === "function") window.setAvatarMode(savedMode);
+        if (typeof window.refreshPredictivePlan === "function") window.refreshPredictivePlan();
         if (typeof updateLisethDynamicLayout === "function") {
           updateLisethDynamicLayout();
         }
-      });
+      }
 
 
       // Cargar personalización persistida del servidor
@@ -26480,7 +26646,7 @@ const cardEsg = document.getElementById("hud-card-esg");
             const pnumEl = document.getElementById("fb-cfg-project-number");
             if (pnumEl) pnumEl.value = pnum;
             const keyEl = document.getElementById("fb-cfg-api-key");
-            if (keyEl) keyEl.value = cfg.apiKey || "AIzaSyC8AYzsZfDFSL4sWaaU1xk_NQWJ9mux21Q";
+            if (keyEl) keyEl.value = cfg.apiKey || "";
             const domEl = document.getElementById("fb-cfg-auth-domain");
             if (domEl) domEl.value = cfg.authDomain || "liseth-saas-ai.firebaseapp.com";
             const appEl = document.getElementById("fb-cfg-app-id");
@@ -28077,12 +28243,35 @@ const cardEsg = document.getElementById("hud-card-esg");
         showToast("💬 Nueva conversación iniciada");
       };
 
-      window.switchModelProfileUI = function(modelCode) {
-        localStorage.setItem("liseth_selected_model", modelCode);
-        showToast(`⚡ Modelo activo: ${modelCode}`);
-        const inspModel = document.getElementById("insp-agent-model");
-        if (inspModel) inspModel.textContent = modelCode.toUpperCase();
+      async function refreshProviderSelector() {
+        const select = document.getElementById("hud-model-select");
+        try {
+          const [diagnostics, stats] = await Promise.all([
+            fetch("/api/system/diagnostics"), fetch("/api/brain/stats")
+          ]);
+          if (!diagnostics.ok || !stats.ok) return;
+          const { providersConfigured } = await diagnostics.json();
+          const { forcedBrain } = await stats.json();
+          for (const opt of select.options) opt.disabled = Boolean(opt.value && !providersConfigured[opt.value]);
+          select.value = forcedBrain || "";
+          select.disabled = false;
+        } catch { select.disabled = true; }
+      }
+      window.switchModelProfileUI = async function(provider) {
+        const select = document.getElementById("hud-model-select");
+        select.disabled = true;
+        try {
+          const response = await fetch("/api/brain/force", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({brain: provider || null})
+          });
+          if (!response.ok) throw new Error("Se requiere acceso del propietario al servidor.");
+          const result = await response.json();
+          showToast(result.message);
+        } catch (error) { showToast(error.message); }
+        finally { await refreshProviderSelector(); }
       };
+      window.addEventListener("DOMContentLoaded", refreshProviderSelector);
 
       window.triggerSessionLockUI = function() {
         const btnLock = document.getElementById("btn-session-lock");
@@ -28092,22 +28281,500 @@ const cardEsg = document.getElementById("hud-card-esg");
       // Auto-initialize AI Core Orb upon load
       window.addEventListener("DOMContentLoaded", () => {
         setTimeout(initAICoreOrbEngine, 200);
+        if (typeof window.initLisethSuiteUI === "function") window.initLisethSuiteUI();
       });
+
+      window.openLisethCommandDrawer = function(tabName) {
+        const bd = document.getElementById("liseth-drawer-backdrop");
+        const dr = document.getElementById("liseth-command-drawer");
+        if (bd) bd.classList.add("open");
+        if (dr) dr.classList.add("open");
+        window.switchLisethDrawerTab(tabName || "diagnostics");
+      };
+
+      window.closeLisethCommandDrawer = function() {
+        const bd = document.getElementById("liseth-drawer-backdrop");
+        const dr = document.getElementById("liseth-command-drawer");
+        if (bd) bd.classList.remove("open");
+        if (dr) dr.classList.remove("open");
+      };
+
+      window.switchLisethDrawerTab = function(tabName) {
+        document.querySelectorAll(".liseth-tab-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.tab === tabName);
+        });
+        document.querySelectorAll(".liseth-tab-pane").forEach((p) => {
+          p.style.display = p.id === ("liseth-pane-" + tabName) ? "flex" : "none";
+          p.style.flexDirection = "column";
+          p.style.gap = "10px";
+        });
+        if (tabName === "diagnostics") window.refreshDiagnosticsPanelUI();
+        if (tabName === "personality") window.loadPersonalityPanelUI();
+        if (tabName === "memory") window.loadMemoryPanelUI();
+        if (tabName === "voice") window.loadVoicePanelUI();
+      };
+
+      window.switchPersonalityProfileUI = async function(profile) {
+        try {
+          const resp = await fetch("/api/personality", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ profile }),
+          });
+          if (!resp.ok) throw new Error("No se pudo actualizar la personalidad.");
+          const data = await resp.json();
+          if (typeof showToast === "function") showToast("Personalidad activa: " + data.personality.profile);
+        } catch (err) {
+          if (typeof showToast === "function") showToast(err.message);
+        }
+      };
+
+      window.loadPersonalityPanelUI = async function() {
+        try {
+          const resp = await fetch("/api/personality");
+          if (!resp.ok) return;
+          const { personality } = await resp.json();
+          const setVal = (id, v) => { const el = document.getElementById(id); if (el && v !== undefined && v !== null) el.value = v; };
+          setVal("hud-personality-select", personality.profile);
+          setVal("cfg-pers-profile", personality.profile);
+          setVal("cfg-pers-tone", personality.tone);
+          setVal("cfg-pers-creativity", personality.creativity);
+          setVal("cfg-pers-formality", personality.formality);
+          setVal("cfg-pers-detail", personality.detail);
+          setVal("cfg-pers-project", personality.active_project || "");
+        } catch {}
+      };
+
+      window.savePersonalitySettingsUI = async function() {
+        const val = (id) => (document.getElementById(id)?.value || "").trim();
+        const payload = {
+          profile: val("cfg-pers-profile"),
+          tone: val("cfg-pers-tone"),
+          creativity: val("cfg-pers-creativity"),
+          formality: val("cfg-pers-formality"),
+          detail: val("cfg-pers-detail"),
+          active_project: val("cfg-pers-project") || "",
+        };
+        try {
+          const resp = await fetch("/api/personality", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload),
+          });
+          if (!resp.ok) throw new Error("Error guardando personalidad.");
+          await window.loadPersonalityPanelUI();
+          if (typeof showToast === "function") showToast("Perfil de personalidad guardado.");
+        } catch (err) {
+          if (typeof showToast === "function") showToast(err.message);
+        }
+      };
+
+      window.refreshDiagnosticsPanelUI = async function() {
+        const out = document.getElementById("diagnostics-live-output");
+        if (!out) return;
+        out.textContent = "Cargando telemetría en vivo...";
+        try {
+          const [diagResp, errResp, propResp] = await Promise.all([
+            fetch("/api/system/diagnostics"),
+            fetch("/api/system/diagnostics/errors?limit=15"),
+            fetch("/api/system/diagnostics/proposals"),
+          ]);
+          const diag = diagResp.ok ? await diagResp.json() : {};
+          const errs = errResp.ok ? await errResp.json() : { errors: [] };
+          const props = propResp.ok ? await propResp.json() : { proposals: [], reports: [] };
+          const summary = [
+            `Estado: ${diag.status || "desconocido"} | RAM: ${diag.processRssMiB || 0} MiB | Uptime: ${diag.uptimeSeconds || 0}s`,
+            `Voz: ${diag.voice || "-"} | Micrófono: ${diag.microphoneActive ? "ACTIVO" : "En espera"} | Tareas activas: ${diag.jobsPending || 0}`,
+            `Reportes (${(props.reports || []).length}): ` + ((props.reports || []).map(r => `[${r.prioridad}] ${r.problema}`).join(" • ") || "Sin anomalías críticas"),
+            `Propuestas de mejora (${(props.proposals || []).length}): ` + ((props.proposals || []).map(p => p.diagnostico).join(" | ") || "Ninguna pendiente"),
+            `Errores recientes (${(errs.errors || []).length}): ` + ((errs.errors || []).slice(0, 5).map(e => `[${e.module}] ${e.message}`).join(" | ") || "0 errores recientes"),
+          ].join("\n\n");
+          out.textContent = summary;
+        } catch (err) {
+          out.textContent = "Error consultando diagnóstico: " + err.message;
+        }
+      };
+
+      window.runWatchdogRecoveryUI = async function() {
+        try {
+          const resp = await fetch("/api/system/diagnostics/watchdog", { method: "POST" });
+          const data = await resp.json();
+          if (typeof showToast === "function") showToast("Watchdog ejecutado: " + ((data.actions_taken || []).join(", ") || "Todo nominal"));
+          await window.refreshDiagnosticsPanelUI();
+        } catch (err) {
+          if (typeof showToast === "function") showToast(err.message);
+        }
+      };
+
+      window.loadMemoryPanelUI = async function() {
+        const listEl = document.getElementById("memory-items-list");
+        if (!listEl) return;
+        const q = encodeURIComponent(document.getElementById("mem-search-q")?.value || "");
+        const scope = encodeURIComponent(document.getElementById("mem-scope-filter")?.value || "");
+        const proj = encodeURIComponent(document.getElementById("mem-project-filter")?.value || "");
+        let url = `/api/memory?q=${q}&limit=40`;
+        if (scope) url += `&scope=${scope}`;
+        if (proj) url += `&project_id=${proj}`;
+        try {
+          const resp = await fetch(url);
+          if (!resp.ok) { listEl.textContent = "No autorizado para ver memoria."; return; }
+          const data = await resp.json();
+          if (!data.memories || !data.memories.length) {
+            listEl.textContent = "Sin recuerdos coincidentes en este filtro.";
+            return;
+          }
+          listEl.innerHTML = "";
+          data.memories.forEach((m) => {
+            const row = document.createElement("div");
+            row.className = "liseth-panel-card";
+            const meta = document.createElement("div");
+            meta.style.cssText = "display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;color:#38bdf8;margin-bottom:4px;";
+            meta.textContent = `${m.scope}${m.project_id ? " [" + m.project_id + "]" : ""}`;
+            const delBtn = document.createElement("button");
+            delBtn.className = "liseth-tab-btn";
+            delBtn.textContent = "Eliminar";
+            delBtn.onclick = () => window.deleteMemoryEntryUI(m.id);
+            meta.appendChild(delBtn);
+            const body = document.createElement("div");
+            body.textContent = m.content;
+            row.appendChild(meta);
+            row.appendChild(body);
+            listEl.appendChild(row);
+          });
+        } catch (err) {
+          listEl.textContent = "Error cargando memoria: " + err.message;
+        }
+      };
+
+      window.addMemoryEntryUI = async function() {
+        const content = (document.getElementById("mem-new-content")?.value || "").trim();
+        const scope = document.getElementById("mem-new-scope")?.value || "long_term";
+        const project_id = (document.getElementById("mem-project-filter")?.value || "").trim() || null;
+        if (!content) return;
+        try {
+          const resp = await fetch("/api/memory", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ content, scope, project_id, force: true }),
+          });
+          if (!resp.ok) throw new Error("No se pudo guardar recuerdo.");
+          document.getElementById("mem-new-content").value = "";
+          await window.loadMemoryPanelUI();
+        } catch (err) {
+          if (typeof showToast === "function") showToast(err.message);
+        }
+      };
+
+      window.deleteMemoryEntryUI = async function(id) {
+        await fetch(`/api/memory/${encodeURIComponent(id)}`, { method: "DELETE" });
+        await window.loadMemoryPanelUI();
+      };
+
+      window.loadVoicePanelUI = async function() {
+        try {
+          const [vResp, cResp] = await Promise.all([fetch("/api/tts/voices"), fetch("/api/voice/config")]);
+          const voicesData = vResp.ok ? await vResp.json() : { voices: [] };
+          const cfgData = cResp.ok ? await cResp.json() : { config: {} };
+          const sel = document.getElementById("cfg-voice-select");
+          if (sel && Array.isArray(voicesData.voices)) {
+            sel.innerHTML = "";
+            voicesData.voices.forEach((v) => {
+              const opt = document.createElement("option");
+              opt.value = v.id;
+              opt.textContent = `${v.name} (${v.offline ? "Local Offline" : "Online"})`;
+              sel.appendChild(opt);
+            });
+          }
+          const c = cfgData.config || {};
+          if (sel && c.voice) sel.value = c.voice;
+          if (document.getElementById("cfg-voice-rate") && c.rate) document.getElementById("cfg-voice-rate").value = c.rate;
+          if (document.getElementById("cfg-voice-pitch") && c.pitch) document.getElementById("cfg-voice-pitch").value = c.pitch;
+          if (document.getElementById("cfg-voice-volume") && c.volume !== undefined) document.getElementById("cfg-voice-volume").value = c.volume;
+          const licEl = document.getElementById("voice-license-info");
+          if (licEl && Array.isArray(voicesData.voices)) {
+            licEl.textContent = voicesData.voices.map(v => `• ${v.id}: ${v.cost} — ${v.license}`).join("\n");
+          }
+        } catch {}
+      };
+
+      window.saveVoiceConfigUI = async function() {
+        const payload = {
+          voice: document.getElementById("cfg-voice-select")?.value || "windows",
+          rate: document.getElementById("cfg-voice-rate")?.value || "+6%",
+          pitch: document.getElementById("cfg-voice-pitch")?.value || "+4Hz",
+          volume: parseFloat(document.getElementById("cfg-voice-volume")?.value || "0.95"),
+        };
+        const resp = await fetch("/api/voice/config", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(payload),
+        });
+        if (resp.ok && typeof showToast === "function") showToast("Configuración de voz guardada.");
+      };
+
+      window.calibrateMicNoiseUI = async function() {
+        const resp = await fetch("/api/voice/calibrate", { method: "POST" });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (typeof showToast === "function") showToast("Umbral de ruido calibrado: " + data.energyThreshold);
+        }
+      };
+
+      window.testSelectedVoiceUI = async function() {
+        const provider = (document.getElementById("cfg-voice-select")?.value || "windows") === "windows" ? "windows" : "edge";
+        const voice = document.getElementById("cfg-voice-select")?.value || "windows";
+        const rate = document.getElementById("cfg-voice-rate")?.value || "+0%";
+        const pitch = document.getElementById("cfg-voice-pitch")?.value || "+0Hz";
+        const volume = parseFloat(document.getElementById("cfg-voice-volume")?.value || "0.95");
+        const resp = await fetch("/api/tts", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ text: "Hola Santiago, prueba de voz de Liseth verificada.", provider, voice, rate, pitch, volume }),
+        });
+        if (resp.ok) {
+          const blob = await resp.blob();
+          const audio = new Audio(URL.createObjectURL(blob));
+          audio.volume = volume;
+          audio.play().catch(() => {});
+        } else if (typeof showToast === "function") {
+          showToast("No se pudo sintetizar audio con el proveedor seleccionado.");
+        }
+      };
+
+      window.runCodeArchitectureUI = async function() {
+        const out = document.getElementById("code-analyzer-output");
+        if (!out) return;
+        out.textContent = "Escaneando arquitectura...";
+        const resp = await fetch("/api/code/architecture");
+        const data = await resp.json();
+        out.textContent = JSON.stringify({
+          archivos_fuente: data.total_source_files,
+          lenguajes: data.languages,
+          modulos_con_dependencias: data.internal_dependencies_count,
+          errores_sintaxis: data.syntax_errors,
+        }, null, 2);
+      };
+
+      window.runCodeSyntaxUI = async function() {
+        const fpath = (document.getElementById("code-file-path")?.value || "").trim();
+        const out = document.getElementById("code-analyzer-output");
+        if (!fpath || !out) return;
+        const resp = await fetch("/api/code/check-syntax", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ file_path: fpath }),
+        });
+        out.textContent = JSON.stringify(await resp.json(), null, 2);
+      };
+
+      window.runCodeTracebackUI = async function() {
+        const tb = (document.getElementById("code-traceback-input")?.value || "").trim();
+        const out = document.getElementById("code-analyzer-output");
+        if (!tb || !out) return;
+        const resp = await fetch("/api/code/analyze-traceback", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ traceback: tb }),
+        });
+        out.textContent = JSON.stringify(await resp.json(), null, 2);
+      };
+
+      window.runCodeTestsUI = async function() {
+        const out = document.getElementById("code-analyzer-output");
+        if (!out) return;
+        out.textContent = "Ejecutando pruebas pytest locales...";
+        const resp = await fetch("/api/code/run-tests", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ target_path: "test/test_api_integration.py" }),
+        });
+        const data = await resp.json();
+        out.textContent = `RC=${data.returncode}\n${data.stdout || ""}`;
+      };
+
+      function updateVoiceMicPill(state, isCapturing, isSpeaking) {
+        const pill = document.getElementById("hud-mic-indicator");
+        const label = document.getElementById("hud-mic-indicator-text");
+        if (!pill || !label) return;
+        pill.classList.remove("mic-live", "voice-speaking");
+        if (isSpeaking || state === "SPEAKING") {
+          pill.classList.add("voice-speaking");
+          label.textContent = "Liseth hablando";
+        } else if (isCapturing || state === "LISTENING" || state === "SPEECH_DETECTED") {
+          pill.classList.add("mic-live");
+          label.textContent = "Micrófono Activo";
+        } else if (state === "PROCESSING" || state === "THINKING") {
+          label.textContent = "Procesando...";
+        } else {
+          label.textContent = "Voz: En espera";
+        }
+      }
+
+      window.initLisethSuiteUI = function() {
+        window.loadPersonalityPanelUI();
+        try {
+          const es = new EventSource("/api/voice/events");
+          es.onmessage = (ev) => {
+            try {
+              const d = JSON.parse(ev.data);
+              updateVoiceMicPill(d.state, d.isRunning, d.isSpeaking);
+            } catch {}
+          };
+        } catch {}
+        document.addEventListener("keydown", (ev) => {
+          if (ev.key === "Escape") window.closeLisethCommandDrawer();
+        });
+      };
 
     </script>
 
-      // Desbloqueo de AudioContext para políticas de Autoplay en celulares móviles (iOS Safari / Android Chrome)
-      function unlockMobileAudioOnTouch() {
-        try {
-          const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
-          if (AudioCtxClass) {
-            if (!window.__globalMobileAudioCtx) window.__globalMobileAudioCtx = new AudioCtxClass();
-            if (window.__globalMobileAudioCtx.state === "suspended") window.__globalMobileAudioCtx.resume();
-          }
-        } catch (_) {}
-      }
-      window.addEventListener("touchstart", unlockMobileAudioOnTouch, { once: true, passive: true });
-      window.addEventListener("click", unlockMobileAudioOnTouch, { once: true, passive: true });
+  <div class="liseth-drawer-backdrop" id="liseth-drawer-backdrop" onclick="closeLisethCommandDrawer()"></div>
+  <aside class="liseth-command-drawer" id="liseth-command-drawer" role="dialog" aria-modal="true" aria-label="Centro de Control Liseth">
+    <div class="liseth-drawer-header">
+      <strong>Centro de Control • Liseth</strong>
+      <button type="button" class="liseth-tab-btn" onclick="closeLisethCommandDrawer()">Cerrar (Esc)</button>
+    </div>
+    <div class="liseth-drawer-tabs">
+      <button type="button" class="liseth-tab-btn active" data-tab="diagnostics" onclick="switchLisethDrawerTab('diagnostics')">Monitor 24/7</button>
+      <button type="button" class="liseth-tab-btn" data-tab="personality" onclick="switchLisethDrawerTab('personality')">Personalidad</button>
+      <button type="button" class="liseth-tab-btn" data-tab="memory" onclick="switchLisethDrawerTab('memory')">Memoria</button>
+      <button type="button" class="liseth-tab-btn" data-tab="voice" onclick="switchLisethDrawerTab('voice')">Voz & Mic</button>
+      <button type="button" class="liseth-tab-btn" data-tab="code" onclick="switchLisethDrawerTab('code')">Código</button>
+    </div>
+    <div class="liseth-drawer-body">
+      <div class="liseth-tab-pane" id="liseth-pane-diagnostics">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="refreshDiagnosticsPanelUI()">Actualizar Diagnóstico</button>
+          <button type="button" class="liseth-tab-btn" onclick="runWatchdogRecoveryUI()">Ejecutar Watchdog</button>
+        </div>
+        <pre id="diagnostics-live-output" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;">Cargando...</pre>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-personality" style="display:none;">
+        <div class="liseth-form-grid">
+          <label>Perfil
+            <select id="cfg-pers-profile" class="liseth-input">
+              <option value="auto">Automático contextual</option>
+              <option value="profesional">Profesional</option>
+              <option value="técnica">Técnica</option>
+              <option value="amistosa">Amistosa</option>
+              <option value="creativa">Creativa</option>
+              <option value="divertida">Divertida</option>
+              <option value="dulce">Dulce</option>
+              <option value="juguetona">Juguetona</option>
+              <option value="académica">Académica</option>
+              <option value="ejecutiva">Ejecutiva</option>
+            </select>
+          </label>
+          <label>Tono
+            <select id="cfg-pers-tone" class="liseth-input">
+              <option value="neutro">Neutro</option>
+              <option value="cálido">Cálido</option>
+              <option value="directo">Directo</option>
+            </select>
+          </label>
+          <label>Creatividad
+            <select id="cfg-pers-creativity" class="liseth-input">
+              <option value="baja">Baja</option>
+              <option value="media">Media</option>
+              <option value="alta">Alta</option>
+            </select>
+          </label>
+          <label>Formalidad
+            <select id="cfg-pers-formality" class="liseth-input">
+              <option value="informal">Informal</option>
+              <option value="neutra">Neutra</option>
+              <option value="formal">Formal</option>
+            </select>
+          </label>
+          <label>Detalle
+            <select id="cfg-pers-detail" class="liseth-input">
+              <option value="breve">Breve</option>
+              <option value="normal">Normal</option>
+              <option value="detallado">Detallado</option>
+            </select>
+          </label>
+          <label>Proyecto Activo
+            <input id="cfg-pers-project" class="liseth-input" placeholder="Opcional (ej. tesis, finanzas)" />
+          </label>
+        </div>
+        <button type="button" class="liseth-btn-primary" onclick="savePersonalitySettingsUI()">Guardar Personalidad</button>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-memory" style="display:none;">
+        <div class="liseth-form-grid">
+          <input id="mem-search-q" class="liseth-input" placeholder="Buscar recuerdos..." />
+          <input id="mem-project-filter" class="liseth-input" placeholder="Proyecto (opcional)" />
+          <select id="mem-scope-filter" class="liseth-input">
+            <option value="">Todos los tipos</option>
+            <option value="long_term">Largo plazo</option>
+            <option value="short_term">Corto plazo</option>
+            <option value="preference">Preferencias</option>
+            <option value="project">Proyectos</option>
+            <option value="technical">Técnica</option>
+            <option value="pending_task">Tareas pendientes</option>
+            <option value="action_history">Historial acciones</option>
+          </select>
+          <button type="button" class="liseth-btn-primary" onclick="loadMemoryPanelUI()">Buscar</button>
+        </div>
+        <div class="liseth-form-grid">
+          <input id="mem-new-content" class="liseth-input" placeholder="Nuevo recuerdo o preferencia..." />
+          <div style="display:flex;gap:6px;">
+            <select id="mem-new-scope" class="liseth-input">
+              <option value="long_term">Largo plazo</option>
+              <option value="preference">Preferencia</option>
+              <option value="technical">Técnica</option>
+              <option value="project">Proyecto</option>
+              <option value="pending_task">Pendiente</option>
+            </select>
+            <button type="button" class="liseth-btn-primary" onclick="addMemoryEntryUI()">Guardar</button>
+          </div>
+        </div>
+        <div id="memory-items-list" style="display:flex;flex-direction:column;gap:8px;"></div>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-voice" style="display:none;">
+        <div class="liseth-form-grid">
+          <label>Voz Femenina
+            <select id="cfg-voice-select" class="liseth-input">
+              <option value="windows">Microsoft Helena Desktop (Local)</option>
+              <option value="es-MX-DaliaNeural">Dalia Neural (Online)</option>
+              <option value="es-CO-SalomeNeural">Salomé Neural (Online)</option>
+            </select>
+          </label>
+          <label>Volumen (0.0 - 1.0)
+            <input id="cfg-voice-volume" class="liseth-input" type="number" step="0.05" min="0" max="1" value="0.95" />
+          </label>
+          <label>Velocidad (ej. +6%)
+            <input id="cfg-voice-rate" class="liseth-input" value="+6%" />
+          </label>
+          <label>Tono (ej. +4Hz)
+            <input id="cfg-voice-pitch" class="liseth-input" value="+4Hz" />
+          </label>
+        </div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="saveVoiceConfigUI()">Guardar Voz</button>
+          <button type="button" class="liseth-tab-btn" onclick="testSelectedVoiceUI()">Probar Voz</button>
+          <button type="button" class="liseth-tab-btn" onclick="calibrateMicNoiseUI()">Calibrar Ruido Mic</button>
+        </div>
+        <pre id="voice-license-info" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.74rem;"></pre>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-code" style="display:none;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="runCodeArchitectureUI()">Mapa Arquitectura</button>
+          <button type="button" class="liseth-tab-btn" onclick="runCodeTestsUI()">Ejecutar Pytest Base</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="code-file-path" class="liseth-input" placeholder="Archivo a validar (ej. app/main.py)" />
+          <button type="button" class="liseth-tab-btn" onclick="runCodeSyntaxUI()">Validar Sintaxis</button>
+        </div>
+        <textarea id="code-traceback-input" class="liseth-textarea" rows="3" placeholder="Pega un traceback de Python para localizar la causa raíz..."></textarea>
+        <button type="button" class="liseth-tab-btn" onclick="runCodeTracebackUI()">Analizar Traceback</button>
+        <pre id="code-analyzer-output" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;max-height:240px;overflow:auto;"></pre>
+      </div>
+    </div>
+  </aside>
 
 </body>
 </html>

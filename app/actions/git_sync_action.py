@@ -26,6 +26,8 @@ def git_sync_action(parameters: Optional[Dict[str, Any]] = None) -> str:
     try:
         if action in ["status", "estado", "info"]:
             st = git_sync_service.get_status()
+            if st.get("error"):
+                return st["error"]
             watcher_str = "Activo (Cada 5 min)" if st.get("auto_sync_active") else "Inactivo (Bajo demanda)"
             clean_str = "Limpio (Sin cambios pendientes)" if st.get("clean") else f"{st.get('uncommitted_count')} archivos modificados pendientes de subir"
             return (
@@ -34,8 +36,7 @@ def git_sync_action(parameters: Optional[Dict[str, Any]] = None) -> str:
                 f"• **Estado Local:** {clean_str}\n"
                 f"• **Último Commit:** {st.get('last_commit', 'N/A')}\n"
                 f"• **Centinela en Segundo Plano:** {watcher_str}\n"
-                f"• **Repositorio:** https://github.com/santigamerxdyt/Liseth-AI\n"
-                f"• **Web Pública (GitHub Pages):** https://santigamerxdyt.github.io/Liseth-AI/"
+                f"• **Repositorio:** {st.get('remote_url') or 'Sin remoto origin'}"
             )
 
         elif action in ["start_watcher", "iniciar_centinela"]:

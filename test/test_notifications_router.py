@@ -27,7 +27,9 @@ def test_telegram_status_endpoint():
     assert "isPolling" in data
 
 
-def test_telegram_webhook_commands():
+def test_telegram_webhook_commands(monkeypatch):
+    from app.services.telegram_service import telegram_service
+    monkeypatch.setattr(telegram_service, "default_chat_id", "123456")
     # 1. /start command
     res_start = client.post("/api/notifications/telegram/webhook", json={
         "message": {"chat": {"id": 123456}, "text": "/start"}

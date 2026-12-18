@@ -23,11 +23,11 @@ class GoogleExecuteRequest(BaseModel):
 
 @router.get("/status")
 async def get_google_status():
-    """Returns connection and credentials status for Google Workspace."""
+    """Returns real connection and credentials status for Google Workspace."""
     has_credentials = bool(settings.GOOGLE_CLIENT_ID and settings.GOOGLE_CLIENT_SECRET)
     return {
         "ok": True,
-        "connected": google_connector.connected or has_credentials,
+        "connected": bool(google_connector.connected and google_connector.access_token),
         "hasCredentials": has_credentials,
         "redirectUri": settings.GOOGLE_REDIRECT_URI,
     }
@@ -71,20 +71,27 @@ async def google_oauth_callback(code: str = Query(None), error: str = Query(None
         )
 
     if code:
-        await google_connector.authenticate({"access_token": f"oauth_{code[:16]}"})
-        return HTMLResponse(
-            """
-            <html>
-            <body style="font-family: sans-serif; background: #04070d; color: #fff; text-align: center; padding-top: 50px;">
-                <h2 style="color: #38ef7d;">✓ Google Workspace Conectado con Éxito</h2>
-                <p>Liseth ha sincronizado su cuenta de Google. Puede cerrar esta ventana.</p>
-                <script>
-                    setTimeout(() => { if (window.opener) { window.close(); } }, 2000);
-                </script>
-            </body>
-            </html>
-            """
-        )
+        try:
+            await google_connector.exchange_code(code)
+            return HTMLResponse(
+                """
+                <html>
+                <body style="font-family: sans-serif; background: #04070d; color: #fff; text-align: center; padding-top: 50px;">
+                    <h2 style="color: #38ef7d;">✓ Google Workspace Conectado con Éxito</h2>
+                    <p>Liseth ha sincronizado su cuenta de Google mediante OAuth 2.0. Puede cerrar esta ventana.</p>
+                    <script>
+                        setTimeout(() => { if (window.opener) { window.close(); } }, 2000);
+                    </script>
+                </body>
+                </html>
+                """
+            )
+        except Exception as exc:
+            logger.error(f"[Google OAuth] Falló intercambio de código: {exc}")
+            return HTMLResponse(
+                f"<h3>Error intercambiando token OAuth2 con Google:</h3><p>{exc}</p><button onclick='window.close()'>Cerrar</button>",
+                status_code=400,
+            )
 
     return HTMLResponse("<p>No se recibió código de autorización.</p>")
 

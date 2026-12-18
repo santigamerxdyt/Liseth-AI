@@ -63,7 +63,14 @@ def test_database_init_and_crud():
     asyncio.run(_run())
 
 
-def test_migration_from_json():
+def test_migration_from_json(tmp_path, monkeypatch):
+    import json
+    from app.config import settings
+    monkeypatch.setattr(settings, "DATA_DIR", tmp_path)
+    (tmp_path / "liseth_db.json").write_text(json.dumps({
+        "user": {"name": "Prueba"}, "chat_history": [{"role": "user", "parts": [{"text": "Dato de ensayo"}]}]
+    }), encoding="utf-8")
+    (tmp_path / "token_usage.json").write_text("{}", encoding="utf-8")
     async def _run():
         stats = await run_migration_if_needed()
         assert isinstance(stats, dict)
