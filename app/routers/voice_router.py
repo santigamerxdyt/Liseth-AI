@@ -55,22 +55,28 @@ class VoiceConfigRequest(BaseModel):
     dynamic_energy_threshold: Optional[bool] = None
 
 
-@router.post("/stop")
-async def stop_voice_speaking():
-    """Immediately halts active speech output (Barge-In) and notifies connected clients."""
-    voice_engine.stop_speaking(interrupted=True)
-    return {"ok": True, "stopped": True, "state": voice_engine.state}
-
-
-@router.get("/state")
-async def get_voice_state():
-    """Returns current 16-state machine value, activity indicators, and single audio manager status."""
+def _voice_status():
     return {
         "ok": True,
         "state": voice_engine.state,
         "isRunning": voice_engine.is_running,
         "isSpeaking": voice_engine.is_speaking or audio_manager.is_playing(),
         "isThinking": voice_engine.is_thinking,
+    }
+
+
+@router.post("/stop")
+async def stop_voice_speaking():
+    """Immediately halts active speech output (Barge-In) and notifies connected clients."""
+    await asyncio.to_thread(voice_engine.stop_speaking, interrupted=True)
+    return {**_voice_status(), "stopped": True}
+
+
+@router.get("/state")
+async def get_voice_state():
+    """Returns current 16-state machine value, activity indicators, and single audio manager status."""
+    return {
+        **_voice_status(),
         "activeVoice": audio_manager.get_active_voice(),
         "lastTranscript": voice_engine.last_transcript,
         "lastError": voice_engine.last_error,
@@ -145,11 +151,7 @@ async def toggle_voice_state():
     elif not await asyncio.to_thread(voice_engine.start):
         raise HTTPException(503, "Micrófono no disponible.")
 
-    return {
-        "ok": True,
-        "state": voice_engine.state,
-        "isRunning": voice_engine.is_running,
-    }
+    return _voice_status()
 
 
 @router.post("/state")
@@ -164,16 +166,16 @@ async def set_voice_state(req: StateChangeRequest):
         )
 
     if target == "IDLE":
-        voice_engine.stop()
+        await asyncio.to_thread(voice_engine.stop)
     elif target == "PAUSED":
-        voice_engine.pause()
+        await asyncio.to_thread(voice_engine.pause)
     elif target == "LISTENING":
         if not await asyncio.to_thread(voice_engine.start):
             raise HTTPException(503, "Micrófono no disponible.")
     else:
         raise HTTPException(400, "El motor administra las transiciones de procesamiento y reproducción.")
 
-    return {"ok": True, "state": voice_engine.state}
+    return _voice_status()
 
 
 @router.post("/execute")
@@ -267,9 +269,7 @@ async def voice_events_sse(request: Request):
     async def event_generator():
         initial = {
             "type": "state_change",
-            "state": voice_engine.state,
-            "isRunning": voice_engine.is_running,
-            "isSpeaking": voice_engine.is_speaking or audio_manager.is_playing(),
+            **_voice_status(),
             "singleVoiceActive": True,
             "officialVoice": audio_manager.get_active_voice(),
         }

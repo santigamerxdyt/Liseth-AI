@@ -114,9 +114,12 @@ def test_executive_prioritizer_action_wrapper():
 
 
 def test_action_dispatcher_tools_count_and_declarations():
-    """Verify tool definitions in SYSTEM_TOOL_DECLARATIONS (total 75 tools)."""
-    assert len(SYSTEM_TOOL_DECLARATIONS) == 75, f"Expected 75 tools, got {len(SYSTEM_TOOL_DECLARATIONS)}"
+    """Verify tool definitions in SYSTEM_TOOL_DECLARATIONS (75 baseline + file_processor + code_analyzer = 77)."""
+    assert len(SYSTEM_TOOL_DECLARATIONS) == 77, f"Expected 77 tools, got {len(SYSTEM_TOOL_DECLARATIONS)}"
     names = [t["name"] for t in SYSTEM_TOOL_DECLARATIONS]
+    assert len(names) == len(set(names)), "Duplicate tool names in SYSTEM_TOOL_DECLARATIONS"
+    assert "file_processor" in names
+    assert "code_analyzer" in names
     assert "meeting_minutes_extractor" in names
     assert "executive_prioritizer" in names
 

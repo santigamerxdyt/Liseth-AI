@@ -86,8 +86,7 @@ def normalize_text(text: str) -> str:
 
 def is_stop_command(text: str) -> bool:
     words = normalize_text(text).strip(" .,!¡¿?")
-    if contains_wake_word(words):
-        words = extract_command(words)
+    words = re.sub(r"^(?:" + "|".join(map(re.escape, WAKE_WORDS)) + r")\b[\s,:;.-]*", "", words)
     return words in {normalize_text(trigger) for trigger in STOP_TRIGGERS}
 
 
@@ -233,6 +232,9 @@ class VoiceEngine:
         event_data = {
             "previous_state": old_state,
             "current_state": upper_state,
+            "state": upper_state,
+            "isRunning": self.is_running,
+            "isSpeaking": self.is_speaking,
             "details": details or {}
         }
         self.broadcast_event("state_change", event_data)
@@ -280,20 +282,30 @@ class VoiceEngine:
             self._pre_roll.clear()
             microphone_manager.unsubscribe(self._on_incoming_audio_frame)
             microphone_manager.stop_capture()
+            self._frames = queue.Queue(maxsize=32)
+            self._audio_buffer.clear()
+            self._interrupt_buffer.clear()
+            self._is_recording = self._is_recording_interrupt = False
             self.stop_speaking()
             self.set_state("IDLE")
 
     def pause(self):
-        self.stop()
-        self.set_state("PAUSED")
+        with self._lifecycle_lock:
+            self.stop()
+            self.set_state("PAUSED")
 
     def resume(self):
         return self.start(allow_remote=self._allow_remote)
 
     def stop_speaking(self, interrupted: bool = False):
         """Immediately halts active speech output (Barge-In) via LisethAudioManager."""
+        with self._lifecycle_lock:
+            self._cancel_response(interrupted)
+
+    def _cancel_response(self, interrupted: bool):
         self._stop_requested = True
         self.current_execution_token = None
+        self.is_thinking = False
         audio_manager.stop(interrupted=interrupted)
         self.is_speaking = False
         self.speech_end_time = time.time()
@@ -303,6 +315,9 @@ class VoiceEngine:
 
         self.broadcast_event("speaking", {"isSpeaking": False, "interrupted": interrupted})
         self.broadcast_event("stop_speaking", {"interrupted": interrupted})
+        if interrupted and self.is_running:
+            self.last_activity_time = time.time()
+            self.set_state("LISTENING")
         logger.info("[VoiceEngine] Habla y síntesis detenidas de inmediato (Barge-In ejecutado).")
 
     def calibrate_noise_floor(self, duration_ms: int = 500) -> float:
@@ -330,11 +345,12 @@ class VoiceEngine:
             self.broadcast_event("noise_calibrated", {"energyThreshold": self.energy_threshold})
         return self.energy_threshold
 
-    def speak(self, text: str, voice: str = "windows", token: Optional[str] = None):
-        """
-        Routes all speech requests strictly through LisethAudioManager.
-        Guarantees single official voice and prevents dual speech.
-        """
+    def speak(self, text: str, voice: Optional[str] = None, token: Optional[str] = None):
+        """Validate the turn and enqueue audio atomically with respect to cancellation."""
+        with self._lifecycle_lock:
+            self._queue_response(text, voice, token)
+
+    def _queue_response(self, text, voice, token):
         if not text or not text.strip():
             return
 
@@ -347,11 +363,14 @@ class VoiceEngine:
         self.set_state("SYNTHESIZING", details={"token": token})
 
         # Delegate exclusively to single audio manager
-        audio_manager.speak(
+        playback = audio_manager.speak(
             text=text,
             turn_id=token,
             voice=voice,
         )
+        if not playback["ok"] and self.current_execution_token == token:
+            self.current_execution_token = None
+            self.set_state("LISTENING" if self.is_running else "IDLE")
 
     def _play_tone(self, freq: int = 580, duration: float = 0.15):
         """Plays gentle confirmation tone using Pygame if available."""
@@ -388,6 +407,9 @@ class VoiceEngine:
             pass
 
     def _classify_frame(self, chunk):
+        reference = audio_manager.echo_reference
+        if reference is not None:
+            chunk = reference.subtract(chunk)
         rms = float(np.sqrt(np.mean(chunk.astype(np.float32) ** 2)))
 
         # ── 1. Barge-In Interruption while speaking ─────────────────────────
@@ -442,50 +464,57 @@ class VoiceEngine:
                 chunk = frames.get(timeout=0.1)
             except queue.Empty:
                 chunk = None
-            if session != self._capture_session:
-                return
-            if chunk is not None:
-                self._classify_frame(chunk)
-            if time.time() - self.last_activity_time > 90 and not self.is_thinking and not self.is_speaking:
-                self.pause()
-                return
+            with self._lifecycle_lock:
+                if session != self._capture_session:
+                    return
+                collected = self._consume_frame(chunk, session)
+            # Recognition can take seconds. Stopping capture must never wait for it.
+            if collected is not None:
+                self._process_speech(collected, session)
 
-            # Barge-in completed evaluation
-            if (self.is_speaking or audio_manager.is_playing()) and self._is_recording_interrupt:
-                if len(self._interrupt_buffer) >= 80 or self._interrupt_quiet_samples >= RATE // 4:
-                    if self._interrupt_worker and self._interrupt_worker.is_alive():
-                        # Retain the next command while the previous audio is being decoded.
-                        del self._interrupt_buffer[:-80]
-                        continue
-                    self._is_recording_interrupt = False
-                    self._interrupt_quiet_samples = 0
-                    if len(self._interrupt_buffer) >= 3:
-                        collected = np.concatenate(self._interrupt_buffer)
-                        self._interrupt_worker = threading.Thread(
-                            target=self._check_and_handle_interrupt,
-                            args=(collected, session, self.current_execution_token),
-                            daemon=True,
-                        )
-                        self._interrupt_worker.start()
-                    self._interrupt_buffer.clear()
+    def _consume_frame(self, chunk, session):
+        if chunk is not None:
+            self._classify_frame(chunk)
+        if time.time() - self.last_activity_time > 90 and not self.is_thinking and not self.is_speaking:
+            self.pause()
+            return
 
-            # Normal speech phrase completion
-            if not self.is_speaking and not audio_manager.is_playing() and self._is_recording:
-                # Measure recorded silence, independent of scheduling delays while decoding.
-                if len(self._audio_buffer) >= 468 or self._quiet_samples >= RATE * 0.9:
-                    self._is_recording = False
-                    self._quiet_samples = 0
-                    total_chunks = len(self._audio_buffer)
-                    speech_ms = (total_chunks * CHUNK / RATE) * 1000.0
-                    if speech_ms >= self.min_speech_duration_ms:
-                        collected = np.concatenate(self._audio_buffer)
-                        self._audio_buffer.clear()
-                        self._process_speech(collected, session)
-                    else:
-                        self._audio_buffer.clear()
-                        self.set_state("LISTENING")
+        # Barge-in completed evaluation
+        if (self.is_speaking or audio_manager.is_playing()) and self._is_recording_interrupt:
+            if len(self._interrupt_buffer) >= 80 or self._interrupt_quiet_samples >= RATE // 4:
+                if self._interrupt_worker and self._interrupt_worker.is_alive():
+                    # Retain the next command while the previous audio is being decoded.
+                    del self._interrupt_buffer[:-80]
+                    return
+                self._is_recording_interrupt = False
+                self._interrupt_quiet_samples = 0
+                if len(self._interrupt_buffer) >= 3:
+                    collected = np.concatenate(self._interrupt_buffer)
+                    self._interrupt_worker = threading.Thread(
+                        target=self._check_and_handle_interrupt,
+                        args=(collected, session, self.current_execution_token, audio_manager.current_playback_id),
+                        daemon=True,
+                    )
+                    self._interrupt_worker.start()
+                self._interrupt_buffer.clear()
 
-    def _check_and_handle_interrupt(self, pcm_array, session, token):
+        # Normal speech phrase completion
+        if not self.is_speaking and not audio_manager.is_playing() and self._is_recording:
+            # Measure recorded silence, independent of scheduling delays while decoding.
+            if len(self._audio_buffer) >= 468 or self._quiet_samples >= RATE * 0.9:
+                self._is_recording = False
+                self._quiet_samples = 0
+                total_chunks = len(self._audio_buffer)
+                speech_ms = (total_chunks * CHUNK / RATE) * 1000.0
+                if speech_ms >= self.min_speech_duration_ms:
+                    collected = np.concatenate(self._audio_buffer)
+                    self._audio_buffer.clear()
+                    return collected
+                else:
+                    self._audio_buffer.clear()
+                    self.set_state("LISTENING")
+
+    def _check_and_handle_interrupt(self, pcm_array, session, token, playback_id=None):
         try:
             import speech_recognition as sr
             audio = sr.AudioData(pcm_array.tobytes(), RATE, 2)
@@ -495,9 +524,10 @@ class VoiceEngine:
             with self._lifecycle_lock:
                 if session != self._capture_session or token != self.current_execution_token:
                     return
+                if playback_id is not None and playback_id != audio_manager.current_playback_id:
+                    return
                 if self.is_running and self.is_speaking and audio_manager.is_playing():
                     self.stop_speaking(interrupted=True)
-                    self.set_state("LISTENING")
         except Exception as exc:
             logger.debug("Fallo al interpretar interrupción (%s).", type(exc).__name__)
 
@@ -507,67 +537,72 @@ class VoiceEngine:
         LISTENING -> SPEECH_DETECTED -> RECORDING -> TRANSCRIBING ->
         PROCESSING -> THINKING -> RESPONSE_READY -> SYNTHESIZING -> SPEAKING -> LISTENING.
         """
-        self.set_state("TRANSCRIBING")
         try:
-            rms = float(np.sqrt(np.mean(pcm_array.astype(np.float32) ** 2)))
-            if rms < self.min_rms_threshold:
-                logger.debug(f"[VoiceEngine] Audio descartado por baja energía ({rms:.1f})")
-                self.set_state("LISTENING")
-                return
+            with self._lifecycle_lock:
+                if session is not None and session != self._capture_session:
+                    return
+                self.set_state("TRANSCRIBING")
+                rms = float(np.sqrt(np.mean(pcm_array.astype(np.float32) ** 2)))
+                if rms < self.min_rms_threshold:
+                    self.set_state("LISTENING")
+                    return
 
             raw_bytes = pcm_array.tobytes()
             import speech_recognition as sr
             audio_data = sr.AudioData(raw_bytes, RATE, 2)
 
             transcript = transcribe(audio_data, self._allow_remote)
-            if session is not None and session != self._capture_session:
-                return
-            norm = normalize_text(transcript)
-
-            if not transcript or any(h in norm for h in HALLUCINATIONS):
-                self.set_state("LISTENING")
-                return
-
-            self.last_transcript = transcript
-            self.last_activity_time = time.time()
-            self.broadcast_event("transcript", {"text": transcript, "role": "user"})
-
-            self.set_state("PROCESSING")
-
-            # Direct Stop / Silence trigger
-            if is_stop_command(transcript):
-                logger.info(f"[VoiceEngine] Comando de silencio recibido: '{transcript}'")
-                self.stop_speaking(interrupted=True)
-                ack = "En silencio, señor Santiago."
-                self.broadcast_event("response", {"text": ack, "role": "assistant"})
-                self.set_state("LISTENING")
-                return
-
-            # Direct Sleep trigger
-            if any(trig in norm for trig in SLEEP_TRIGGERS):
-                logger.info(f"[VoiceEngine] Modo reposo recibido: '{transcript}'")
-                self.pause()
-                ack = "Entendido, Santiago. Quedo en pausa."
-                self.broadcast_event("response", {"text": ack, "role": "assistant"})
-                self.speak(ack)
-                return
-
-            # Wake word or direct command
-            cmd = extract_command(transcript) if contains_wake_word(transcript) else transcript
-            if not cmd:
-                greeting = "¿Sí, Santiago? Le escucho atentamente."
-                self.set_state("RESPONSE_READY")
-                self.broadcast_event("response", {"text": greeting, "role": "assistant"})
-                self.speak(greeting)
-                return
-
-            self._execute_user_command(cmd)
-
+            with self._lifecycle_lock:
+                if session is None or session == self._capture_session:
+                    self._handle_transcript(transcript)
         except Exception as e:
-            if session is None or session == self._capture_session:
-                self.last_error = str(e)
-                self.pause()
-                self.set_state("ERROR", details={"error": self.last_error})
+            with self._lifecycle_lock:
+                if session is None or session == self._capture_session:
+                    self.last_error = str(e)
+                    self.pause()
+                    self.set_state("ERROR", details={"error": self.last_error})
+
+    def _handle_transcript(self, transcript):
+        norm = normalize_text(transcript)
+
+        if not transcript or any(h in norm for h in HALLUCINATIONS):
+            self.set_state("LISTENING")
+            return
+
+        self.last_transcript = transcript
+        self.last_activity_time = time.time()
+        self.broadcast_event("transcript", {"text": transcript, "role": "user"})
+
+        self.set_state("PROCESSING")
+
+        # Direct Stop / Silence trigger
+        if is_stop_command(transcript):
+            logger.info(f"[VoiceEngine] Comando de silencio recibido: '{transcript}'")
+            self.stop_speaking(interrupted=True)
+            ack = "En silencio, señor Santiago."
+            self.broadcast_event("response", {"text": ack, "role": "assistant"})
+            self.set_state("LISTENING")
+            return
+
+        # Direct Sleep trigger
+        if any(trig in norm for trig in SLEEP_TRIGGERS):
+            logger.info(f"[VoiceEngine] Modo reposo recibido: '{transcript}'")
+            self.pause()
+            ack = "Entendido, Santiago. Quedo en pausa."
+            self.broadcast_event("response", {"text": ack, "role": "assistant"})
+            self.speak(ack)
+            return
+
+        # Wake word or direct command
+        cmd = extract_command(transcript) if contains_wake_word(transcript) else transcript
+        if not cmd:
+            greeting = "¿Sí, Santiago? Le escucho atentamente."
+            self.set_state("RESPONSE_READY")
+            self.broadcast_event("response", {"text": greeting, "role": "assistant"})
+            self.speak(greeting)
+            return
+
+        self._execute_user_command(cmd)
 
     def _execute_user_command(self, text: str):
         """Sends command to Hermes AI Orchestrator enforcing single-voice sequencing."""
@@ -584,43 +619,48 @@ class VoiceEngine:
                 from app.services.hermes_orchestrator import hermes_orchestrator
                 res = asyncio.run(hermes_orchestrator.route_and_execute(prompt=text, modality="voice"))
 
-                # Ensure token wasn't canceled during reasoning
-                if self.current_execution_token != token:
-                    logger.info("[VoiceEngine] Respuesta descartada por token obsoleto o interrupción.")
-                    return
+                with self._lifecycle_lock:
+                    # Ensure token wasn't canceled during reasoning
+                    if self.current_execution_token != token:
+                        logger.info("[VoiceEngine] Respuesta descartada por token obsoleto o interrupción.")
+                        return
 
-                # Enter RESPONSE_READY once Hermes completes
-                self.set_state("RESPONSE_READY", details={"token": token})
-                response_text = res.get("text", "")
-                executed_tools = res.get("executedTools", [])
+                    # Enter RESPONSE_READY once Hermes completes
+                    self.set_state("RESPONSE_READY", details={"token": token})
+                    response_text = res.get("text", "")
+                    executed_tools = res.get("executedTools", [])
 
-                logger.info("[VoiceEngine] Respuesta lista para reproducción.")
-                self.broadcast_event("response", {
-                    "text": response_text,
-                    "agent": res.get("agent", "hermes"),
-                    "executedTools": executed_tools,
-                    "confirmations": res.get("confirmations", []),
-                    "role": "assistant",
-                    "token": token
-                })
+                    logger.info("[VoiceEngine] Respuesta lista para reproducción.")
+                    self.broadcast_event("response", {
+                        "text": response_text,
+                        "agent": res.get("agent", "hermes"),
+                        "executedTools": executed_tools,
+                        "confirmations": res.get("confirmations", []),
+                        "role": "assistant",
+                        "token": token
+                    })
 
-                if any(t.get("name") == "stop_speaking" for t in executed_tools):
-                    self.stop_speaking()
-                    self.set_state("LISTENING")
-                    return
+                    if any(t.get("name") == "stop_speaking" for t in executed_tools):
+                        self.stop_speaking()
+                        self.set_state("LISTENING")
+                        return
 
-                # Speak single response through LisethAudioManager
-                self.speak(response_text, token=token)
+                    # Speak single response through LisethAudioManager
+                    self.speak(response_text, token=token)
 
             except Exception as e:
-                logger.error(f"[VoiceEngine] Error en orquestación Hermes: {e}", exc_info=True)
-                err_msg = "Disculpe, Santiago, hubo un inconveniente al coordinar la respuesta."
-                self.set_state("RESPONSE_READY", details={"token": token})
-                self.broadcast_event("response", {"text": err_msg, "role": "assistant", "token": token})
-                self.speak(err_msg, token=token)
+                with self._lifecycle_lock:
+                    if self.current_execution_token != token:
+                        return
+                    logger.error(f"[VoiceEngine] Error en orquestación Hermes: {e}", exc_info=True)
+                    err_msg = "Disculpe, Santiago, hubo un inconveniente al coordinar la respuesta."
+                    self.set_state("RESPONSE_READY", details={"token": token})
+                    self.broadcast_event("response", {"text": err_msg, "role": "assistant", "token": token})
+                    self.speak(err_msg, token=token)
             finally:
-                if self.current_execution_token in (None, token):
-                    self.is_thinking = False
+                with self._lifecycle_lock:
+                    if self.current_execution_token in (None, token):
+                        self.is_thinking = False
 
         threading.Thread(target=run_async, daemon=True).start()
 

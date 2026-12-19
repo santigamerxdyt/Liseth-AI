@@ -387,25 +387,18 @@ def media_stop():
 
 def spotify_play(query: str = "") -> str:
     """Launches Spotify URI or searches a track directly."""
+    import os
     import urllib.parse
     q = (query or "").strip()
-    if q:
-        enc = urllib.parse.quote(q)
+    uri = "spotify:search:" + urllib.parse.quote(q, safe="") if q else "spotify:"
+    try:
         if _OS == "Windows":
-            os.system(f'start spotify:search:"{q}"')
-        elif _OS == "Darwin":
-            os.system(f'open "spotify:search:{enc}"')
+            os.startfile(uri)
         else:
-            os.system(f'xdg-open "spotify:search:{enc}"')
-        return f"Buscando y reproduciendo '{q}' en Spotify, señor Santiago."
-    else:
-        if _OS == "Windows":
-            os.system("start spotify:")
-        elif _OS == "Darwin":
-            os.system("open -a Spotify")
-        else:
-            os.system("spotify &")
-        return "Spotify abierto exitosamente, señor Santiago."
+            subprocess.run(["open" if _OS == "Darwin" else "xdg-open", uri], check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return "No se pudo abrir Spotify. Comprueba la aplicación instalada."
+    return f"Envié la búsqueda de «{q}» a Spotify." if q else "Solicité abrir Spotify."
 
 def refresh_page():
     if _OS == "Darwin": pyautogui.hotkey("command", "r")

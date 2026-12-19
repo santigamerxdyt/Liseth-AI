@@ -46,7 +46,7 @@ def _detect_type(path: Path) -> str:
     image_exts = {"jpg", "jpeg", "png", "gif", "webp", "bmp", "tiff", "svg", "ico"}
     video_exts = {"mp4", "avi", "mov", "mkv", "wmv", "flv", "webm", "m4v", "3gp"}
     audio_exts = {"mp3", "wav", "ogg", "m4a", "aac", "flac", "wma", "opus"}
-    code_exts  = {"py", "js", "ts", "jsx", "tsx", "html", "css", "java", "c",
+    code_exts  = {"py", "js", "mjs", "cjs", "ts", "jsx", "tsx", "html", "htm", "css", "java", "c",
                   "cpp", "cs", "go", "rs", "rb", "php", "swift", "kt", "sh",
                   "bash", "ps1", "lua", "r", "m", "sql"}
     config_exts = {"toml", "ini", "cfg", "conf", "properties"}
@@ -194,23 +194,9 @@ def _process_image(path: Path, action: str, params: dict, speak=None) -> str:
 def _process_pdf(path: Path, action: str, params: dict, speak=None) -> str:
     action = action or "summarize"
 
-    def _extract_pdf_text(max_chars=50000) -> str:
-        text = ""
-        try:
-            import pdfplumber
-            with pdfplumber.open(path) as pdf:
-                for page in pdf.pages:
-                    text += (page.extract_text() or "") + "\n"
-        except ImportError:
-            try:
-                import pypdf
-                with open(path, "rb") as f:
-                    reader = pypdf.PdfReader(f)
-                    for page in reader.pages:
-                        text += (page.extract_text() or "") + "\n"
-            except ImportError:
-                return ""
-        return text[:max_chars]
+    def _extract_pdf_text(max_chars=50000):
+        from app.services.document_tools import extract_local
+        return extract_local(path)[:max_chars]
 
     if action in ("summarize", "extract_text", "translate_hint", "analyze", "reformat"):
         text = _extract_pdf_text()
@@ -874,6 +860,25 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
     if player:
         player.write_log(log_msg)
 
+    if action == "replace_text" or (action in {"ocr", "extract_text", "read"} and
+                                    file_type in {"pdf", "image"}) or (
+            path.suffix.lower() in {".xls", ".ppt", ".doc"} and action == "extract_text"):
+        from app.services.document_tools import process_copy, write_verified
+        try:
+            editing = action == "replace_text"
+            ext, data = process_copy(path, "replace_text" if editing else "extract_text",
+                                     params.get("target", ""), params.get("replacement", ""))
+            out = _output_path(path, "editado" if editing else "texto", ext)
+            write_verified(out, data)
+            return f"Copia guardada y verificada en {out.name}."
+        except FileExistsError:
+            return "Ya existe la copia. Se conservan ambos archivos."
+        except ValueError as exc:
+            return str(exc)
+        except Exception:
+            return "No se pudo crear la copia del documento."
+    if path.suffix.lower() == ".xls" and action in {"stats", "convert", "to_excel", "to_csv"}:
+        return _process_data(path, "excel", action, params, speak)
     if path.suffix.lower() in {".xls", ".ppt", ".doc"}:
         return "Formato Office antiguo. Guarde una copia como XLSX, PPTX o DOCX."
     if file_type == "unknown":

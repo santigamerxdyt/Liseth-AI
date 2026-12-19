@@ -13,12 +13,12 @@ import ast
 import json
 import logging
 import os
-import py_compile
+import importlib
 import re
 import shutil
 import subprocess
 import sys
-import time
+import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -36,6 +36,8 @@ IGNORED_DIRS = {
 LANGUAGE_EXTENSIONS = {
     ".py": "Python",
     ".js": "JavaScript",
+    ".mjs": "JavaScript",
+    ".cjs": "JavaScript",
     ".ts": "TypeScript",
     ".tsx": "TypeScript",
     ".jsx": "JavaScript",
@@ -47,6 +49,29 @@ LANGUAGE_EXTENSIONS = {
     ".sql": "SQL",
     ".md": "Markdown",
 }
+
+
+def _web_issues(content, ext):
+    from tree_sitter import Language, Parser
+    language = {".tsx": "typescript", ".ts": "typescript", ".css": "css",
+                ".html": "html", ".htm": "html"}.get(ext, "javascript")
+    grammar = importlib.import_module("tree_sitter_" + language)
+    entry = {".ts": "language_typescript", ".tsx": "language_tsx"}.get(ext, "language")
+    root = Parser(Language(getattr(grammar, entry)())).parse(content.encode("utf-8")).root_node
+    stack = [root]
+    while stack:
+        node = stack.pop()
+        if language == "html" and node.type == "erroneous_end_tag":
+            yield {"severity": "error", "line": node.start_point.row + 1, "column": node.start_point.column + 1,
+                   "message": "Etiqueta de cierre HTML inesperada o mal emparejada."}
+            continue
+        if language != "html" and not node.has_error:
+            continue
+        if node.is_error or node.is_missing:
+            yield {"severity": "error", "line": node.start_point.row + 1, "column": node.start_point.column + 1,
+                   "message": f"Falta {node.type}" if node.is_missing else f"Error de sintaxis de {language}."}
+        else:
+            stack.extend(reversed(node.children))
 
 
 class CodeAnalyzerService:
@@ -67,12 +92,26 @@ class CodeAnalyzerService:
         total_lines = 0
 
         for dirpath, dirnames, filenames in os.walk(root):
-            dirnames[:] = [d for d in dirnames if d not in IGNORED_DIRS and not d.startswith(".")]
+            allowed = []
+            for d in dirnames:
+                if d in IGNORED_DIRS or d.startswith("."):
+                    continue
+                try:
+                    if workspace_path(Path(dirpath) / d).is_relative_to(root):
+                        allowed.append(d)
+                except PermissionError:
+                    continue
+            dirnames[:] = allowed
             for fname in filenames:
                 fpath = Path(dirpath) / fname
                 ext = fpath.suffix.lower()
                 lang = LANGUAGE_EXTENSIONS.get(ext)
                 if not lang:
+                    continue
+                try:
+                    if fpath.is_symlink() or not workspace_path(fpath).is_relative_to(root):
+                        continue
+                except PermissionError:
                     continue
                 total_files += 1
                 lang_counts[lang] += 1
@@ -80,7 +119,8 @@ class CodeAnalyzerService:
                     python_files.append(fpath)
                 if total_files <= 300:
                     try:
-                        total_lines += sum(1 for _ in fpath.open("r", encoding="utf-8", errors="ignore"))
+                        with fpath.open("r", encoding="utf-8", errors="ignore") as stream:
+                            total_lines += sum(1 for _ in stream)
                     except OSError:
                         pass
                 if total_files >= max_files:
@@ -126,14 +166,20 @@ class CodeAnalyzerService:
         if not path.exists() or not path.is_file():
             raise FileNotFoundError(f"Archivo no encontrado: {file_path}")
 
+        return self._analyze(path, path.read_text(encoding="utf-8-sig", errors="replace"))
+
+    def _analyze(self, path, content):
         ext = path.suffix.lower()
-        content = path.read_text(encoding="utf-8", errors="replace")
         issues: List[Dict[str, Any]] = []
 
         if ext == ".py":
             try:
-                ast.parse(content, filename=str(path))
-                py_compile.compile(str(path), doraise=True)
+                from pyflakes.checker import Checker
+                tree = ast.parse(content, filename=str(path))
+                compile(tree, str(path), "exec")
+                for message in Checker(tree, filename=str(path)).messages[:50]:
+                    issues.append({"severity": "warning", "line": message.lineno, "column": message.col + 1,
+                                   "message": message.message % message.message_args})
             except SyntaxError as exc:
                 issues.append({
                     "severity": "error",
@@ -141,8 +187,6 @@ class CodeAnalyzerService:
                     "column": exc.offset or 1,
                     "message": str(exc.msg),
                 })
-            except py_compile.PyCompileError as exc:
-                issues.append({"severity": "error", "line": 1, "column": 1, "message": str(exc)})
         elif ext == ".json":
             try:
                 json.loads(content)
@@ -160,18 +204,11 @@ class CodeAnalyzerService:
             except Exception as exc:
                 line = getattr(getattr(exc, "problem_mark", None), "line", 0) + 1
                 issues.append({"severity": "error", "line": line, "message": str(exc)})
-        elif ext in (".js", ".jsx", ".ts", ".tsx", ".css"):
-            opens = content.count("{")
-            closes = content.count("}")
-            if opens != closes:
-                issues.append({
-                    "severity": "warning",
-                    "line": 1,
-                    "message": f"Posible desbalance de llaves: '{{'={opens}, '}}'={closes}.",
-                })
-        elif ext in (".html", ".htm"):
-            if "<html" in content.lower() and "</html>" not in content.lower():
-                issues.append({"severity": "warning", "line": 1, "message": "Falta etiqueta de cierre </html>."})
+        elif ext in (".js", ".jsx", ".cjs", ".mjs", ".ts", ".tsx", ".css", ".html", ".htm"):
+            from itertools import islice
+            issues.extend(islice(_web_issues(content, ext), 50))
+        else:
+            issues.append({"severity": "error", "line": 1, "message": f"Sin analizador para {ext}."})
 
         return {
             "ok": len([i for i in issues if i["severity"] == "error"]) == 0,
@@ -246,7 +283,11 @@ class CodeAnalyzerService:
         if not target:
             raise ValueError("El texto objetivo 'target' no puede estar vacío.")
 
-        original = path.read_text(encoding="utf-8")
+        original_bytes = path.read_bytes()
+        original = original_bytes.decode("utf-8-sig")
+        if "\r\n" in original:
+            target = target.replace("\r\n", "\n").replace("\n", "\r\n")
+            replacement = replacement.replace("\r\n", "\n").replace("\n", "\r\n")
         count = original.count(target)
         if count == 0:
             return {"ok": False, "applied": False, "error": "El bloque 'target' no coincide con el archivo actual."}
@@ -260,16 +301,13 @@ class CodeAnalyzerService:
         backup_path: Optional[Path] = None
         if create_backup:
             self._backup_dir.mkdir(parents=True, exist_ok=True)
-            ts = int(time.time() * 1000)
+            ts = uuid.uuid4().hex
             backup_path = self._backup_dir / f"{path.name}.{ts}.bak"
             shutil.copy2(path, backup_path)
 
         updated = original.replace(target, replacement, 1)
-        path.write_text(updated, encoding="utf-8")
-
-        syntax = self.check_syntax(str(path))
+        syntax = self._analyze(path, updated)
         if not syntax["ok"]:
-            path.write_text(original, encoding="utf-8")
             return {
                 "ok": False,
                 "applied": False,
@@ -279,6 +317,11 @@ class CodeAnalyzerService:
                 "syntax_issues": syntax["issues"],
             }
 
+        if path.read_bytes() != original_bytes:
+            raise ValueError("El archivo cambió mientras se comprobaba la edición.")
+        from app.services.document_tools import write_verified
+        encoding = "utf-8-sig" if original_bytes.startswith(b"\xef\xbb\xbf") else "utf-8"
+        write_verified(path, updated.encode(encoding), overwrite=True)
         return {
             "ok": True,
             "applied": True,

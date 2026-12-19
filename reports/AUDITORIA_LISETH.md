@@ -155,6 +155,27 @@ El motor de voz nativo ahora abre la entrada predeterminada de Windows por WASAP
 
 Después del ajuste pasaron **30 pruebas automatizadas de voz**, incluidas la selección de entrada, la liberación del flujo tras un fallo y la conservación de la selección manual. La toma de 15,04 s fue la comprobación con voz humana.
 
+### Conversación, interrupción y regreso a la escucha · 18 de diciembre
+
+La primera prueba de conversación con la entrada Realtek duró 21,01 segundos. El detector registró actividad cuatro veces, pero Vosk no obtuvo una petición. El micrófono se cerró sin iniciar la reproducción. Las comprobaciones físicas anteriores demuestran por separado la entrada de tres palabras y la salida audible.
+
+Las pruebas posteriores sustituyeron el micrófono por muestras de voz sintética entregadas a velocidad real y usaron un mezclador con salida silenciosa. Funcionaron el reconocimiento local con Vosk, el procesamiento de la consulta con Hermes y Qwen, la síntesis de Windows y la reproducción con Pygame. Se verificaron los siguientes resultados.
+
+| Paso | Resultado observado |
+|---|---|
+| Pedir un cuento corto sobre un gato | El motor reconoció la consulta e inició la primera respuesta. |
+| Decir «Liseth, silencio» durante el cuento | Se canceló la reproducción en curso y el motor volvió a escuchar sin reabrir el micrófono. |
+| Preguntar por la capital de Francia y pedir solo el nombre | Una pausa interna de 0,77 segundos se conservó dentro de la pregunta. La respuesta «París» terminó de reproducirse sin duplicados. |
+| Finalizar la sesión | Se cerró la única entrada y se comprobó que no quedaba reproducción activa. |
+
+El detector conserva hasta 192 ms anteriores al inicio de la voz y mide las pausas por muestras. El filtro de eco usa el WAV local en memoria mientras se reproduce. En pruebas con ruido y copias retardadas del cuento al 7 %, 13 %, 20 % y 30 % de amplitud se reconoció «silencio» en las cuatro mezclas. El cuento por sí solo no produjo una orden. Estos porcentajes describen mezclas digitales de prueba. Queda sin medir el eco real de la habitación con una persona hablando a la vez que Liseth.
+
+En la prueba completa, el simulador devolvió al micrófono el 20 % de la amplitud del cuento con un retraso de 128 ms y ruido de fondo. Solo volvió a la entrada el audio que había llegado al mezclador. El filtro deja de usar la referencia al terminar la reproducción. El audio comprimido sin referencia WAV no recibe esta reducción de eco.
+
+En Edge se usó el servidor local con un perfil temporal. El panel mostró una sola copia de la pregunta y de la respuesta. Se verificó que **Interrumpir** corta la reproducción y mantiene el micrófono disponible, que **Terminar conversación** cierra la entrada y que salir de la página que inició la sesión también la cierra. La prueba usó una entrada simulada y una salida silenciosa.
+
+La prueba reproducible de conversación figura en `test/test_runtime_local.py`. La del panel figura en `test/test_voice_panel.py`. Los comandos de ambas están en el [README](../README.md#conversación-por-voz).
+
 ### Revisión de los 13 módulos históricos
 
 | Módulo de pruebas | Casos | Comprobación |
@@ -211,7 +232,7 @@ El primer arranque crea `.env` desde el ejemplo si hace falta. Conserva la clave
 Para repetir la regresión ampliada en una copia temporal, ejecuta `.\.venv\Scripts\python tools\verify_local.py --extended`. Las integraciones remotas requieren comprobaciones separadas.
 
 1. **Chat.** Selecciona «Qwen local» en el HUD para fijar la conversación al modelo instalado. El modo automático puede acudir a proveedores configurados según la consulta. `LISETH_LOCAL_CHAT=false` desactiva el motor de CPU.
-2. **Voz.** Elige Windows en el selector, permite el micrófono al pulsar el botón y concede tiempo al primer reconocimiento. La transcripción remota es opcional. La captura funciona en localhost.
+2. Para conversar, abre **Centro de Control → Voz & Mic → Iniciar conversación**. Di «Liseth, silencio» o pulsa **Interrumpir** para cortar una respuesta. **Terminar conversación** cierra la captura. El micrófono del chat permite dictar un solo mensaje cuando la conversación está cerrada. La opción de transcripción remota del dictado es independiente.
 3. **Memoria.** Escribe el nombre del proyecto en el panel de memoria antes de guardar una nota o conversar sobre él. El historial de conversación se controla por separado.
 4. **Archivos.** Abre el visor, selecciona la pestaña de archivos y despliega «Crear documento». Introduce nombre con extensión y contenido. Para reemplazar un archivo existente, marca la casilla correspondiente. Los documentos creados quedan en `archivos_creados`.
 5. **Directorios externos.** Para autorizar carpetas adicionales en Windows, utiliza rutas absolutas separadas por punto y coma en `LISETH_WORKSPACE_ROOTS`. El panel de aprobación muestra la operación sensible antes de ejecutarla.
@@ -224,7 +245,7 @@ Comprueba `/health` para la disponibilidad HTTP y `/api/system/diagnostics` para
 
 ## 17. Próximas comprobaciones prioritarias
 
-1. Medir una conversación con silencio, interrupciones y ruido. Comprobar la reanudación tras suspender Windows.
+1. Medir una conversación física con eco e interrupciones en la habitación. Comprobar la reanudación tras suspender Windows.
 2. Ejecutar 24 horas con la carga de trabajo habitual y observar memoria, hilos, trabajos, reconexión y cierre de los procesos del modelo.
 3. Revisar las cuentas de Groq y Claude y repetir la sonda sintética. Comparar Gemini con Qwen usando ejemplos de trabajo autorizados.
 4. Priorizar las herramientas que realmente se usarán y añadir una prueba de extremo a extremo por herramienta, incluyendo confirmación, fallo y efecto verificable. Consolidar las tres copias de la interfaz al disponer de una prueba común para ambos servidores.

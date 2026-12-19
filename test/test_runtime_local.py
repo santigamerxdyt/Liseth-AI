@@ -188,6 +188,7 @@ def test_voice_conversation_interrupt_and_resume(local, monkeypatch):
     """Exercise both turns at microphone speed, replacing only the physical devices."""
     if os.name != "nt" or not all(os.getenv(k) for k in ("LISETH_VOSK_MODEL", "LISETH_TEST_CHAT_DIR")):
         pytest.skip("Requiere Windows, Vosk y Qwen locales.")
+    from functools import partial
     import queue
     import time
     from unittest.mock import MagicMock
@@ -197,13 +198,19 @@ def test_voice_conversation_interrupt_and_resume(local, monkeypatch):
     import speech_recognition as sr
     from app.services.audio_manager import audio_manager
     from app.services.brain_router import brain_router
+    from app.services.hermes_orchestrator import hermes_orchestrator
+    from app.services.local_chat import local_chat
     from app.services.local_speech import synthesize_windows
     from app.services.microphone_manager import CHUNK, RATE
-    from app.services.voice_engine import voice_engine
+    from app.services.voice_engine import normalize_text, voice_engine
 
     monkeypatch.setenv("LISETH_LOCAL_CHAT_DIR", os.environ["LISETH_TEST_CHAT_DIR"])
     monkeypatch.setenv("SDL_AUDIODRIVER", "dummy")
     monkeypatch.setattr(brain_router, "forced_brain", "qwen-local")
+    monkeypatch.setattr(hermes_orchestrator, "route_and_execute", partial(
+        hermes_orchestrator.route_and_execute, user_id="qa_voz", session_id="qa_conversacion"
+    ))
+    local_chat.ensure_server()
     stream = MagicMock()
     monkeypatch.setattr("sounddevice.InputStream", stream)
     started = queue.Queue()
@@ -211,19 +218,34 @@ def test_voice_conversation_interrupt_and_resume(local, monkeypatch):
     monkeypatch.setattr(audio_manager, "_on_start_callbacks", [*audio_manager._on_start_callbacks, started.put])
     monkeypatch.setattr(audio_manager, "_on_end_callbacks", [*audio_manager._on_end_callbacks, ended.put])
 
-    def speak_into_stream(phrase):
+    def speak_into_stream(phrase, playback=None):
         with sr.AudioFile(io.BytesIO(phrase)) as source:
             pcm = sr.Recognizer().record(source).get_raw_data(convert_rate=RATE, convert_width=2)
         signal = np.frombuffer(pcm, dtype="<i2")
-        signal = np.pad(signal, (3 * CHUNK, 13 * CHUNK + (-len(signal)) % CHUNK))
+        lead = 15 if playback is not None else 3
+        signal = np.pad(signal, (lead * CHUNK, 16 * CHUNK + (-len(signal)) % CHUNK))
+        # Only audio actually sent to the mixer returns to the microphone.
+        # Two queued frames model the last 128 ms of echo after a successful stop.
+        from collections import deque
+        reflections = deque([np.zeros(CHUNK), np.zeros(CHUNK)])
+        noise = np.random.default_rng(52)
         callback = stream.call_args.kwargs["callback"]
-        for frame in signal.reshape(-1, CHUNK, 1):
-            callback(frame, CHUNK, None, None)
+        for offset in range(0, len(signal), CHUNK):
+            frame = signal[offset:offset + CHUNK]
+            if playback is not None:
+                block = np.zeros(CHUNK)
+                if audio_manager.is_playing():
+                    samples = playback[offset:offset + CHUNK]
+                    block[:len(samples)] = .2 * samples
+                reflections.append(block)
+                mixed = frame + reflections.popleft() + noise.normal(0, 45, CHUNK)
+                frame = np.clip(mixed, -32768, 32767).astype("<i2")
+            callback(frame[:, None], CHUNK, None, None)
             time.sleep(CHUNK / RATE)
 
     story, silence, question = [
         synthesize_windows(phrase, "+6%", "+4Hz") for phrase in (
-            "Cuéntame un cuento sobre un gato.",
+            "Cuéntame un cuento corto sobre un gato en dos frases.",
             "Liseth, silencio.",
             "¿Cuál es la capital de Francia? Responde solo con el nombre.",
         )
@@ -235,17 +257,21 @@ def test_voice_conversation_interrupt_and_resume(local, monkeypatch):
         assert "gato" in voice_engine.last_transcript.lower()
         assert brain_router.active_brain == "qwen-local"
         assert pygame.mixer.music.get_busy() and voice_engine.is_speaking
-        speak_into_stream(silence)
+        assert audio_manager.echo_reference is not None
+        speak_into_stream(silence, audio_manager.echo_reference.samples)
         cut = ended.get(timeout=5)
         assert cut["playback_id"] == first["playback_id"] and cut["interrupted"]
+        assert audio_manager.echo_reference is None
         assert not pygame.mixer.music.get_busy()
         time.sleep(.5)  # Allow the engine's post-playback echo window to expire.
         assert voice_engine.state == "LISTENING"
         speak_into_stream(question)
         second = started.get(timeout=40)
         assert "francia" in voice_engine.last_transcript.lower()
+        assert "nombre" in voice_engine.last_transcript.lower()
+        assert brain_router.active_brain == "qwen-local"
         assert second["turn_id"] != first["turn_id"]
-        assert "parís" in second["text"].casefold()
+        assert "paris" in normalize_text(second["text"])
         finish = ended.get(timeout=25)
         assert finish["playback_id"] == second["playback_id"] and not finish["interrupted"]
         assert not finish.get("error") and started.empty() and ended.empty()

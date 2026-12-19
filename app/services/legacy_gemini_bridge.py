@@ -45,7 +45,7 @@ class _LegacyGeminiBridge:
                 resp = client.models.generate_content(**kwargs)
                 return SimpleNamespace(text=getattr(resp, "text", "") or "")
         except Exception as exc:
-            logger.warning(f"[LegacyGeminiBridge] Fallo llamando a Gemini ({type(exc).__name__}): {exc}")
+            logger.warning("[LegacyGeminiBridge] Fallo llamando a Gemini (%s)", type(exc).__name__)
             return None
 
 

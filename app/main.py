@@ -30,6 +30,7 @@ from app.routers.suite_router import router as suite_router
 from app.routers.saas_router import router as saas_router
 from app.routers.memory_router import router as memory_router
 from app.routers.code_router import router as code_router
+from app.routers.autonomous_router import router as autonomous_router
 
 
 # Setup logger with automatic secret/token redaction filter (CWE-532 protection)
@@ -132,6 +133,16 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.error(f"Error iniciando bot bidireccional de Telegram: {e}", exc_info=True)
 
+    # 6. Initialize LISETH 3.0 Autonomous Core (always recover persisted tasks; loop only when BACKGROUND_ENABLED)
+    try:
+        from app.autonomous.core import autonomous_core
+        if settings.BACKGROUND_ENABLED:
+            autonomous_core.start()
+        else:
+            autonomous_core.scheduler.recover_after_restart()
+    except Exception as e:
+        logger.error(f"Error iniciando Autonomous Core: {e}", exc_info=True)
+
     try:
         yield
     finally:
@@ -139,6 +150,11 @@ async def lifespan(app: FastAPI):
         background_worker.shutdown()
         # Shutdown
         logger.info("Cerrando motor de voz, centinela autónomo y conexiones...")
+        try:
+            from app.autonomous.core import autonomous_core
+            autonomous_core.stop()
+        except Exception:
+            pass
         try:
             from app.services.telegram_service import telegram_service
             telegram_service.stop()
@@ -150,6 +166,11 @@ async def lifespan(app: FastAPI):
         except Exception:
             pass
         voice_engine.stop()
+        try:
+            from app.services.ego_browser_service import ego_browser_service
+            await asyncio.to_thread(ego_browser_service.shutdown)
+        except Exception:
+            logger.warning("No se pudo cerrar el navegador de pruebas de Liseth.")
         try:
             from app.services.audio_manager import audio_manager
             audio_manager.shutdown()
@@ -241,7 +262,7 @@ HOST_ONLY_PREFIXES = (
     "/api/voice", "/api/system", "/api/audit", "/api/google", "/api/scheduler",
     "/api/notifications", "/api/credentials", "/api/nfc", "/api/suite",
     "/api/config", "/api/history", "/api/brain/soul", "/api/brain/memories",
-    "/api/memory", "/api/personality", "/api/code",
+    "/api/memory", "/api/personality", "/api/code", "/api/autonomous",
 )
 HOST_OWNER_ONLY_API_PATHS = {"/api/brain/switch", "/api/brain/force", "/api/brain/test-models"}
 
@@ -322,6 +343,7 @@ app.include_router(suite_router)
 app.include_router(saas_router)
 app.include_router(memory_router)
 app.include_router(code_router)
+app.include_router(autonomous_router)
 
 
 
@@ -329,6 +351,11 @@ app.include_router(code_router)
 @app.get("/access-mode.js", include_in_schema=False)
 async def access_mode_script():
     return FileResponse(BASE_DIR / "access-mode.js", media_type="application/javascript", headers={"Cache-Control": "no-store"})
+
+
+@app.get("/static/index.html", include_in_schema=False)
+async def static_liseth_index():
+    return await serve_index()
 
 
 # Mount Static Files

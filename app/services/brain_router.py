@@ -1466,7 +1466,7 @@ class BrainRouter:
             else:
                 err_text = resp.text
                 if "credit balance is too low" in err_text.lower():
-                    raise RuntimeError("Anthropic Claude: El saldo de créditos de su cuenta es insuficiente ($0). Requiere recargar créditos en console.anthropic.com.")
+                    raise RuntimeError("Claude informó saldo insuficiente.")
                 elif resp.status_code == 401:
                     raise RuntimeError("Anthropic Claude: Clave de API inválida o no autorizada (401).")
                 last_err = f"HTTP {resp.status_code}"
@@ -1800,9 +1800,16 @@ class BrainRouter:
                         self._provider_failures.pop(next(iter(self._provider_failures)))
                     failures = min(failures + 1, 6)
                     delay = 0 if failures == 1 else min(120, 5 * 2 ** (failures - 2))
-                    self._provider_failures[scope] = failures, time.monotonic() + delay
                     status = getattr(getattr(exc, "response", None), "status_code", None)
-                    reason = f"{name} HTTP {status}" if status else f"{name} ({type(exc).__name__})"
+                    if status in (401, 403) or "HTTP 401" in str(exc) or "(401)" in str(exc):
+                        reason = f"{name} rechazó la credencial"
+                        delay = 900
+                    elif "saldo insuficiente" in str(exc).lower():
+                        reason = f"{name} sin saldo disponible"
+                        delay = 900
+                    else:
+                        reason = f"{name} HTTP {status}" if status else f"{name} ({type(exc).__name__})"
+                    self._provider_failures[scope] = failures, time.monotonic() + delay
                     failover_errors.append(reason)
                     logger.warning("Proveedor no disponible: %s", reason)
 

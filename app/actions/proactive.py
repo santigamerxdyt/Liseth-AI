@@ -63,6 +63,11 @@ class ProactiveEngine:
         except Exception:
             mem_str = str(memory) if memory else "(no stored user data)"
 
+        now = datetime.now().astimezone()
+        time_str = now.strftime("%H:%M %Z")
+        period = ("night" if now.hour < 6 else "morning" if now.hour < 12
+                  else "afternoon" if now.hour < 18 else "evening")
+        mem_str = str(mem_str)
         # Rotating context focus (cycles every trigger)
         focus_index = self._rotation % 3
         if focus_index == 0:

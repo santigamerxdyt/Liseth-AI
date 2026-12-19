@@ -23,6 +23,34 @@ logger = logging.getLogger("jarvis.action_dispatcher")
 # Gemini Function Declarations for Tool Calling
 SYSTEM_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     {
+        "name": "file_processor",
+        "description": "Procesa un archivo autorizado. OCR local de imágenes y PDF, edición por copia de DOCX o PPTX y verificación de código. Usa replace_text para sustituir un fragmento único sin perder el diseño.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "file_path": {"type": "STRING", "description": "Ruta del archivo seleccionado por el usuario."},
+                "action": {"type": "STRING", "description": "ocr, extract_text, replace_text, syntax, info, stats, validate, convert o transcribe."},
+                "target": {"type": "STRING", "description": "Texto original exacto."},
+                "replacement": {"type": "STRING", "description": "Nuevo texto."},
+                "format": {"type": "STRING", "description": "Formato solicitado para conversión."},
+            },
+            "required": ["file_path", "action"],
+        },
+    },
+    {
+        "name": "code_analyzer",
+        "description": "Comprueba sintaxis, analiza errores o describe la arquitectura de un proyecto autorizado.",
+        "parameters": {
+            "type": "OBJECT",
+            "properties": {
+                "file_path": {"type": "STRING"},
+                "action": {"type": "STRING", "enum": ["syntax", "traceback", "architecture"]},
+                "traceback": {"type": "STRING"},
+            },
+            "required": ["action"],
+        },
+    },
+    {
         "name": "open_app",
         "description": (
             "Opens any application or program on the user's computer. "
@@ -1521,8 +1549,12 @@ class ActionDispatcher:
         serialized = json.dumps(args, ensure_ascii=False, allow_nan=False)
         if len(serialized) > 8000:
             return "La operación es demasiado extensa para revisarla en el cuadro de confirmación."
-        if name == "file_processor" and args.get("action") in {"run", "extract"}:
-            return "Para extraer archivos o ejecutar código, usa la herramienta local correspondiente."
+        if name == "file_processor" and str(args.get("action", "")).strip().lower() not in {
+            "ocr", "extract_text", "replace_text", "syntax", "info", "stats", "validate", "convert", "transcribe"
+        }:
+            return "Esa operación de archivo no está disponible desde el chat."
+        if name == "code_analyzer" and args.get("action") not in {"syntax", "traceback", "architecture"}:
+            return "Esa operación de código no está disponible desde el chat."
         audit_manager.register_handler("assistant_tool", self._execute_approved_tool)
         tier_prefix = "[ACCIÓN DESTRUCTIVA] " if perm_level == "destructive" else f"[{perm_level.upper()}] "
         reason = f"{tier_prefix}Ejecutar {name} con estos parámetros en tu equipo: {serialized}"
@@ -1541,6 +1573,9 @@ class ActionDispatcher:
         result = await self.execute_tool(payload["name"], payload["args"])
         if not result or result.startswith("Error ejecutando"):
             raise RuntimeError(result or "La herramienta no devolvió ningún resultado.")
+        if payload["name"] == "file_processor" and payload["args"].get("action") in {"replace_text", "ocr"}:
+            if not result.startswith("Copia guardada y verificada"):
+                raise RuntimeError(result)
         return result
 
     async def execute_tool(self, name: str, args: Dict[str, Any]) -> str:

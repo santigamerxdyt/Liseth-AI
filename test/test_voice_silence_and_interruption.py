@@ -92,6 +92,7 @@ def test_voice_engine_stop_speaking_method():
     ("silencio", "actual", True),
     ("Liseth, silencio", "anterior", False),
     ("necesito silencio para leer", "actual", False),
+    ("en la historia le pidió a Liseth silencio", "actual", False),
 ])
 def test_spoken_interruption_only_stops_current_answer(monkeypatch, words, active_turn, should_stop):
     import importlib
@@ -125,6 +126,81 @@ def test_api_voice_stop_endpoint():
     assert data.get("ok") is True
     assert data.get("stopped") is True
     assert voice_engine.is_speaking is False
+
+
+def test_interrupt_button_preserves_microphone(simulated_voice_io):
+    assert client.post("/api/voice/state", json={"state": "LISTENING"}).json()["isRunning"]
+    voice_engine.current_execution_token = "pensando"
+    voice_engine.is_thinking = True
+    voice_engine.set_state("THINKING")
+    stopped = client.post("/api/voice/stop").json()
+    assert stopped["state"] == "LISTENING" and stopped["isRunning"]
+    assert not stopped["isThinking"] and not stopped["isSpeaking"]
+    assert voice_engine.current_execution_token is None
+    simulated_voice_io.return_value.close.assert_not_called()
+    assert not client.post("/api/voice/state", json={"state": "IDLE"}).json()["isRunning"]
+    simulated_voice_io.return_value.close.assert_called_once()
+
+
+def test_delayed_echo_preserves_overlapping_speech():
+    from app.services.playback_echo import PlaybackReference
+    rng = np.random.default_rng(42)
+    reference = rng.integers(-9000, 9000, size=16000, dtype=np.int16)
+    echo = PlaybackReference(reference)
+    echo.started -= .2
+    reflected = reference[512:2560] // 4
+    assert np.max(np.abs(echo.subtract(reflected[:1024]))) <= 2
+    other = rng.integers(-12000, 12000, size=1024, dtype=np.int16)
+    mixed = reflected[1024:] + other
+    assert np.max(np.abs(echo.subtract(mixed) - other)) <= 2
+    assert np.array_equal(PlaybackReference(reference).subtract(other), other)
+    assert PlaybackReference.from_audio(b"unavailable") is None
+
+
+def test_close_while_transcribing_discards_old_question(monkeypatch):
+    import importlib
+    import threading
+    entered, release = threading.Event(), threading.Event()
+    dispatched = Mock()
+
+    def delayed_recognition(*args):
+        entered.set()
+        release.wait(3)
+        return "pregunta del turno anterior"
+
+    module = importlib.import_module("app.services.voice_engine")
+    monkeypatch.setattr(module, "transcribe", delayed_recognition)
+    monkeypatch.setattr(voice_engine, "_execute_user_command", dispatched)
+    assert voice_engine.start()
+    worker = threading.Thread(target=voice_engine._process_speech,
+                              args=(np.full(16000, 750, dtype=np.int16), voice_engine._capture_session))
+    worker.start()
+    try:
+        assert entered.wait(2)
+        voice_engine.stop()
+        assert voice_engine.start()
+    finally:
+        release.set()
+        worker.join(3)
+    assert not worker.is_alive()
+    dispatched.assert_not_called()
+    assert voice_engine.state == "LISTENING"
+
+
+def test_recorded_pause_between_words_does_not_split_a_question(monkeypatch):
+    from app.services.microphone_manager import CHUNK
+    speech = np.full(CHUNK, 750, dtype=np.int16)
+    quiet = np.zeros(CHUNK, dtype=np.int16)
+    monkeypatch.setattr(voice_engine, "speech_end_time", 0)
+    monkeypatch.setattr(voice_engine, "energy_threshold", 280)
+    assert voice_engine.start()
+    with voice_engine._lifecycle_lock:
+        session = voice_engine._capture_session
+        for frame in [speech] + [quiet] * 12 + [speech] + [quiet] * 14:
+            assert voice_engine._consume_frame(frame, session) is None
+        question = voice_engine._consume_frame(quiet, session)
+        assert len(question) == CHUNK * 29
+        assert np.count_nonzero(question) == CHUNK * 2
 
 
 @pytest.mark.parametrize("speaking", [False, True])

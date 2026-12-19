@@ -8137,6 +8137,10 @@
         <span class="hud-nav-icon">🧠</span>
         <span class="hud-nav-label">Memoria Inteligente</span>
       </a>
+      <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-autonomous" onclick="openLisethCommandDrawer('autonomous')">
+        <span class="hud-nav-icon">🧠</span>
+        <span class="hud-nav-label">Autonomous Core 3.0</span>
+      </a>
       <a href="javascript:void(0)" class="hud-nav-item" id="nav-item-diagnostics" onclick="openLisethCommandDrawer('diagnostics')">
         <span class="hud-nav-icon">🩺</span>
         <span class="hud-nav-label">Monitor 24/7 & Errores</span>
@@ -8713,7 +8717,7 @@
       ></textarea>
 
       <!-- Botón de Micrófono (Escucha Continua) -->
-      <button class="mic-btn" id="mic-btn" type="button" title="Comunicación continua por voz (Siempre activa • Diga 'Liseth' o haga clic)">
+      <button class="mic-btn" id="mic-btn" type="button" title="Dictar un mensaje">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
           <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
@@ -8731,7 +8735,7 @@
       </button>
     </div>
     <div class="input-footnote">
-      Presione Enter o hable diciendo 'Liseth' • Modo voz continua activo con 20s de reposo automático • Clip para adjuntar
+      Enter para enviar • Micrófono para dictar • Conversación continua en Voz &amp; Mic
     </div>
   </footer>
 
@@ -11294,6 +11298,22 @@
                   <small>Para XLSX, separa columnas con comas. Para PPTX, separa diapositivas con una línea de tres guiones.</small>
                   <label><input name="overwrite" type="checkbox"> Reemplazar el archivo existente</label>
                   <button type="submit">Guardar documento</button>
+                  <output aria-live="polite"></output>
+                </form>
+              </details>
+              <details id="dv-copy-tools">
+                <summary>Extraer texto o editar una copia</summary>
+                <form id="document-copy" style="display:grid;gap:8px;margin:8px 0;font-size:.82rem;">
+                  <label>Original
+                    <select name="source" class="liseth-input" required></select>
+                  </label>
+                  <small id="dv-copy-hint">Selecciona un archivo compatible del catálogo.</small>
+                  <div id="dv-replace-fields" hidden>
+                    <label>Fragmento exacto<input class="liseth-input" name="target" maxlength="20000"></label>
+                    <label>Nuevo texto<input class="liseth-input" name="replacement" maxlength="20000"></label>
+                  </div>
+                  <label>Nombre de la copia<input class="liseth-input" name="outputName" required></label>
+                  <button type="submit" class="liseth-btn-primary" disabled>Guardar copia</button>
                   <output aria-live="polite"></output>
                 </form>
               </details>
@@ -15604,6 +15624,13 @@ Tus habilidades clave:
         if (!clean) return;
 
         if (!isServerConnected) { showToast("La síntesis requiere el servidor local."); return; }
+        if (window.__backendVoiceEngineRunning) {
+          fetch("/api/voice/speak", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({text: clean.slice(0, 2000)})
+          }).catch(() => showToast("No se pudo reproducir el mensaje."));
+          return;
+        }
         const generation = speechGeneration;
         const volume = Number(document.getElementById("voice-volume").value) / 100;
         fetch("/api/tts", {
@@ -15676,6 +15703,10 @@ Tus habilidades clave:
       }
 
       orb.addEventListener("click", () => {
+        if (window.__backendVoiceEngineRunning) {
+          changeNativeVoice(nativeCanInterrupt ? "interrupt" : "end");
+          return;
+        }
         if (isSpeaking) {
           stopSpeaking();
           handleSpeechOutputFinished();
@@ -15814,10 +15845,7 @@ Tus habilidades clave:
       micBtn.addEventListener("click", toggleListening);
       function setupSpeechRecognition() {
         const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (!SpeechRecognition) {
-          if (micBtn) micBtn.style.display = "none";
-          return;
-        }
+        if (!SpeechRecognition) return;
 
         try {
           recognition = new SpeechRecognition();
@@ -15963,6 +15991,7 @@ Tus habilidades clave:
           };
 
           recognition.onend = () => {
+            if (window.__backendVoiceEngineRunning) return;
             isListening = false;
             if (typeof window.setOrbState === "function") window.setOrbState("idle");
             // Reconexión continua: si la voz continua sigue activa y no está apagada
@@ -15992,53 +16021,131 @@ Tus habilidades clave:
       }
 
       let voiceEventSource = null;
+      let nativeVoicePending = false;
+      let nativeCanInterrupt = false;
+      let nativeVoiceOwner = false;
+      let nativeVoiceRevision = 0;
+      const nativeLabels = {
+        IDLE: "Micrófono cerrado", PAUSED: "Conversación en pausa", INITIALIZING: "Abriendo el micrófono…",
+        LISTENING: "Escuchando", SPEECH_DETECTED: "Voz detectada", RECORDING: "Escuchando tu pregunta",
+        TRANSCRIBING: "Transcribiendo…", PROCESSING: "Procesando…", THINKING: "Pensando…",
+        RESPONSE_READY: "Respuesta lista", SYNTHESIZING: "Preparando la voz…", SPEAKING: "Liseth está hablando",
+        INTERRUPTED: "Respuesta interrumpida", STOPPING: "Cerrando el micrófono…", ERROR: "Error de voz"
+      };
+
+      function renderNativeVoice(data) {
+        if (typeof data.isRunning !== "boolean") return;
+        nativeVoiceRevision++;
+        const wasRunning = window.__backendVoiceEngineRunning;
+        const running = window.__backendVoiceEngineRunning = data.isRunning;
+        const state = data.current_state || data.state;
+        const speaking = !!data.isSpeaking || state === "SPEAKING";
+        const busy = ["THINKING", "RESPONSE_READY", "SYNTHESIZING"].includes(state);
+        const label = data.details?.error || nativeLabels[state] || state;
+        if (!running && state !== "INITIALIZING") nativeVoiceOwner = false;
+        nativeCanInterrupt = running && (busy || speaking);
+        const toggle = document.getElementById("native-voice-toggle");
+        toggle.textContent = running ? "Terminar conversación" : "Iniciar conversación";
+        toggle.disabled = nativeVoicePending || state === "INITIALIZING" || state === "STOPPING";
+        document.getElementById("native-voice-interrupt").disabled = nativeVoicePending || !nativeCanInterrupt;
+        document.getElementById("native-voice-status").textContent = label;
+        document.getElementById("voice-preview-btn").disabled = running || nativeVoicePending;
+        window.updateVoiceMicPill?.(state, running, speaking);
+        if (!running && !wasRunning && !speaking) return;
+        if (running && !wasRunning) {
+          continuousListeningEnabled = false;
+          voiceAssistantState = "off";
+          clearTimeout(standbyTimer);
+          if (isListening) recognition?.abort();
+          stopSpeaking();
+        }
+        if (isThinking && !busy && (running || wasRunning)) setThinkingState(false);
+        isSpeaking = speaking;
+        micBtn.classList.toggle("listening", running);
+        micBtn.title = running ? "Terminar conversación" : "Dictar un mensaje";
+        orb.classList.toggle("listening", running && !speaking && !busy);
+        orb.classList.toggle("speaking", speaking);
+        window.setOrbState?.(speaking ? "speaking" : busy ? "thinking" : running ? "listening" : "idle");
+        if (transcriptSpeaker) transcriptSpeaker.textContent = speaking ? "LISETH (HABLANDO)" : "LISETH";
+        statusLabel.textContent = label;
+      }
+
+      window.refreshNativeVoice = async function() {
+        const revision = nativeVoiceRevision;
+        try {
+          const response = await fetch("/api/voice/state");
+          const data = await response.json();
+          if (!response.ok || typeof data.isRunning !== "boolean") throw new Error();
+          if (revision === nativeVoiceRevision && !nativeVoicePending) renderNativeVoice(data);
+        } catch {
+          if (revision === nativeVoiceRevision) {
+            document.getElementById("native-voice-status").textContent = "No se pudo consultar la voz del equipo.";
+          }
+        }
+      };
+
+      async function changeNativeVoice(action) {
+        if (nativeVoicePending) return;
+        const start = action === "start";
+        const interrupt = action === "interrupt";
+        if (start && (isPcmRecording || pcmStarting || isThinking)) {
+          showToast("Espera a que termine el mensaje actual.");
+          return;
+        }
+        nativeVoicePending = true;
+        nativeVoiceRevision++;
+        document.getElementById("native-voice-toggle").disabled = true;
+        document.getElementById("native-voice-interrupt").disabled = true;
+        if (start) {
+          stopSpeaking();
+          nativeVoiceOwner = true;
+        }
+        try {
+          const response = await fetch(interrupt ? "/api/voice/stop" : "/api/voice/state", {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: interrupt ? undefined : JSON.stringify({state: start ? "LISTENING" : "IDLE"})
+          });
+          const data = await response.json();
+          if (!response.ok || !data.ok) throw new Error(data.detail || "No se pudo cambiar el estado de voz.");
+          nativeVoicePending = false;
+          renderNativeVoice(data);
+        } catch (err) {
+          nativeVoicePending = false;
+          document.getElementById("native-voice-toggle").disabled = false;
+          document.getElementById("native-voice-interrupt").disabled = !nativeCanInterrupt;
+          document.getElementById("native-voice-status").textContent = err.message;
+          showToast(err.message);
+          await window.refreshNativeVoice();
+        }
+      }
+
+      window.addEventListener("DOMContentLoaded", () => {
+        document.getElementById("native-voice-toggle").addEventListener("click", () =>
+          changeNativeVoice(window.__backendVoiceEngineRunning ? "end" : "start"));
+        document.getElementById("native-voice-interrupt").addEventListener("click", () => changeNativeVoice("interrupt"));
+      });
+      window.addEventListener("pagehide", () => {
+        if (!nativeVoiceOwner) return;
+        nativeVoiceOwner = false;
+        fetch("/api/voice/state", {method: "POST", keepalive: true,
+          headers: {"Content-Type": "application/json"}, body: JSON.stringify({state: "IDLE"})
+        }).catch(() => {});
+      });
 
       function setupVoiceEventSource(baseUrl = "") {
         if (!window.EventSource) return;
+        const sseUrl = new URL("/api/voice/events", baseUrl || window.location.href).href;
+        if (voiceEventSource?.url === sseUrl && voiceEventSource.readyState !== EventSource.CLOSED) return;
         if (voiceEventSource) {
           try { voiceEventSource.close(); } catch(e) {}
         }
         try {
-          const sseUrl = `${baseUrl}/api/voice/events`;
           voiceEventSource = new EventSource(sseUrl);
           voiceEventSource.onmessage = (event) => {
             try {
               const data = JSON.parse(event.data);
               if (data.type === "state_change") {
-                if (data.isRunning || data.singleVoiceActive) {
-                  window.__backendVoiceEngineRunning = true;
-                }
-                if (data.current_state === "SPEAKING" || data.isSpeaking) {
-                  isSpeaking = true;
-                  orb.classList.add("speaking");
-                  if (typeof window.setOrbState === "function") window.setOrbState("speaking");
-                  if (transcriptSpeaker) transcriptSpeaker.textContent = "LISETH (HABLANDO)";
-                } else if (data.current_state === "LISTENING" || data.current_state === "IDLE") {
-                  isSpeaking = false;
-                  orb.classList.remove("speaking");
-                  if (typeof window.setOrbState === "function") window.setOrbState("idle");
-                  if (transcriptSpeaker) transcriptSpeaker.textContent = "LISETH";
-                }
-                if (data.state === "active") {
-                  voiceAssistantState = "active";
-                  orb.classList.add("listening");
-                  orb.classList.remove("standby");
-                  micBtn.classList.add("listening");
-                  micBtn.classList.remove("standby");
-                  statusLabel.textContent = "🟢 Liseth atenta • Escuchando su voz, Santiago...";
-                  statusLabel.style.color = "#38ef7d";
-                } else if (data.state === "standby") {
-                  voiceAssistantState = "standby";
-                  orb.classList.remove("listening");
-                  orb.classList.add("standby");
-                  micBtn.classList.remove("listening");
-                  micBtn.classList.add("standby");
-                  statusLabel.textContent = "🟣 Modo Reposo • Diga 'Liseth' o haga clic para hablar";
-                  statusLabel.style.color = "#c084fc";
-                } else if (data.state === "off") {
-                  voiceAssistantState = "off";
-                  stopListeningVisuals();
-                }
+                renderNativeVoice(data);
               } else if (data.type === "transcript") {
                 const userTag = (currentCustomization.userTitle || "SANTIAGO").toUpperCase();
                 updateHudTranscript(data.text, userTag);
@@ -16084,7 +16191,9 @@ Tus habilidades clave:
                 }
               } else if (data.type === "stop_speaking") {
                 stopSpeaking();
-                if (typeof handleSpeechOutputFinished === "function") handleSpeechOutputFinished();
+                if (!window.__backendVoiceEngineRunning) handleSpeechOutputFinished();
+              } else if (data.type === "voice_error") {
+                showToast(data.error);
               } else if (data.type === "speaking") {
                 if (data.isSpeaking) {
                   orb.classList.add("speaking");
@@ -16094,10 +16203,10 @@ Tus habilidades clave:
                   setOrbSpeaking(false);
                 }
               }
-            } catch(err) {}
+            } catch(err) { console.warn("Error al recibir un evento de voz", err); }
           };
           voiceEventSource.onerror = () => {
-            // Reconexión automática nativa de EventSource
+            if (window.__backendVoiceEngineRunning) window.refreshNativeVoice();
           };
         } catch(err) {
           console.warn("No se pudo iniciar SSE para voz:", err);
@@ -16158,7 +16267,7 @@ Tus habilidades clave:
       }
 
       async function startPcmVoiceRecording() {
-        if (isPcmRecording || pcmStarting) return;
+        if (isPcmRecording || pcmStarting || nativeVoicePending || window.__backendVoiceEngineRunning) return;
         pcmStarting = true;
         try {
           const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
@@ -16258,7 +16367,7 @@ Tus habilidades clave:
           const headers = {};
           if (token) headers["Authorization"] = `Bearer ${token}`;
 
-          const res = await _nativeFetch("/api/voice/transcribe", {
+          const res = await fetch("/api/voice/transcribe", {
             method: "POST",
             headers: headers,
             body: formData
@@ -16275,6 +16384,8 @@ Tus habilidades clave:
       }
 
       async function toggleListening() {
+        if (nativeVoicePending) return;
+        if (window.__backendVoiceEngineRunning) return changeNativeVoice("end");
         if (isPcmRecording) {
           stopPcmVoiceRecordingAndSubmit();
           return;
@@ -16291,7 +16402,7 @@ Tus habilidades clave:
         orb.classList.remove("standby");
         micBtn.classList.remove("listening");
         micBtn.classList.remove("standby");
-        micBtn.title = "Hablar con Liseth (Haga clic para activar la voz continua)";
+        micBtn.title = "Dictar un mensaje";
         statusLabel.textContent = `A sus órdenes, ${currentCustomization.userTitle || "Señor Santiago"}`;
         statusLabel.style.color = "";
       }
@@ -20916,6 +21027,14 @@ Tus habilidades clave:
             if (res.ok) {
               const data = await res.json();
               filesCatalog = data.files || [];
+              const source = document.querySelector("#document-copy select");
+              source.replaceChildren(new Option("Elige un archivo", ""));
+              filesCatalog.forEach((file, index) => {
+                if (/\.(docx?|pptx?|xls|pdf|png|jpe?g|tiff?|bmp|webp)$/i.test(file.name)) {
+                  source.add(new Option(file.name + " · " + (file.folder === "uploads" ? "Subido" : "Creado"), String(index)));
+                }
+              });
+              source.dispatchEvent(new Event("change"));
               if (filesCatalog.length === 0) {
                 fileListEl.innerHTML = `<div style="text-align: center; color: var(--text-muted); padding: 16px; font-size: 0.78rem;">No hay archivos creados ni subidos aún.</div>`;
               } else {
@@ -20948,6 +21067,49 @@ Tus habilidades clave:
             fileListEl.innerHTML = `<div style="color: #ff5c77; padding: 12px; font-size: 0.78rem;">Error cargando archivos: ${e.message}</div>`;
           }
         }
+
+        const copyForm = document.getElementById("document-copy");
+        const copyFields = copyForm.elements;
+        const copyButton = copyForm.querySelector("button");
+        copyFields.source.onchange = () => {
+          const file = filesCatalog[copyFields.source.value];
+          const editing = file && /\.(docx|pptx)$/i.test(file.name);
+          copyButton.disabled = !file;
+          document.getElementById("dv-replace-fields").hidden = !editing;
+          copyFields.target.required = !!editing;
+          copyFields.target.value = copyFields.replacement.value = "";
+          copyFields.outputName.value = file
+            ? file.name.replace(/\.[^.]+$/, editing ? "_editado" + file.extension : "_texto.txt") : "";
+          copyButton.textContent = editing ? "Guardar copia editada" : "Extraer texto localmente";
+          document.getElementById("dv-copy-hint").textContent = !file
+            ? "Elige un DOCX o PPTX para editar. Para extraer texto, elige una imagen, PDF, DOC, PPT o XLS."
+            : editing ? "Elige un fragmento único de un párrafo. La copia conserva el diseño."
+            : "El texto se guarda en un TXT. Las páginas escaneadas se leen con OCR local.";
+        };
+        copyForm.onsubmit = async event => {
+          event.preventDefault();
+          const file = filesCatalog[copyFields.source.value];
+          if (!file || copyButton.disabled) return;
+          const status = copyForm.querySelector("output");
+          copyButton.disabled = copyFields.source.disabled = true;
+          status.textContent = "Procesando la copia…";
+          try {
+            const response = await fetch("/api/documents/copy", {
+              method: "POST", headers: {"Content-Type": "application/json"},
+              body: JSON.stringify({filename: file.name, folder: file.folder, output: copyFields.outputName.value,
+                action: copyFields.target.required ? "replace_text" : "extract_text",
+                target: copyFields.target.value, replacement: copyFields.replacement.value})
+            });
+            const result = await response.json();
+            if (!response.ok) throw new Error(result.detail || "No se pudo crear la copia.");
+            status.textContent = "Copia guardada en " + result.filename;
+            await loadFilesCatalog();
+          } catch (err) { status.textContent = err.message; }
+          finally {
+            copyFields.source.disabled = false;
+            copyButton.disabled = !copyFields.source.value;
+          }
+        };
 
         const documentEditor = document.getElementById("document-editor");
         documentEditor.onsubmit = async event => {
@@ -28312,6 +28474,175 @@ const cardEsg = document.getElementById("hud-card-esg");
         if (tabName === "personality") window.loadPersonalityPanelUI();
         if (tabName === "memory") window.loadMemoryPanelUI();
         if (tabName === "voice") window.loadVoicePanelUI();
+        if (tabName === "autonomous") window.loadAutonomousCenterUI();
+      };
+
+      window.loadAutonomousCenterUI = async function() {
+        const statusEl = document.getElementById("auto-status-summary");
+        const goalsEl = document.getElementById("auto-goals-list");
+        const tasksEl = document.getElementById("auto-tasks-list");
+        const alertsEl = document.getElementById("auto-alerts-list");
+        if (!statusEl) return;
+        statusEl.textContent = "Consultando Autonomous Core...";
+        try {
+          const [stResp, gResp, tResp, nResp] = await Promise.all([
+            fetch("/api/autonomous/status"),
+            fetch("/api/autonomous/goals"),
+            fetch("/api/autonomous/tasks?limit=25"),
+            fetch("/api/autonomous/notifications?unack_only=true&limit=15"),
+          ]);
+          if (!stResp.ok) { statusEl.textContent = "Acceso restringido al propietario."; return; }
+          const st = await stResp.json();
+          const goalsData = gResp.ok ? await gResp.json() : { goals: [] };
+          const tasksData = tResp.ok ? await tResp.json() : { tasks: [] };
+          const notifData = nResp.ok ? await nResp.json() : { notifications: [] };
+
+          const lvlSel = document.getElementById("auto-level-select");
+          if (lvlSel) lvlSel.value = String(st.autonomy_level || 2);
+          const budIn = document.getElementById("auto-budget-input");
+          if (budIn && st.budget) budIn.value = String(st.budget.daily_token_budget || 50000);
+          const muteChk = document.getElementById("auto-mute-toggle");
+          if (muteChk) muteChk.checked = Boolean(st.notifications_muted);
+          const saverChk = document.getElementById("auto-saver-toggle");
+          if (saverChk) saverChk.checked = Boolean(st.resource_saver_mode);
+          const folIn = document.getElementById("auto-folders-input");
+          if (folIn) folIn.value = (st.supervised_folders || []).join("; ");
+
+          statusEl.textContent = [
+            `Motor: ${st.running ? "ACTIVO" : "DETENIDO"} | Pausado: ${st.paused ? "SÍ" : "NO"} | Nivel: ${st.autonomy_level} (${st.autonomy_label})`,
+            `Ciclos: ${st.ticks_completed || 0} | Objetivos activos: ${st.goals?.active || 0}/${st.goals?.total || 0} | Tareas: ${st.tasks?.total || 0} | Incidentes abiertos: ${st.incidents_open || 0}`,
+            `Presupuesto tokens: ${st.budget?.total_tokens || 0} / ${st.budget?.daily_token_budget || 0} | Notificaciones sin leer: ${st.notifications_unread || 0}`,
+            `Agentes cargados bajo demanda: ${(st.agents || []).length} | Alertas: ${st.events_recent || 0} eventos recientes`,
+          ].join("\n");
+
+          if (goalsEl) {
+            goalsEl.innerHTML = "";
+            (goalsData.goals || []).slice(0, 12).forEach((g) => {
+              const card = document.createElement("div");
+              card.className = "liseth-panel-card";
+              const hdr = document.createElement("div");
+              hdr.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:6px;";
+              const title = document.createElement("strong");
+              title.textContent = `[P${g.priority}] ${g.title} (${g.progress}% • ${g.status})`;
+              const planBtn = document.createElement("button");
+              planBtn.className = "liseth-tab-btn";
+              planBtn.textContent = "Planificar";
+              planBtn.onclick = () => window.planAutonomousGoalUI(g.id);
+              hdr.appendChild(title);
+              hdr.appendChild(planBtn);
+              card.appendChild(hdr);
+              goalsEl.appendChild(card);
+            });
+          }
+
+          if (tasksEl) {
+            tasksEl.innerHTML = "";
+            (tasksData.tasks || []).slice(0, 12).forEach((t) => {
+              const card = document.createElement("div");
+              card.className = "liseth-panel-card";
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;";
+              const info = document.createElement("span");
+              info.textContent = `${t.title} — ${t.assigned_agent} [${t.state}]`;
+              row.appendChild(info);
+              const btns = document.createElement("div");
+              btns.style.cssText = "display:flex;gap:4px;";
+              if (t.state === "WAITING_APPROVAL") {
+                const ab = document.createElement("button");
+                ab.className = "liseth-btn-primary";
+                ab.textContent = "Aprobar";
+                ab.onclick = () => window.controlAutonomousTaskUI(t.id, "approve");
+                btns.appendChild(ab);
+              }
+              if (["PENDING", "READY", "WAITING_APPROVAL", "PAUSED", "RETRYING"].includes(t.state)) {
+                const cb = document.createElement("button");
+                cb.className = "liseth-tab-btn";
+                cb.textContent = "Cancelar";
+                cb.onclick = () => window.controlAutonomousTaskUI(t.id, "cancel");
+                btns.appendChild(cb);
+              }
+              row.appendChild(btns);
+              card.appendChild(row);
+              tasksEl.appendChild(card);
+            });
+          }
+
+          if (alertsEl) {
+            alertsEl.innerHTML = "";
+            (notifData.notifications || []).slice(0, 10).forEach((n) => {
+              const card = document.createElement("div");
+              card.className = "liseth-panel-card";
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:6px;";
+              const txt = document.createElement("span");
+              txt.textContent = `[${n.category}] ${n.title} (x${n.group_count}): ${n.message}`;
+              const ack = document.createElement("button");
+              ack.className = "liseth-tab-btn";
+              ack.textContent = "Leída";
+              ack.onclick = () => window.ackAutonomousNotifUI(n.id);
+              row.appendChild(txt);
+              row.appendChild(ack);
+              card.appendChild(row);
+              alertsEl.appendChild(card);
+            });
+          }
+        } catch (err) {
+          statusEl.textContent = "Error cargando Autonomous Core: " + err.message;
+        }
+      };
+
+      window.saveAutonomousConfigUI = async function() {
+        const payload = {
+          autonomy_level: parseInt(document.getElementById("auto-level-select")?.value || "2", 10),
+          daily_token_budget: parseInt(document.getElementById("auto-budget-input")?.value || "50000", 10),
+          notifications_muted: Boolean(document.getElementById("auto-mute-toggle")?.checked),
+          resource_saver_mode: Boolean(document.getElementById("auto-saver-toggle")?.checked),
+        };
+        const resp = await fetch("/api/autonomous/config", {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+        });
+        if (resp.ok && typeof showToast === "function") showToast("Configuración autónoma guardada.");
+        const foldersRaw = (document.getElementById("auto-folders-input")?.value || "").trim();
+        const folders = foldersRaw ? foldersRaw.split(";").map(s => s.trim()).filter(Boolean) : [];
+        await fetch("/api/autonomous/folders", {
+          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ folders }),
+        });
+        await window.loadAutonomousCenterUI();
+      };
+
+      window.autonomousActionUI = async function(action) {
+        const resp = await fetch(`/api/autonomous/${action}`, { method: "POST" });
+        if (resp.ok && typeof showToast === "function") showToast(`Acción ejecutada: ${action}`);
+        await window.loadAutonomousCenterUI();
+      };
+
+      window.createAutonomousGoalUI = async function() {
+        const title = (document.getElementById("auto-new-goal-title")?.value || "").trim();
+        if (!title) return;
+        const prio = parseInt(document.getElementById("auto-new-goal-prio")?.value || "3", 10);
+        const resp = await fetch("/api/autonomous/goals", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ title, priority: prio }),
+        });
+        if (resp.ok) {
+          document.getElementById("auto-new-goal-title").value = "";
+          await window.loadAutonomousCenterUI();
+        }
+      };
+
+      window.planAutonomousGoalUI = async function(goalId) {
+        await fetch(`/api/autonomous/goals/${encodeURIComponent(goalId)}/plan`, { method: "POST" });
+        await window.loadAutonomousCenterUI();
+      };
+
+      window.controlAutonomousTaskUI = async function(taskId, action) {
+        await fetch(`/api/autonomous/tasks/${encodeURIComponent(taskId)}/${action}`, { method: "POST" });
+        await window.loadAutonomousCenterUI();
+      };
+
+      window.ackAutonomousNotifUI = async function(notifId) {
+        await fetch(`/api/autonomous/notifications/${encodeURIComponent(notifId)}/ack`, { method: "POST" });
+        await window.loadAutonomousCenterUI();
       };
 
       window.switchPersonalityProfileUI = async function(profile) {
@@ -28471,6 +28802,7 @@ const cardEsg = document.getElementById("hud-card-esg");
       };
 
       window.loadVoicePanelUI = async function() {
+        window.refreshNativeVoice();
         try {
           const [vResp, cResp] = await Promise.all([fetch("/api/tts/voices"), fetch("/api/voice/config")]);
           const voicesData = vResp.ok ? await vResp.json() : { voices: [] };
@@ -28592,7 +28924,7 @@ const cardEsg = document.getElementById("hud-card-esg");
         out.textContent = `RC=${data.returncode}\n${data.stdout || ""}`;
       };
 
-      function updateVoiceMicPill(state, isCapturing, isSpeaking) {
+      window.updateVoiceMicPill = function(state, isCapturing, isSpeaking) {
         const pill = document.getElementById("hud-mic-indicator");
         const label = document.getElementById("hud-mic-indicator-text");
         if (!pill || !label) return;
@@ -28600,11 +28932,11 @@ const cardEsg = document.getElementById("hud-card-esg");
         if (isSpeaking || state === "SPEAKING") {
           pill.classList.add("voice-speaking");
           label.textContent = "Liseth hablando";
-        } else if (isCapturing || state === "LISTENING" || state === "SPEECH_DETECTED") {
+        } else if (["PROCESSING", "THINKING", "TRANSCRIBING", "SYNTHESIZING"].includes(state)) {
+          label.textContent = "Procesando…";
+        } else if (isCapturing) {
           pill.classList.add("mic-live");
           label.textContent = "Micrófono Activo";
-        } else if (state === "PROCESSING" || state === "THINKING") {
-          label.textContent = "Procesando...";
         } else {
           label.textContent = "Voz: En espera";
         }
@@ -28612,15 +28944,6 @@ const cardEsg = document.getElementById("hud-card-esg");
 
       window.initLisethSuiteUI = function() {
         window.loadPersonalityPanelUI();
-        try {
-          const es = new EventSource("/api/voice/events");
-          es.onmessage = (ev) => {
-            try {
-              const d = JSON.parse(ev.data);
-              updateVoiceMicPill(d.state, d.isRunning, d.isSpeaking);
-            } catch {}
-          };
-        } catch {}
         document.addEventListener("keydown", (ev) => {
           if (ev.key === "Escape") window.closeLisethCommandDrawer();
         });
@@ -28639,6 +28962,7 @@ const cardEsg = document.getElementById("hud-card-esg");
       <button type="button" class="liseth-tab-btn" data-tab="personality" onclick="switchLisethDrawerTab('personality')">Personalidad</button>
       <button type="button" class="liseth-tab-btn" data-tab="memory" onclick="switchLisethDrawerTab('memory')">Memoria</button>
       <button type="button" class="liseth-tab-btn" data-tab="voice" onclick="switchLisethDrawerTab('voice')">Voz & Mic</button>
+      <button type="button" class="liseth-tab-btn" data-tab="autonomous" onclick="switchLisethDrawerTab('autonomous')">Autónomo 3.0</button>
       <button type="button" class="liseth-tab-btn" data-tab="code" onclick="switchLisethDrawerTab('code')">Código</button>
     </div>
     <div class="liseth-drawer-body">
@@ -28734,6 +29058,14 @@ const cardEsg = document.getElementById("hud-card-esg");
       </div>
 
       <div class="liseth-tab-pane" id="liseth-pane-voice" style="display:none;">
+        <section class="liseth-panel-card" aria-label="Conversación por voz">
+          <strong id="native-voice-status" role="status">Consultando el micrófono…</strong>
+          <p>Habla con Liseth por el micrófono del equipo. Mientras responde, di «Liseth, silencio» para interrumpirla. La conversación se pausa tras 90 segundos de inactividad.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="liseth-btn-primary" id="native-voice-toggle" disabled>Iniciar conversación</button>
+            <button type="button" class="liseth-tab-btn" id="native-voice-interrupt" disabled>Interrumpir</button>
+          </div>
+        </section>
         <div class="liseth-form-grid">
           <label>Voz Femenina
             <select id="cfg-voice-select" class="liseth-input">
@@ -28754,10 +29086,53 @@ const cardEsg = document.getElementById("hud-card-esg");
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button type="button" class="liseth-btn-primary" onclick="saveVoiceConfigUI()">Guardar Voz</button>
-          <button type="button" class="liseth-tab-btn" onclick="testSelectedVoiceUI()">Probar Voz</button>
+          <button type="button" class="liseth-tab-btn" id="voice-preview-btn" onclick="testSelectedVoiceUI()">Probar Voz</button>
           <button type="button" class="liseth-tab-btn" onclick="calibrateMicNoiseUI()">Calibrar Ruido Mic</button>
         </div>
         <pre id="voice-license-info" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.74rem;"></pre>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-autonomous" style="display:none;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="loadAutonomousCenterUI()">Actualizar</button>
+          <button type="button" class="liseth-tab-btn" onclick="autonomousActionUI('cycle')">Ejecutar Ciclo</button>
+          <button type="button" class="liseth-tab-btn" onclick="autonomousActionUI('pause')">Pausar</button>
+          <button type="button" class="liseth-tab-btn" onclick="autonomousActionUI('resume')">Reanudar</button>
+          <button type="button" class="liseth-tab-btn" style="border-color:#ef4444;color:#fca5a5;" onclick="autonomousActionUI('emergency-stop')">Detener Todo</button>
+        </div>
+        <pre id="auto-status-summary" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.78rem;">Abre esta pestaña para leer datos reales del Autonomous Core.</pre>
+        <div class="liseth-form-grid">
+          <label>Nivel de Autonomía
+            <select id="auto-level-select" class="liseth-input">
+              <option value="1">1 — Observer</option>
+              <option value="2">2 — Proactive Assistant</option>
+              <option value="3">3 — Supervised Autonomy</option>
+              <option value="4">4 — Autonomous Operations</option>
+            </select>
+          </label>
+          <label>Presupuesto Diario (tokens)
+            <input id="auto-budget-input" class="liseth-input" type="number" min="0" value="50000" />
+          </label>
+        </div>
+        <input id="auto-folders-input" class="liseth-input" placeholder="Carpetas supervisadas autorizadas (separadas por ;)" />
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:0.78rem;">
+          <label><input id="auto-mute-toggle" type="checkbox" /> Silenciar notificaciones no urgentes</label>
+          <label><input id="auto-saver-toggle" type="checkbox" /> Modo ahorro de recursos</label>
+          <button type="button" class="liseth-btn-primary" onclick="saveAutonomousConfigUI()">Guardar Control</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <input id="auto-new-goal-title" class="liseth-input" placeholder="Nuevo objetivo persistente..." />
+          <select id="auto-new-goal-prio" class="liseth-input" style="max-width:90px;">
+            <option value="1">P1</option><option value="2">P2</option><option value="3" selected>P3</option><option value="4">P4</option><option value="5">P5</option>
+          </select>
+          <button type="button" class="liseth-btn-primary" onclick="createAutonomousGoalUI()">Crear</button>
+        </div>
+        <strong>Objetivos</strong>
+        <div id="auto-goals-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto;"></div>
+        <strong>Tareas Persistentes</strong>
+        <div id="auto-tasks-list" style="display:flex;flex-direction:column;gap:6px;max-height:160px;overflow:auto;"></div>
+        <strong>Notificaciones Proactivas</strong>
+        <div id="auto-alerts-list" style="display:flex;flex-direction:column;gap:6px;max-height:120px;overflow:auto;"></div>
       </div>
 
       <div class="liseth-tab-pane" id="liseth-pane-code" style="display:none;">

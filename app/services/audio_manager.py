@@ -3,11 +3,11 @@ Liseth Single Audio Manager (LisethAudioManager)
 Centralized Single Audio Controller for Liseth // JARVIS.
 
 Core Responsibilities:
-- Strictly enforces ONE official voice (es-CO-SalomeNeural).
+- Uses the configured voice for the current turn.
 - Strictly enforces ONE active audio playback system across all agents and interfaces.
 - Prevents concurrent / overlapping audio speech.
 - Provides atomic turn_id and playback_id deduplication.
-- Ultra-low latency Barge-In interruption (< 40ms).
+- Supports interruption during playback.
 - Graceful resource reclamation and safe shutdown.
 """
 import asyncio
@@ -20,6 +20,7 @@ import uuid
 from collections import deque
 from typing import Any, Callable, Dict, List, Optional
 
+from app.services.playback_echo import PlaybackReference
 from app.services.tts_service import synthesize_local, synthesize_speech
 
 logger = logging.getLogger("jarvis.audio_manager")
@@ -59,6 +60,7 @@ class LisethAudioManager:
         # Turn & Execution IDs
         self.current_turn_id: Optional[str] = None
         self.current_playback_id: Optional[str] = None
+        self.echo_reference: Optional[PlaybackReference] = None
         self.last_playback_id: Optional[str] = None
         self.last_speech_end_time: float = 0.0
 
@@ -225,6 +227,7 @@ class LisethAudioManager:
             render = (synthesize_local(text, rate, pitch) if voice == "windows"
                       else synthesize_speech(text, voice=voice, rate=rate, pitch=pitch))
             audio = asyncio.run(asyncio.wait_for(render, timeout=20))
+            reference = PlaybackReference.from_audio(audio)
             with self._playback_lock:
                 if self.current_playback_id != playback_id:
                     return
@@ -235,6 +238,9 @@ class LisethAudioManager:
                 pygame.mixer.music.load(stream)
                 pygame.mixer.music.set_volume(self.default_volume)
                 pygame.mixer.music.play()
+                if reference is not None:
+                    reference.started = time.monotonic()
+                self.echo_reference = reference
                 self._is_playing = True
                 self._notify([on_start, *self._on_start_callbacks], {**payload, "event": "start", "text": text})
             while True:
@@ -254,6 +260,7 @@ class LisethAudioManager:
             with self._playback_lock:
                 if self.current_playback_id == playback_id:
                     self.current_playback_id = None
+                    self.echo_reference = None
                     self.current_turn_id = None
                     self._is_playing = self._is_paused = False
                     self.last_speech_end_time = time.time()
@@ -268,6 +275,7 @@ class LisethAudioManager:
             self._stop_requested = True
             self._pending = None
             self.current_playback_id = None
+            self.echo_reference = None
             turn, self.current_turn_id = self.current_turn_id, None
             if self._is_playing or self._is_paused:
                 try:

@@ -72,15 +72,17 @@ class EgoBrowserService:
 
     def _detect_cli_path(self) -> Optional[str]:
         """Detects the global or local ego-browser CLI executable."""
-        candidates = [
-            shutil.which("ego-browser.cmd"),
-            shutil.which("ego-browser"),
-            r"C:\Users\Usuario\AppData\Roaming\npm\ego-browser.cmd",
-            r"C:\Users\Usuario\AppData\Roaming\npm\ego-browser.ps1",
-        ]
-        for c in candidates:
-            if c and os.path.exists(c):
-                return c
+        for name in ("ego-browser.cmd", "ego-browser"):
+            path = shutil.which(name)
+            if not path or not Path(path).is_file():
+                continue
+            if Path(path).suffix.lower() == ".cmd":
+                # npm may leave a launcher behind when the linked package disappears.
+                entry = Path(path).parent / "node_modules/ego-browser-v2/dist/out/index.js"
+                if not entry.is_file() or not shutil.which("node"):
+                    continue
+                return str(entry)
+            return path
         return None
 
     def _ensure_worker(self):
@@ -101,7 +103,30 @@ class EgoBrowserService:
         self._loop = asyncio.new_event_loop()
         asyncio.set_event_loop(self._loop)
         self._ready_event.set()
-        self._loop.run_forever()
+        try:
+            self._loop.run_forever()
+        finally:
+            self._loop.close()
+
+    def shutdown(self):
+        """Close only the temporary browser and event loop started by this service."""
+        with self._lock:
+            if not self._thread or not self._thread.is_alive() or not self._loop:
+                return
+            async def dispose():
+                try:
+                    if self._browser:
+                        await self._browser.close()
+                finally:
+                    if self._playwright:
+                        await self._playwright.stop()
+                    self._spaces.clear()
+                    self._playwright = self._browser = None
+            try:
+                asyncio.run_coroutine_threadsafe(dispose(), self._loop).result(timeout=10)
+            finally:
+                self._loop.call_soon_threadsafe(self._loop.stop)
+                self._thread.join(timeout=3)
 
     def _run_async(self, coro, timeout: float = 60.0) -> Any:
         """Executes a coroutine inside the dedicated browser worker loop synchronously."""
@@ -119,14 +144,11 @@ class EgoBrowserService:
         if not self._playwright:
             self._playwright = await async_playwright().start()
 
-        self._browser = await self._playwright.chromium.launch(
-            headless=self._headless,
-            args=[
-                "--disable-blink-features=AutomationControlled",
-                "--no-sandbox",
-                "--disable-dev-shm-usage"
-            ]
-        )
+        browser = self._playwright.chromium
+        options = {"headless": self._headless}
+        if platform.system() == "Windows" and not Path(browser.executable_path).is_file():
+            options["channel"] = "msedge"
+        self._browser = await browser.launch(**options)
         logger.info("Playwright Chromium launched for Ego Browser Service.")
 
     async def _get_or_create_space_async(self, space_name: str = "default") -> TaskSpaceSession:
@@ -147,7 +169,7 @@ class EgoBrowserService:
             user_agent=user_agent,
             viewport={"width": 1280, "height": 800},
             device_scale_factor=1,
-            ignore_https_errors=True
+            ignore_https_errors=False
         )
         page = await context.new_page()
         session = TaskSpaceSession(name=space_name, context=context, page=page)
@@ -479,12 +501,12 @@ class EgoBrowserService:
 
         try:
             proc = subprocess.run(
-                [cli],
+                ["node", cli] if cli.endswith(".js") else [cli],
                 input=js_script,
                 text=True,
                 capture_output=True,
                 timeout=timeout_sec,
-                shell=True
+                shell=False
             )
             return {
                 "success": proc.returncode == 0,

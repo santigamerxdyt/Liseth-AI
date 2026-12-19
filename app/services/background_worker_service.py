@@ -152,6 +152,7 @@ class BackgroundWorkerService:
                 if future.cancel():
                     self._tasks[key].status = TaskStatus.CANCELLED
                     self._tasks[key].completed_at = datetime.datetime.now().isoformat()
+            self._save_persisted_tasks()
         if executor is not None:
             executor.shutdown(wait=False, cancel_futures=True)
 
@@ -231,6 +232,7 @@ class BackgroundWorkerService:
                 self._futures[task_id] = self._executor.submit(_runner)
             except RuntimeError:
                 self._tasks.pop(task_id, None)
+                self._save_persisted_tasks()
                 raise
 
         return task

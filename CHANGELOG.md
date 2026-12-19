@@ -5,6 +5,27 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 
 ---
 
+## [4.1.0] - 2026-12-18
+
+### Añadido — LISETH 3.0 Autonomous Core (`app/autonomous/`)
+- **Núcleo autónomo integrado y persistente (`store.py`, `core.py`, `app/routers/autonomous_router.py`)**:
+  - 12 tablas SQLite WAL (`auto_config`, `auto_goals`, `auto_tasks`, `auto_task_history`, `auto_events`, `auto_experiences`, `auto_notifications`, `auto_incidents`, `auto_skills`, `auto_projects`, `auto_budgets`, `auto_audit`) integradas al ciclo de vida de `app/main.py` con log rotativo (`data/autonomous_core.log`), parada de emergencia inmediata y recuperación automática de tareas huérfanas tras reinicio.
+- **Coordinación, objetivos, eventos, planificación y scheduler (`goals.py`, `events.py`, `planner.py`, `scheduler.py`)**:
+  - 10 objetivos iniciales acotados e idempotentes con revisión periódica (`continue`, `complete`, `pause`, `modify`, `wait_user`).
+  - Detección de eventos *opt-in* en carpetas autorizadas con agrupación por `fingerprint`, enfriamiento y límite de tasa (sin captura continua de pantalla, teclado ni micrófono).
+  - `DecisionEngine` determinista local (`0 tokens`) y `AutonomousPlanner` DAG idempotente conectado a un `TaskScheduler` de 9 estados con back-off exponencial acotado y detección de tareas bloqueadas.
+- **10 agentes reales, seguridad 1–4 y presupuestos (`agents.py`, `security.py`)**:
+  - `supervisor`, `developer`, `research`, `file`, `auditor`, `optimizer`, `memory`, `system_monitor`, `task_manager` y `skills_manager` cargados bajo demanda con prevención de delegación circular y profundidad máxima `3`.
+  - Niveles de autonomía `OBSERVER` (1) a `AUTONOMOUS_OPERATIONS` (4), 6 permisos (`READ`, `WRITE`, `EXECUTE`, `NETWORK`, `MONITOR`, `ADMINISTRATIVE`), bloqueo de autoelevación, sanitizador anti prompt-injection y control de presupuestos diarios/por agente/por tarea/RPM.
+- **Memoria evolutiva, autodiagnóstico, skills, proyectos y alertas (`evolution.py`)**:
+  - Distinción explícita entre hechos verificados e hipótesis (solo conocimiento verificado entra a largo plazo), 5 severidades (`CRITICAL`–`INFORMATIONAL`), recuperación segura, flujo de parche aislado con diff sin modificar producción, auditoría de skills locales sin autoinstalación remota, `WorkCompanion` *opt-in* y notificaciones agrupadas con horas silenciosas y silencio.
+- **Panel Autonomous Control Center (`index.html`, `jarvis.html`, `app/static/index.html`)**:
+  - Nueva pestaña **Autónomo 3.0** (`#liseth-pane-autonomous`) conectada a datos reales bajo `HOST_ONLY_PREFIXES`.
+- **Documentación y pruebas (`LISETH_AUTONOMOUS_CORE.md`, `test/test_autonomous_core.py`, `tools/verify_local.py`)**:
+  - Suite de 12 pruebas que cubren los 22 escenarios de aceptación de LISETH 3.0, además de la corrección de Allowlist de Nivel 2/3 en `security.py` y detección de `erroneous_end_tag` en `code_analyzer.py`.
+
+---
+
 ## [4.0.0] - 2026-12-18
 
 ### Añadido y Reconstruido (Auditoría Integral, Modularización, Estabilidad 24/7 y Seguridad)

@@ -33,7 +33,16 @@ try:
 except ImportError:
     _TRANSCRIPT_OK = False
 
-from config import get_os, is_windows, is_mac, is_linux
+def is_windows():
+    return sys.platform == "win32"
+
+
+def is_mac():
+    return sys.platform == "darwin"
+
+
+def is_linux():
+    return sys.platform.startswith("linux")
 
 
 def _get_base_dir() -> Path:
@@ -68,13 +77,13 @@ def _get_api_key() -> str:
 
 
 def _open_url(url: str) -> None:
+    import webbrowser
+    from urllib.parse import urlsplit
+    parsed = urlsplit(url)
+    if parsed.scheme != "https" or parsed.hostname not in {"www.youtube.com", "youtube.com", "youtu.be", "m.youtube.com"}:
+        raise ValueError("Se requiere un enlace HTTPS de YouTube.")
     try:
-        if is_mac():
-            subprocess.Popen(["open", url])
-        elif is_linux():
-            subprocess.Popen(["xdg-open", url])
-        else:
-            subprocess.Popen(["cmd", "/c", "start", "", url], shell=False)
+        webbrowser.open_new_tab(url)
     except Exception as e:
         print(f"[YouTube] ⚠️ open_url failed: {e}")
 
@@ -142,10 +151,10 @@ def _get_transcript(video_id: str) -> str | None:
     if not _TRANSCRIPT_OK:
         return None
     try:
-        transcript_list = YouTubeTranscriptApi.list_transcripts(video_id)
+        transcript_list = YouTubeTranscriptApi().list(video_id)
         transcript      = None
 
-        lang_priority = ["en", "tr", "de", "fr", "es", "it", "pt", "ru", "ja", "ko", "ar", "zh"]
+        lang_priority = ["es", "en", "tr", "de", "fr", "it", "pt", "ru", "ja", "ko", "ar", "zh"]
 
         try:
             transcript = transcript_list.find_manually_created_transcript(lang_priority)
@@ -164,7 +173,7 @@ def _get_transcript(video_id: str) -> str | None:
             return None
 
         fetched = transcript.fetch()
-        return " ".join(entry["text"] for entry in fetched)
+        return " ".join(entry.text for entry in fetched)
 
     except Exception as e:
         print(f"[YouTube] ⚠️ Transcript fetch failed: {e}")

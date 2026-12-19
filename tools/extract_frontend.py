@@ -8,8 +8,8 @@ import shutil
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-JARVIS_HTML = BASE_DIR / "jarvis.html"
-STATIC_DIR = BASE_DIR / "app" / "static"
+JARVIS_HTML = BASE_DIR / "index.html"
+STATIC_DIR = BASE_DIR / "scratch" / "frontend-preview"
 CSS_DIR = STATIC_DIR / "css"
 JS_DIR = STATIC_DIR / "js"
 
@@ -71,4 +71,4 @@ ico_source = BASE_DIR / "liseth.ico"
 if ico_source.exists():
     shutil.copy(ico_source, STATIC_DIR / "liseth.ico")
 
-print("Frontend successfully extracted into app/static/!")
+print(f"Vista previa extraída en {STATIC_DIR}")

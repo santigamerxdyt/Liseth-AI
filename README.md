@@ -17,7 +17,8 @@
 | **Gestión Universal de Archivos** | `app/actions/file_processor.py`, `app/services/document_writer.py`, `app/routers/files_router.py` | Lectura, creación y conversión con verificación post-escritura para PDF, DOCX, XLSX, PPTX, CSV/TSV, JSON, YAML, XML, TOML/INI/CFG, Markdown, código fuente, imágenes, audio/vídeo (FFmpeg) y listado de archivos comprimidos. |
 | **Ingeniería de Código** | `app/services/code_analyzer.py`, `app/routers/code_router.py` | Mapa de arquitectura y dependencias internas, validación sintáctica multilenguaje, análisis de tracebacks con localización en código fuente, edición controlada con respaldo automático en `data/backups/code/` y reversión si falla la sintaxis, más ejecución segura de `pytest`. |
 | **Estabilidad 24/7 y Monitor** | `app/services/diagnostics_service.py`, `background_worker_service.py`, `heartbeat_service.py`, `app/main.py` | Buffer acotado de errores con redacción de secretos, cola de tareas persistida en disco (`data/background_tasks.json`) con detección honesta tras reinicios, watchdog con back-off exponencial acotado y propuestas de auto-optimización sujetas a autorización manual. |
-| **Interfaz Cyber-HUD** | `jarvis.html`, `index.html`, `app/static/` | Centro de Control lateral (`Monitor 24/7`, `Personalidad`, `Memoria`, `Voz & Mic`, `Código`), selector de modelos y personalidad, e indicador visual permanente cuando el micrófono o la voz están activos. |
+| **Interfaz Cyber-HUD** | `jarvis.html`, `index.html`, `app/static/` | Centro de Control lateral (`Monitor 24/7`, `Personalidad`, `Memoria`, `Voz & Mic`, `Código`, `Autónomo 3.0`), selector de modelos y personalidad, e indicador visual permanente cuando el micrófono o la voz están activos. |
+| **Autonomous Core (LISETH 3.0)** | `app/autonomous/`, `app/routers/autonomous_router.py`, [`LISETH_AUTONOMOUS_CORE.md`](LISETH_AUTONOMOUS_CORE.md) | Supervisor central proactivo, `DecisionEngine`, planificador DAG idempotente, 10 objetivos persistentes, cola de 9 estados en SQLite WAL, 10 agentes especializados reales sin ciclos, memoria evolutiva (hechos vs hipótesis), autodiagnóstico con parches aislados, auditoría de skills locales, modo compañera de trabajo, notificaciones agrupadas, niveles de autonomía 1–4, presupuestos y parada de emergencia. |
 
 ---
 
@@ -70,13 +71,25 @@ Configura en `.env` al menos `JARVIS_ACCESS_PIN`, `MASTER_ENCRYPTION_KEY`, y opc
 ## Pruebas Automatizadas Reales
 
 ```powershell
+.\.venv\Scripts\python.exe -m pytest test\test_autonomous_core.py -v
 .\.venv\Scripts\python.exe -m pytest test\test_rebuild_architecture.py -v
 .\.venv\Scripts\python.exe tools\verify_local.py
 .\.venv\Scripts\python.exe tools\verify_local.py --extended
 node --test test/suite.js
 ```
 
-Para validar hardware físico de altavoces y micrófono por separado:
+### Conversación por voz
+
+En el **Centro de Control**, abre **Voz & Mic** y pulsa **Iniciar conversación**. El micrófono del equipo queda disponible entre turnos. Di **«Liseth, silencio»** o pulsa **Interrumpir** para cortar la respuesta y seguir hablando. **Terminar conversación** cierra el micrófono. El motor se pausa tras 90 segundos de inactividad. El botón del micrófono en el chat sirve para dictar un único mensaje cuando la conversación está cerrada.
+
+La prueba automática usa voz de Windows, Vosk y Qwen locales, simula una entrada con eco y ruido y dirige la reproducción a una salida silenciosa. La prueba del panel usa Playwright y Microsoft Edge con un perfil temporal.
+
+~~~powershell
+.\.venv\Scripts\python.exe tools\verify_local.py -k test_voice_conversation_interrupt_and_resume
+.\.venv\Scripts\python.exe tools\verify_local.py --extended -k test_voice_panel_controls_and_closes_capture
+~~~
+
+Para comprobar por separado el micrófono y los altavoces físicos, las siguientes pruebas requieren estar junto al equipo.
 ```powershell
 .\.venv\Scripts\python.exe tools\verify_audio_hardware.py
 .\.venv\Scripts\python.exe tools\verify_audio_hardware.py --voz-usuario

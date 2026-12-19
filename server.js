@@ -1291,8 +1291,8 @@ const server = http.createServer(async (req, res) => {
 
   // --- SERVIDO DE ARCHIVOS WEB (FRONTEND) ---
 
-  if (pathname === '/' || pathname === '/jarvis.html' || pathname === '/index.html') {
-    const jarvisPath = path.join(__dirname, 'jarvis.html');
+  if (['/', '/jarvis.html', '/index.html', '/static/index.html'].includes(pathname)) {
+    const jarvisPath = path.join(__dirname, 'index.html');
     return serveStaticFile(res, jarvisPath, 'text/html; charset=utf-8', req);
   }
 

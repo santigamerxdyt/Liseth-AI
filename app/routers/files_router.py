@@ -8,8 +8,6 @@ import json
 import os
 import re
 import asyncio
-import hashlib
-import tempfile
 import uuid
 from pathlib import Path
 from typing import Optional
@@ -21,6 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.services.document_tools import write_verified as _write_verified
 from app.core.auth import (
     extract_token_from_request,
     is_owner_or_creator_authenticated,
@@ -101,29 +100,57 @@ class SaveFileRequest(BaseModel):
     overwrite: bool = False
 
 
-def _write_verified(target: Path, content: bytes, overwrite: bool = False) -> None:
-    """Verify a sibling temporary file before atomically publishing it."""
-    with tempfile.NamedTemporaryFile(dir=target.parent, prefix=".liseth-", delete=False) as out:
-        temp = Path(out.name)
+class DocumentCopyRequest(BaseModel):
+    filename: str
+    folder: str
+    action: str
+    output: str
+    target: str = ""
+    replacement: str = ""
+
+
+@router.post("/documents/copy", dependencies=[Depends(require_auth)])
+async def create_document_copy(req: DocumentCopyRequest, request: Request):
+    """Read one catalog entry and publish a distinct, verified file in the same account."""
+    from app.services.document_tools import process_copy
+    from zipfile import BadZipFile
+    from lxml.etree import XMLSyntaxError
+    from pypdfium2 import PdfiumError
+    folders = {"uploads": settings.UPLOADS_DIR, "archivos_creados": settings.ARCHIVOS_CREADOS_DIR}
+    root = folders.get(req.folder)
+    if not root or not req.filename or Path(req.filename).name != req.filename or req.filename.startswith("."):
+        raise HTTPException(400, "Selecciona un archivo del catálogo.")
+    tenant = _get_tenant_owner_prefix(request)
+    if tenant and not req.filename.startswith(tenant):
+        raise HTTPException(403, "Archivo de otra cuenta.")
+    candidate = root / req.filename
+    if candidate.is_symlink():
+        raise HTTPException(403, "No se admiten enlaces.")
+    source = verify_path_safe(candidate, root)
+    if not source.is_file():
+        raise HTTPException(404, "No se encontró el archivo seleccionado.")
+    validate_upload_constraints(source.name, source.stat().st_size)
+    name = sanitize_filename(req.output)
+    if tenant and not name.startswith(tenant):
+        name = tenant + name
+    if name.startswith(".") or len(name.encode("utf-8")) > 235:
+        raise HTTPException(400, "Elige un nombre de salida válido.")
+    dest = verify_path_safe(settings.ARCHIVOS_CREADOS_DIR / name, settings.ARCHIVOS_CREADOS_DIR)
     try:
-        with temp.open("wb") as out:
-            out.write(content)
-            out.flush()
-            os.fsync(out.fileno())
-        with temp.open("rb") as check:
-            digest = hashlib.sha256()
-            for block in iter(lambda: check.read(65536), b""):
-                digest.update(block)
-        if digest.digest() != hashlib.sha256(content).digest():
-            raise OSError("El contenido guardado no superó la verificación.")
-        if overwrite:
-            os.replace(temp, target)
-        elif os.name == "nt":
-            temp.rename(target)  # Windows refuses an existing destination atomically.
-        else:
-            os.link(temp, target)
-    finally:
-        temp.unlink(missing_ok=True)
+        if dest.exists():
+            raise FileExistsError()
+        ext, data = await asyncio.to_thread(process_copy, source, req.action, req.target, req.replacement)
+        if dest.suffix.lower() != ext:
+            raise ValueError(f"La copia debe tener extensión {ext}.")
+        validate_upload_constraints(name, len(data))
+        await asyncio.to_thread(_write_verified, dest, data)
+    except FileExistsError as exc:
+        raise HTTPException(409, "Ya existe ese nombre. Elige otro para la copia.") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except (BadZipFile, OSError, XMLSyntaxError, PdfiumError) as exc:
+        raise HTTPException(422, "No se pudo procesar el documento. Comprueba su formato y permisos.") from exc
+    return {"ok": True, "filename": name, "path": f"/api/download-file?filename={name}"}
 
 
 @router.post("/upload")

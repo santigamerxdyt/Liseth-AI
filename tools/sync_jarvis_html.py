@@ -1,34 +1,32 @@
-"""
-Synchronizes root jarvis.html with app/static (index.html, style.css, app.js).
-Creates a standalone, self-contained monolithic file so that opening jarvis.html
-directly in any browser retains 100% of the futuristic features and dynamic window.
-"""
+"""Generate compatibility files from the same page used by FastAPI and Node."""
+import argparse
+import os
 from pathlib import Path
-import re
+import tempfile
 
-BASE_DIR = Path(__file__).resolve().parent.parent
-INDEX_HTML = BASE_DIR / "app" / "static" / "index.html"
-STYLE_CSS = BASE_DIR / "app" / "static" / "css" / "style.css"
-APP_JS = BASE_DIR / "app" / "static" / "js" / "app.js"
-JARVIS_HTML = BASE_DIR / "jarvis.html"
+ROOT = Path(__file__).resolve().parents[1]
 
-index_content = INDEX_HTML.read_text(encoding="utf-8")
-style_content = STYLE_CSS.read_text(encoding="utf-8")
-js_content = APP_JS.read_text(encoding="utf-8")
 
-# Inlining CSS
-css_inlined = re.sub(
-    r'<link rel="stylesheet" href="/static/css/style\.css[^"]*">',
-    lambda _: f"<style>\n{style_content}\n</style>",
-    index_content
-)
+def sync(check=False):
+    content = (ROOT / "index.html").read_bytes()
+    if b'id="chat-messages"' not in content or b"</html>" not in content:
+        raise ValueError("La fuente de la interfaz parece incompleta.")
+    copies = (ROOT / "jarvis.html", ROOT / "app/static/index.html")
+    for target in copies:
+        if target.is_file() and target.read_bytes() == content:
+            continue
+        if check:
+            raise SystemExit(f"Copia desactualizada en {target.name}")
+        with tempfile.NamedTemporaryFile(dir=target.parent, delete=False) as stream:
+            stream.write(content)
+        try:
+            os.replace(stream.name, target)
+        finally:
+            Path(stream.name).unlink(missing_ok=True)
+    print("Interfaz sincronizada con index.html")
 
-# Inlining JS
-monolithic = re.sub(
-    r'<script src="/static/js/app\.js[^"]*"></script>',
-    lambda _: f"<script>\n{js_content}\n</script>",
-    css_inlined
-)
 
-JARVIS_HTML.write_text(monolithic, encoding="utf-8")
-print(f"[OK] jarvis.html synchronized! Total size: {len(monolithic)} bytes.")
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true")
+    sync(parser.parse_args().check)
