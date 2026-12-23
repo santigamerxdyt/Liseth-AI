@@ -45,7 +45,7 @@ def sagrilaft_compliance_action(parameters: Dict[str, Any]) -> str:
         f"• **Sector Empresarial:** {res['sector'].upper()} | **SMMLV Ref:** ${f['smmlv_reference']:,.0f} COP",
         f"• **Ingresos Anuales:** {f['annual_revenue_smmlv']:,.0f} SMMLV (~${f['annual_revenue_cop']:,.0f} COP)",
         f"• **Activos Totales:** {f['total_assets_smmlv']:,.0f} SMMLV (~${f['total_assets_cop']:,.0f} COP)\n",
-        f"⚖️ **ESTADO REGULATORIO (SUPERSOCIEDADES COLOMBIA):**",
+        "⚖️ **ESTADO REGULATORIO (SUPERSOCIEDADES COLOMBIA):**",
         f"• **Obligada SAGRILAFT (Capítulo X):** {'SÍ (OBLIGADA POR LEY)' if reg['is_sagrilaft_obligated'] else 'NO (Régimen de Medidas Mínimas)'}",
         f"• **Obligada PTEE (Capítulo XIII - Anticorrupción):** {'SÍ (OBLIGADA POR LEY)' if reg['is_ptee_obligated'] else 'NO (Buenas Prácticas)'}"
     ]
@@ -60,7 +60,7 @@ def sagrilaft_compliance_action(parameters: Dict[str, Any]) -> str:
         f"• **Riesgo Inherente (Bruto):** {r['inherent_risk_score']} / 100",
         f"• **Eficacia de Controles:** {r['control_effectiveness_score']} / 100",
         f"• **Riesgo Residual:** **{r['residual_risk_score']} / 100**\n",
-        f"🔍 **CONTROLES OPERACIONALES AUDITADOS:**",
+        "🔍 **CONTROLES OPERACIONALES AUDITADOS:**",
         f"• **Oficial de Cumplimiento Designado:** {'Sí' if officer else 'NO (Hallazgo crítico)'}",
         f"• **Nivel de Debida Diligencia (KYC/KYE/KYP):** {dd_level.upper()}",
         f"• **Presencia de PEPs (Personas Expuestas Políticamente):** {'SÍ (Requiere aprobación de alta gerencia)' if pep else 'No'}",

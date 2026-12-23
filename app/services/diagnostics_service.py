@@ -277,7 +277,7 @@ class DiagnosticsService:
                 "diagnostico": f"Uso de RAM del servidor en {rss_mib} MiB durante ejecución continua.",
                 "evidencia": f"psutil RSS={rss_mib} MiB; qwen-local={models.get('configured', {}).get('qwen-local')}",
                 "cambio_propuesto": "Liberar cachés en memoria y descargar llama-cpp tras inactividad prolongada.",
-                "riesgos": "El siguiente turno con modelo local tardará ~2-4s adicionales en recargar.",
+                "riesgos": "El siguiente turno puede necesitar recargar el modelo local.",
                 "pruebas": "pytest test/test_runtime_local.py -q y verificación de /api/system/diagnostics",
                 "mecanismo_reversion": "Deshabilitar liberación automática en app/services/local_chat.py o reiniciar el servicio.",
             })
@@ -302,13 +302,23 @@ class DiagnosticsService:
                 "auto_apply": False,
                 "requiere_autorizacion": True,
                 "diagnostico": f"Error reciente registrado en {top['module']}.",
-                "evidencia": top["message"][:220],
+                "evidencia": f"{len(recent_errors)} incidencias en la muestra reciente. Revisar el módulo indicado.",
                 "cambio_propuesto": "Inspeccionar traza con CodeAnalyzerService y aplicar parche controlado tras respaldo.",
                 "riesgos": "Toda modificación de núcleo exige validación previa con pytest.",
                 "pruebas": "pytest test/ -q",
                 "mecanismo_reversion": "Copia automática en data/backups/code/*.bak antes de aplicar edición.",
             })
 
+        guidance = {
+            "opt_memory_trim": ("Reducir RAM en reposo", "Medir recarga y latencia en frío", "media"),
+            "opt_provider_rotation": ("Reducir esperas fallidas", "Verificar precio y límite por consulta", "media"),
+            "opt_recent_error_review": ("Evitar la repetición del error", "Reproducción y regresión aislada", "según traza"),
+        }
+        for proposal in proposals:
+            benefit, effort, difficulty = guidance[proposal["id"]]
+            proposal.update(beneficio=benefit, coste=effort, dificultad=difficulty,
+                            plan=["Reproducir en una rama aislada", proposal["cambio_propuesto"],
+                                  proposal["pruebas"], "Revisión antes de integrar"])
         return proposals
 
     def run_watchdog_check(self) -> Dict[str, Any]:

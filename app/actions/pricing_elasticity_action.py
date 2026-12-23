@@ -40,15 +40,15 @@ def pricing_elasticity_action(parameters: Dict[str, Any]) -> str:
         f"🏷️ **ESTRATEGIA DE PRECIOS & ELASTICIDAD DE DEMANDA — {res['product_name'].upper()}**\n",
         f"• **Precio Actual:** {currency} ${c['price']:,.2f} | **Costo Marginal:** {currency} ${c['unit_marginal_cost']:,.2f} (Margen: {c['margin_pct']}%)",
         f"• **Volumen Mensual:** {c['monthly_units']:,.0f} unidades | **Ingresos Mensuales:** {currency} ${c['monthly_revenue']:,.2f}\n",
-        f"📊 **DIAGNÓSTICO ECONÓMICO DE ELASTICIDAD:**",
+        "📊 **DIAGNÓSTICO ECONÓMICO DE ELASTICIDAD:**",
         f"• **Coeficiente de Elasticidad (Ed):** **{e['coefficient_ed']}** ({e['classification']})",
         f"• **Comportamiento del Mercado:** {e['diagnosis']}",
         f"• **Plan Estratégico:** {e['action_plan']}\n",
-        f"🎯 **OPTIMIZACIÓN DE PRECIO & MARGEN DE CONTRIBUCIÓN:**",
+        "🎯 **OPTIMIZACIÓN DE PRECIO & MARGEN DE CONTRIBUCIÓN:**",
         f"• **Precio Teórico Óptimo (Índice de Lerner):** **{currency} ${o['optimal_theoretical_price']:,.2f}** (Markup óptimo: +{o['optimal_markup_pct']}%)",
         f"• **Ajuste Simulado Recomendado:** **{o['recommended_price_change_pct']:+}%** (Nuevo Precio: {currency} ${o['best_simulated_price']:,.2f})",
         f"• **Ganancia Potencial de Margen Bruto:** **+{currency} ${o['potential_margin_gain']:,.2f}** al mes\n",
-        f"📈 **SENSIBILIDAD ANTE VARIACIONES DE PRECIO:**"
+        "📈 **SENSIBILIDAD ANTE VARIACIONES DE PRECIO:**"
     ]
 
     for sc in res["simulation_curve"]:

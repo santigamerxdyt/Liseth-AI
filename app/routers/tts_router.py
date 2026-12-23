@@ -98,7 +98,8 @@ async def get_available_tts_voices():
 @router.post("/tts")
 async def render_speech(req: SpeechRequest):
     try:
-        if req.provider == "windows":
+        from app.ops.runtime import ACTIVE
+        if req.provider == "windows" or (ACTIVE and ACTIVE["voice"] == "local"):
             render = synthesize_local(req.text, req.rate, req.pitch, volume=int(round(req.volume * 100)))
             media_type = "audio/wav"
         else:

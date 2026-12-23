@@ -7,7 +7,7 @@ academic & consulting report blueprints, and executive presentation outlines for
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 logger = logging.getLogger("jarvis.workspace_automation")
 
@@ -95,14 +95,14 @@ class WorkspaceAutomationService:
             f"### 📊 Solución de Hoja de Cálculo: *{title}*",
             f"**Requerimiento**: {query}\n",
             "#### 1. Fórmulas Listas para Usar",
-            f"- **Excel en Español / Google Sheets (Separador punto y coma `;`)**:",
+            "- **Excel en Español / Google Sheets (Separador punto y coma `;`)**:",
             f"  ```excel\n  {formula_es}\n  ```",
-            f"- **Excel en Inglés (Separador coma `,`)**:",
+            "- **Excel en Inglés (Separador coma `,`)**:",
             f"  ```excel\n  {formula_en}\n  ```\n",
             "#### 2. Alternativa Avanzada (Matricial / Doble Criterio)",
             f"- **En Español**: `{alt_es}`",
             f"- **En Inglés**: `{alt_en}`\n",
-            f"#### 3. Explicación Técnica y Buenas Prácticas",
+            "#### 3. Explicación Técnica y Buenas Prácticas",
             f"{explanation}",
             "- **Tip para Santiago**: En Excel recuerde que si su configuración regional usa coma decimal (`1,5`), el separador de argumentos de fórmula es `;`. Si usa punto decimal (`1.5`), el separador es `,`."
         ]
@@ -118,7 +118,7 @@ class WorkspaceAutomationService:
         if "ensayo" in dtype or "academico" in dtype:
             lines = [
                 f"### 🎓 Esquema Estructural para Ensayo Académico: *{t}*",
-                f"**Estándar**: Normas APA 7.ª Edición | **Tono**: Riguroso, Argumentativo y Analítico\n",
+                "**Estándar**: Normas APA 7.ª Edición | **Tono**: Riguroso, Argumentativo y Analítico\n",
                 "#### 1. Introducción (Aprox. 15% del total)",
                 "- **Gancho inicial**: Planteamiento de una paradoja o cifra impactante de la industria.",
                 "- **Contextualización**: Definición del problema en el escenario económico actual.",
@@ -136,7 +136,7 @@ class WorkspaceAutomationService:
         else:
             lines = [
                 f"### 💼 Estructura de Informe de Consultoría Gerencial: *{t}*",
-                f"**Destinatario**: Junta Directiva / Alta Dirección | **Tono**: Ejecutivo, Orientado a Resultados\n",
+                "**Destinatario**: Junta Directiva / Alta Dirección | **Tono**: Ejecutivo, Orientado a Resultados\n",
                 "#### 1. Resumen Ejecutivo (Executive Summary)",
                 "- Diagnóstico central en 3 viñetas concisas.",
                 "- Impacto financiero proyectado e inversión requerida.",

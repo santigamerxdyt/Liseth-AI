@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 logger = logging.getLogger("jarvis.academic_research")
 
@@ -137,7 +136,7 @@ class AcademicResearchService:
                     "source": "Repositorio Científico"
                 },
                 {
-                    "title": f"Optimización del Flujo de Caja y Métricas de Rendimiento en Empresas Latinoamericanas",
+                    "title": "Optimización del Flujo de Caja y Métricas de Rendimiento en Empresas Latinoamericanas",
                     "authors": ["Vásquez, Andrés", "Mendoza, Laura"],
                     "year": 2023,
                     "journal": "Revista Iberoamericana de Administración",
@@ -263,8 +262,8 @@ class AcademicResearchService:
 
         lines = [
             f"### 📚 Estado del Arte y Revisión Bibliográfica: *{topic.title()}*",
-            f"**Criterio de Búsqueda**: Literatura científica indexada y publicaciones académicas revisadas por pares.",
-            f"**Estándar de Citación**: Normas APA (7.ª Edición)\n",
+            "**Criterio de Búsqueda**: Literatura científica indexada y publicaciones académicas revisadas por pares.",
+            "**Estándar de Citación**: Normas APA (7.ª Edición)\n",
             "#### 1. Síntesis y Tendencias del Conocimiento",
             f"El estudio contemporáneo de **{topic}** revela un consenso creciente sobre la necesidad de integrar "
             f"marcos conceptuales robustos con evidencia cuantitativa. Diversos autores destacan que la aplicación estratégica "
@@ -281,7 +280,7 @@ class AcademicResearchService:
             lines.append(f"- **Autores y Año**: {', '.join(p['authors']) if p['authors'] else 'N/A'} ({p['year']})")
             lines.append(f"- **Revista / Fuente**: *{p['journal']}* | Citas registradas: `{p.get('citations', 0)}`")
             lines.append(f"- **Aporte Central**: {p['abstract']}")
-            lines.append(f"- **Forma de Citar en el Texto**:")
+            lines.append("- **Forma de Citar en el Texto**:")
             lines.append(f"  - *Parentética*: `{cite_data['parenthetical']}`")
             lines.append(f"  - *Narrativa*: `{cite_data['narrative']}`")
             if p.get("doi"):

@@ -12,7 +12,7 @@ Generates structured, investor-grade 10-slide presentations based on Guy Kawasak
 - Slide 9: Management Team & Strategic Advisory
 - Slide 10: Financial Pro-Forma Milestones & The Investment Ask
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 
 class PitchGeneratorService:
@@ -80,8 +80,8 @@ class PitchGeneratorService:
                 "subtitle": tagline,
                 "key_takeaway": f"Fundador & CEO: {founder_name} | {city}",
                 "bullets": [
-                    f"Presentación para Inversionistas y Comités Estratégicos",
-                    f"Ronda de Financiamiento: Semilla / Expansión",
+                    "Presentación para Inversionistas y Comités Estratégicos",
+                    "Ronda de Financiamiento: Semilla / Expansión",
                     f"Sede de Desarrollo: {city}"
                 ],
                 "graphic_type": "hero_cover"

@@ -1,0 +1,100 @@
+{
+  "status": "passed",
+  "startedUtc": "2026-12-19T19:36:56.811201+00:00",
+  "snapshotSha256": "3eb5b3bd89d5e44e4178b54c1e9460f8fe22018d8e13452858aceeafd93097fe",
+  "source": "Windows SAPI",
+  "output": "SDL dummy",
+  "microphone": "simulated",
+  "provider": "https://www.google.com/speech-api/v2/recognize",
+  "speechRecognition": "3.18.0+liseth.1",
+  "voskInstalled": false,
+  "language": "es-CO",
+  "transcriptions": [
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame un cuento corto sobre un gato en dos frases",
+      "seconds": 1.089
+    },
+    {
+      "duringPlayback": true,
+      "text": "Lizeth silencio",
+      "seconds": 0.744
+    },
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame otra historia sobre un gato en tres frases",
+      "seconds": 1.023
+    },
+    {
+      "duringPlayback": true,
+      "text": "Basta ya",
+      "seconds": 0.576
+    },
+    {
+      "duringPlayback": false,
+      "text": "Cuál es la capital de Francia responde sólo con el nombre",
+      "seconds": 1.052
+    }
+  ],
+  "interruptions": [
+    {
+      "command": "Liseth, silencio.",
+      "plannedSeconds": 4.64,
+      "playedSeconds": 3.341,
+      "lastVoicedFrameToStopMs": 940,
+      "stateAfterStop": "LISTENING",
+      "mixerStopped": true
+    },
+    {
+      "command": "Basta ya.",
+      "plannedSeconds": 7.684,
+      "playedSeconds": 2.714,
+      "lastVoicedFrameToStopMs": 1095,
+      "stateAfterStop": "LISTENING",
+      "mixerStopped": true
+    }
+  ],
+  "voiceAttempts": [
+    [
+      {
+        "finish": "length",
+        "tokens": 1,
+        "limit": 1
+      },
+      {
+        "finish": "stop",
+        "tokens": 29,
+        "limit": 160
+      }
+    ],
+    [
+      {
+        "finish": "stop",
+        "tokens": 42,
+        "limit": 240
+      }
+    ],
+    [
+      {
+        "finish": "stop",
+        "tokens": 2,
+        "limit": 240
+      }
+    ]
+  ],
+  "forcedFirstTruncation": true,
+  "responseTokens": [
+    30,
+    42,
+    2
+  ],
+  "brain": "qwen-local",
+  "finalAnswer": "Paris",
+  "finalPlaybackCompleted": true,
+  "turns": 3,
+  "microphoneClosed": true,
+  "remoteAllowedAfterClose": false,
+  "aifcLoaded": false,
+  "voskLoaded": false,
+  "finishedUtc": "2026-12-19T19:37:33.007857+00:00"
+}

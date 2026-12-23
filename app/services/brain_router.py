@@ -5,17 +5,18 @@ Fallback Brain: Anthropic Claude
 """
 import asyncio
 import hashlib
+import json
 import logging
 import os
 import re
 import time
 import unicodedata
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 import httpx
 from app.config import settings
 from app.services.action_dispatcher import action_dispatcher, SYSTEM_TOOL_DECLARATIONS
-from app.services.local_chat import local_chat
+from app.services.local_chat import IncompleteLocalResponse, local_chat
 
 logger = logging.getLogger("jarvis.brain")
 
@@ -682,7 +683,7 @@ def detect_direct_intent(user_text: str) -> Optional[Tuple[str, Dict[str, Any], 
         return (
             "vercel_skills",
             {"action": "audit_react", "path": tgt_path},
-            f"Auditando código React/Next.js según los estándares de ingeniería de Vercel, señor Santiago..."
+            "Auditando código React/Next.js según los estándares de ingeniería de Vercel, señor Santiago..."
         )
 
     if any(k in norm for k in ["revisa el diseno web", "revisa el diseño web", "diseno web", "diseño web", "audita la interfaz ui", "interfaz ui", "auditoria de accesibilidad", "directrices de diseno", "directrices de diseño", "audita el diseno", "audita el diseño", "web design guidelines"]):
@@ -693,7 +694,7 @@ def detect_direct_intent(user_text: str) -> Optional[Tuple[str, Dict[str, Any], 
         return (
             "vercel_skills",
             {"action": "audit_design", "path": tgt_path},
-            f"Analizando cumplimiento de directrices de interfaz y accesibilidad web (Web Interface Guidelines)..."
+            "Analizando cumplimiento de directrices de interfaz y accesibilidad web (Web Interface Guidelines)..."
         )
 
     # 33d. Security Audit Enterprise (Vulnerability Scanner & Secret Exposure)
@@ -1178,7 +1179,7 @@ class BrainRouter:
         """
         Autonomously discovers all active models from Google API that support generateContent.
         """
-        url = f"https://generativelanguage.googleapis.com/v1beta/models"
+        url = "https://generativelanguage.googleapis.com/v1beta/models"
         try:
             client = self.get_client()
             resp = await client.get(url, headers={"x-goog-api-key": api_key})
@@ -1237,6 +1238,7 @@ class BrainRouter:
         formatted_contents: List[dict],
         system_prompt: Optional[str],
         tools: Optional[list],
+        tenant: bool = False,
     ) -> dict:
         last_error = None
         payload: Dict[str, Any] = {
@@ -1275,7 +1277,7 @@ class BrainRouter:
                 if resp.status_code in [503, 502, 504, 404, 429, 500]:
                     logger.warning(f"[AUTO_HEAL] {model} devolvió HTTP {resp.status_code}. Probando siguiente modelo...")
                     last_error = RuntimeError(f"HTTP {resp.status_code}")
-                    if resp.status_code == 404 and not did_live_discovery and not queue:
+                    if not tenant and resp.status_code == 404 and not did_live_discovery and not queue:
                         did_live_discovery = True
                         logger.info("[AUTO_HEAL] Modelos candidatos iniciales agotados con 404. Consultando modelos activos para esta clave...")
                         discovered = await self.fetch_live_gemini_models(api_key)
@@ -1343,9 +1345,10 @@ class BrainRouter:
                 usage = data.get("usageMetadata", {})
                 inp_tok = usage.get("promptTokenCount", 0)
                 out_tok = usage.get("candidatesTokenCount", 0)
-                self.record_usage("gemini", inp_tok, out_tok, model)
+                if not tenant:
+                    self.record_usage("gemini", inp_tok, out_tok, model)
 
-                if self.active_gemini_model != model:
+                if not tenant and self.active_gemini_model != model:
                     logger.info(f"[AUTO_HEAL] ¡Éxito! Modelo confirmado y actualizado a: {model}")
                     self.active_gemini_model = model
 
@@ -1360,7 +1363,7 @@ class BrainRouter:
             except Exception as e:
                 if "HTTP 403" in str(e) or "HTTP 400" in str(e):
                     raise e
-                logger.warning(f"[AUTO_HEAL] Error con {model}: {e}. Probando siguiente modelo...")
+                logger.warning("Error en Gemini (%s)", type(e).__name__)
                 last_error = e
                 continue
 
@@ -1387,6 +1390,9 @@ class BrainRouter:
         else:
             raise ValueError("Se requiere al menos un prompt o historial contents.")
 
+        if kwargs.get("tenant_model"):
+            return await self._execute_gemini_request(api_key, [kwargs["tenant_model"]], formatted_contents,
+                                                      system_prompt, None, tenant=True)
         model = settings.GEMINI_MODEL or self.active_gemini_model
         models = [model] if model else (await self.fetch_live_gemini_models(api_key))[:3]
         if not models:
@@ -1407,7 +1413,7 @@ class BrainRouter:
         if not api_key:
             raise ValueError("ANTHROPIC_API_KEY no configurada o saldo en $0.")
 
-        models_to_try = [settings.ANTHROPIC_MODEL]
+        models_to_try = [kwargs.get("tenant_model") or settings.ANTHROPIC_MODEL]
 
         url = "https://api.anthropic.com/v1/messages"
         headers = {
@@ -1454,7 +1460,8 @@ class BrainRouter:
                 usage = data.get("usage", {})
                 inp_tok = usage.get("input_tokens", 0)
                 out_tok = usage.get("output_tokens", 0)
-                self.record_usage("claude", inp_tok, out_tok, model)
+                if not kwargs.get("tenant_model"):
+                    self.record_usage("claude", inp_tok, out_tok, model)
 
                 return {
                     "text": text,
@@ -1511,7 +1518,7 @@ class BrainRouter:
         if not any(m.get("content") for m in messages if m.get("role") == "user"):
             messages.append({"role": "user", "content": prompt or "Hola Liseth"})
 
-        models_to_try = [settings.GROQ_MODEL]
+        models_to_try = [kwargs.get("tenant_model") or settings.GROQ_MODEL]
 
         from app.services.personality import personality_manager
         temp = float(kwargs.get("temperature", personality_manager.current.get_temperature()))
@@ -1534,7 +1541,8 @@ class BrainRouter:
                     usage = data.get("usage", {})
                     inp_tok = usage.get("prompt_tokens", 0)
                     out_tok = usage.get("completion_tokens", 0)
-                    self.record_usage("groq", inp_tok, out_tok, model)
+                    if not kwargs.get("tenant_model"):
+                        self.record_usage("groq", inp_tok, out_tok, model)
                     return {
                         "text": text,
                         "brain": "groq",
@@ -1543,7 +1551,7 @@ class BrainRouter:
                         "failover": True,
                     }
                 elif resp.status_code == 401 or "invalid_api_key" in resp.text:
-                    logger.warning(f"[Groq] Clave API inválida (HTTP 401). Desactivando reintentos con Groq.")
+                    logger.warning("[Groq] Clave API inválida (HTTP 401). Desactivando reintentos con Groq.")
                     last_err = "HTTP 401"
                     break
                 else:
@@ -1551,7 +1559,7 @@ class BrainRouter:
                     logger.warning(f"[Groq] Modelo {model} no disponible: {last_err}")
             except Exception as e:
                 last_err = str(e)
-                logger.warning(f"[Groq] Error con modelo {model}: {e}")
+                logger.warning("Error en Groq (%s)", type(e).__name__)
 
         raise RuntimeError(f"Groq falló con todos los modelos candidatos: {last_err}")
 
@@ -1593,8 +1601,9 @@ class BrainRouter:
             messages.append({"role": "user", "content": prompt or "Hola Liseth"})
 
         from app.services.personality import personality_manager
+        model = kwargs.get("tenant_model") or settings.OPENAI_MODEL or "gpt-4o-mini"
         payload = {
-            "model": settings.OPENAI_MODEL or "gpt-4o-mini",
+            "model": model,
             "messages": messages,
             "temperature": float(kwargs.get("temperature", personality_manager.current.get_temperature())),
             "max_tokens": 3000,
@@ -1611,12 +1620,13 @@ class BrainRouter:
         usage = data.get("usage", {})
         inp_tok = usage.get("prompt_tokens", 0)
         out_tok = usage.get("completion_tokens", 0)
-        self.record_usage("openai", inp_tok, out_tok, settings.OPENAI_MODEL)
+        if not kwargs.get("tenant_model"):
+            self.record_usage("openai", inp_tok, out_tok, model)
 
         return {
             "text": text,
             "brain": "openai",
-            "model": settings.OPENAI_MODEL,
+            "model": model,
             "usage": {"input": inp_tok, "output": out_tok},
             "failover": True,
         }
@@ -1707,7 +1717,8 @@ class BrainRouter:
                     if candidate_text:
                         break
 
-        allow_host_tools = bool(kwargs.get("allow_host_tools", False))
+        from app.ops.runtime import ACTIVE
+        allow_host_tools = bool(kwargs.get("allow_host_tools", False)) and (not ACTIVE or ACTIVE["tools"])
         requested = None if tools is None else {t.get("name") for t in tools if isinstance(t, dict)}
         tools = [t for t in SYSTEM_TOOL_DECLARATIONS
                  if allow_host_tools and (requested is None or t["name"] in requested)]
@@ -1730,6 +1741,15 @@ class BrainRouter:
         if not system_prompt:
             from app.services.soul_service import soul_service
             system_prompt = soul_service.build_system_instruction(owner=allow_host_tools, message=candidate_text or "")
+            if allow_host_tools and candidate_text:
+                try:
+                    from app.knowledge.engine import knowledge_engine
+                    if knowledge_engine.should_retrieve_for_message(candidate_text):
+                        ctx = knowledge_engine.build_grounded_context(candidate_text, user_id="owner")
+                        if ctx.get("used"):
+                            system_prompt = f"{system_prompt}\n\n{ctx['prompt_block']}"
+                except Exception:
+                    pass
 
         if not candidate_text and not contents:
             raise ValueError("La consulta está vacía.")
@@ -1746,6 +1766,12 @@ class BrainRouter:
             contents = recent[offset:]
 
         use_host_providers = kwargs.get("use_host_providers", True)
+        if use_host_providers and text_only and not self.forced_brain and candidate_text:
+            from app.services.intelligence import exact_number
+            number = exact_number(candidate_text)
+            if number is not None:
+                return {"brain": "native-automation", "model": "integer-v1", "text": number,
+                        "usage": {"input": 0, "output": 0}, "failover": False}
         providers = (
             ("gemini", self.call_gemini, api_key_gemini or (settings.GEMINI_API_KEY if use_host_providers else None)),
             ("groq", self.call_groq, api_key_groq or (settings.GROQ_API_KEY if use_host_providers else None)),
@@ -1759,7 +1785,19 @@ class BrainRouter:
         complex_task = task_tier == "heavy" or bool(re.search(
             r"\b(arquitectura|depura|demuestra|programa|optimiza|refactoriza|analiza)\b", candidate_text or "", re.I))
         providers = (*providers, local) if complex_task else (local, *providers)
+        if ACTIVE:
+            selected = ACTIVE["model"]
+            remote = self.stats["today"]["by_brain"].get(selected, {})
+            spent = remote.get("input", 0) + remote.get("output", 0)
+            allow_remote = ACTIVE["profile"] != "offline" and spent < ACTIVE["remoteBudget"]
+            providers = tuple(item for item in providers if item[0] == "qwen-local"
+                              or (allow_remote and item[0] == selected))
+            if allow_remote:
+                providers = tuple(sorted(providers, key=lambda item: item[0] != selected))
         forced = self.forced_brain if use_host_providers else None
+        if not forced and use_host_providers and kwargs.get("intent"):
+            from app.services.intelligence import observations
+            providers = observations.rank_local(providers, kwargs["intent"])
 
         async def _execute_cascade() -> dict:
             deadline = asyncio.get_running_loop().time() + 30
@@ -1778,7 +1816,13 @@ class BrainRouter:
                     break
                 try:
                     keyed = {} if name in {"ollama", "qwen-local"} else {"api_key_override": credential}
-                    result = await asyncio.wait_for(provider(prompt, contents, system_prompt, tools, **keyed),
+                    if name == "qwen-local" and platform == "voice":
+                        keyed["voice"] = True
+                    # Closed questions need neither profile data nor the default desktop tools.
+                    compact = name == "qwen-local" and kwargs.get("standalone_local", False)
+                    provider_system = None if compact else system_prompt
+                    provider_tools = None if compact else tools
+                    result = await asyncio.wait_for(provider(prompt, contents, provider_system, provider_tools, **keyed),
                                                     timeout=min(remaining, 27.0 if name == "qwen-local" else 12.0))
                     is_complete, completeness_reason = model_orchestrator.check_response_completeness(result)
                     if not is_complete:
@@ -1796,6 +1840,15 @@ class BrainRouter:
                     result["taskTier"] = task_tier
                     return result
                 except Exception as exc:
+                    # A rejected answer is specific to this turn. The server was reachable.
+                    if (name == "qwen-local" and isinstance(exc, IncompleteLocalResponse)
+                            and exc.reason in {"unverified_step", "numeric_mismatch", "non_numeric"}):
+                        self._provider_failures.pop(scope, None)
+                        self.record_usage(name, exc.usage.get("input", 0), exc.usage.get("output", 0),
+                                          "qwen-local-default")
+                        failover_errors.append(f"{name} ({exc.reason}, llamadas={exc.calls})")
+                        logger.warning("Respuesta local descartada por validación: %s", exc.reason)
+                        continue
                     if scope not in self._provider_failures and len(self._provider_failures) >= 128:
                         self._provider_failures.pop(next(iter(self._provider_failures)))
                     failures = min(failures + 1, 6)
@@ -1807,6 +1860,8 @@ class BrainRouter:
                     elif "saldo insuficiente" in str(exc).lower():
                         reason = f"{name} sin saldo disponible"
                         delay = 900
+                    elif isinstance(exc, IncompleteLocalResponse):
+                        reason = f"{name} ({exc.reason}, intentos={len(exc.attempts)})"
                     else:
                         reason = f"{name} HTTP {status}" if status else f"{name} ({type(exc).__name__})"
                     self._provider_failures[scope] = failures, time.monotonic() + delay
@@ -1843,8 +1898,14 @@ class BrainRouter:
                 "taskTier": task_tier,
             }
 
-        if not tools and text_only and candidate_text:
-            call_key = model_orchestrator.make_call_key(candidate_text, forced, str(len(contents or [])))
+        if not tools and text_only and candidate_text and user_id and use_host_providers:
+            # Only share equivalent, read-only calls within an identified scope.
+            # The in-flight table holds a digest, never the request or credentials.
+            scope = json.dumps([user_id, platform, kwargs.get("conversation_id"), kwargs.get("project"),
+                                prompt, contents, system_prompt, forced, allow_host_tools, kwargs.get("standalone_local"),
+                                [credential for _, _, credential in providers]],
+                               sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            call_key = hashlib.sha256(scope.encode("utf-8")).hexdigest()
             return await model_orchestrator.coalesce(call_key, _execute_cascade)
         return await _execute_cascade()
 

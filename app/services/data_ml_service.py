@@ -8,10 +8,9 @@ from __future__ import annotations
 
 import csv
 import io
-import json
 import logging
 import math
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("jarvis.data_ml")
 
@@ -87,7 +86,7 @@ class DataMLService:
                 col_data[h].append(val)
 
         report_lines = [
-            f"### 📋 Reporte de Perfilamiento y Calidad de Datos",
+            "### 📋 Reporte de Perfilamiento y Calidad de Datos",
             f"- **Dimensiones del Dataset**: `{total_rows} filas` × `{total_cols} columnas`",
             f"- **Columnas Identificadas**: `{', '.join(headers)}`\n",
             "#### 1. Diagnóstico de Columnas y Valores Nulos",
@@ -258,7 +257,7 @@ class DataMLService:
         trend = "Creciente / Alcista" if diff > 0 else ("Decreciente / Bajista" if diff < 0 else "Estable / Plana")
 
         lines = [
-            f"### ⏱️ Pronóstico de Series de Tiempo (Forecasting)",
+            "### ⏱️ Pronóstico de Series de Tiempo (Forecasting)",
             f"- **Datos Históricos**: `{n} períodos` | **Tendencia General**: `{trend}`",
             f"- **Media Móvil Reciente (3 períodos)**: `${ma_3:,.2f}`",
             f"- **Factor de Suavizamiento ($\alpha$)**: `{alpha}`\n",

@@ -5,8 +5,7 @@ Manages persistent background routines stored in data/scheduled_tasks.json.
 import json
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 

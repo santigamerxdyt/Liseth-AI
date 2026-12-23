@@ -31,12 +31,10 @@ from app.core.auth import (
 )
 from app.core.database import get_db
 from app.core.models import (
-    SaasAIModel,
     SaasPromoCode,
-    SaasReferral,
     SaasUsageRecord,
 )
-from app.services.saas_service import CREATOR_USER_ID, saas_service
+from app.services.saas_service import saas_service
 
 logger = logging.getLogger("jarvis.saas_router")
 
@@ -136,7 +134,7 @@ class CheckoutRequest(BaseModel):
     promo_code: Optional[str] = None
     payment_gateway: Optional[str] = "stripe"
     payment_method_brand: Optional[str] = "visa"
-    payment_method_last4: Optional[str] = "4242"
+    payment_method_last4: Optional[str] = ""
     external_tx_id: Optional[str] = None
 
 
@@ -175,7 +173,7 @@ class FirebaseAuthRequest(BaseModel):
     billing_cycle: Optional[str] = "monthly"
     payment_gateway: Optional[str] = "stripe"
     payment_method_brand: Optional[str] = "visa"
-    payment_method_last4: Optional[str] = "4242"
+    payment_method_last4: Optional[str] = ""
     gemini_api_key: Optional[str] = None
     groq_api_key: Optional[str] = None
     openai_api_key: Optional[str] = None
@@ -255,7 +253,7 @@ async def firebase_auth_endpoint(
         billing_cycle=req.billing_cycle or "monthly",
         payment_gateway=req.payment_gateway or "stripe",
         payment_method_brand=req.payment_method_brand or "visa",
-        payment_method_last4=req.payment_method_last4 or "4242",
+        payment_method_last4=req.payment_method_last4 or "",
         gemini_api_key=req.gemini_api_key,
         groq_api_key=req.groq_api_key,
         openai_api_key=req.openai_api_key,
@@ -763,7 +761,7 @@ async def checkout_endpoint(
         billing_cycle=req.billing_cycle or "monthly",
         promo_code=req.promo_code,
         payment_method_brand=req.payment_method_brand or "visa",
-        payment_method_last4=req.payment_method_last4 or "4242",
+        payment_method_last4=req.payment_method_last4 or "",
         external_tx_id=req.external_tx_id,
         ip_address=_get_client_ip(request),
         payment_gateway=req.payment_gateway or "stripe",
@@ -799,6 +797,8 @@ async def stripe_webhook_endpoint(
         payload = json.loads(raw_body.decode("utf-8"))
     except Exception:
         raise HTTPException(status_code=400, detail="JSON de webhook inválido.")
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "Formato de evento inválido.")
     sig = request.headers.get("Stripe-Signature")
     return await saas_service.process_payment_webhook(db, raw_body, sig, payload)
 

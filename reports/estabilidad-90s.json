@@ -1,0 +1,20 @@
+{
+  "started": "2026-12-19T03:21:40+00:00",
+  "durationRequested": 90,
+  "status": "passed",
+  "pid": 1232,
+  "samples": 13,
+  "requests": 39,
+  "jobs": 13,
+  "failedSamples": 0,
+  "maxRssMiB": 132.33,
+  "maxThreads": 18,
+  "modelCycles": 1,
+  "maxGapSeconds": 7.5,
+  "errors": [],
+  "initialRssMiB": 129.75,
+  "rssMiB": 130.13,
+  "threads": 15,
+  "updated": "2026-12-19T03:23:10+00:00",
+  "elapsedSeconds": 90.1
+}

@@ -10,7 +10,7 @@ import datetime
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Dict, List
 
 logger = logging.getLogger("jarvis.routine_engine")
 
@@ -65,7 +65,6 @@ class RoutineEngine:
 
     def execute_routine(self, routine_name: str) -> RoutineExecutionResult:
         """Executes a routine synchronously or in worker thread and returns result."""
-        import time
         rname = routine_name.lower().strip()
         started_at = datetime.datetime.now().isoformat()
         step_results: List[RoutineStepResult] = []

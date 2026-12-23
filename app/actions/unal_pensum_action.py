@@ -32,7 +32,7 @@ def unal_pensum_action(parameters: Optional[Dict[str, Any]] = None) -> str:
             dist = info["distribucion_creditos"]
             rutas = "\n".join([f"  - {r}" for r in info["rutas_profundizacion_palmira"]])
             lines = [
-                f"### 🏛️ Plan de Estudios Oficial: Administración de Empresas",
+                "### 🏛️ Plan de Estudios Oficial: Administración de Empresas",
                 f"- **Institución**: {info['universidad']} ({info['sede']})",
                 f"- **Facultad**: {info['facultad']}",
                 f"- **Normativa Vigente**: `{info['acuerdo_vigente']}`",

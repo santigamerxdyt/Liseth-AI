@@ -16,7 +16,7 @@ Proporciona soporte integral para las 10 matrículas / semestres, 166 créditos 
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("jarvis.unal_pensum")
 
@@ -725,25 +725,25 @@ class UNALPensumService:
 
         lines = [
             f"### 🎓 Guía Académica Integral: *{sub['nombre']}* (Cód. {sub['codigo']})",
-            f"**Programa**: Administración de Empresas — Universidad Nacional de Colombia (Sede Palmira)",
+            "**Programa**: Administración de Empresas — Universidad Nacional de Colombia (Sede Palmira)",
             f"**Ubicación Curricular**: Semestre {sub['semestre']} | **Créditos**: {sub['creditos']} ({sub['tipologia']})\n",
-            f"#### 1. Agrupación Disciplinar",
+            "#### 1. Agrupación Disciplinar",
             f"Pertenece a la agrupación de **{sub['agrupacion']}**.\n",
-            f"#### 2. Ejes Temáticos Fundamentales",
+            "#### 2. Ejes Temáticos Fundamentales",
         ]
         for t in sub.get("temas_clave", []):
             lines.append(f"- **{t}**")
 
         lines.extend([
             "",
-            f"#### 3. Aplicación Gerencial y Profesional",
+            "#### 3. Aplicación Gerencial y Profesional",
             f"{sub.get('aplicacion_administracion')}\n",
-            f"#### 4. Soporte y Asistencia de Liseth para esta Materia",
+            "#### 4. Soporte y Asistencia de Liseth para esta Materia",
             f"Durante el cursado de **{sub['nombre']}**, puedo asistirle inmediatamente en:",
-            f"- Resolución y explicación paso a paso de ejercicios prácticos, cálculos cuantitativos y modelos.",
-            f"- Redacción de ensayos, monografías y reportes de lectura bajo Normas APA 7ª Edición.",
-            f"- Búsqueda de artículos científicos indexados en bases de datos abiertas (OpenAlex/arXiv) pertinentes para los talleres.",
-            f"- Generación de hojas de cálculo de soporte en Excel con fórmulas auditadas.\n",
+            "- Resolución y explicación paso a paso de ejercicios prácticos, cálculos cuantitativos y modelos.",
+            "- Redacción de ensayos, monografías y reportes de lectura bajo Normas APA 7ª Edición.",
+            "- Búsqueda de artículos científicos indexados en bases de datos abiertas (OpenAlex/arXiv) pertinentes para los talleres.",
+            "- Generación de hojas de cálculo de soporte en Excel con fórmulas auditadas.\n",
             f"> **💡 Consejo para Santiago:** Avíseme cuando tenga un taller, parcial o caso de estudio de *{sub['nombre']}* para estructurarlo con el estándar de excelencia exigido por la Universidad Nacional."
         ])
 
@@ -760,7 +760,7 @@ class UNALPensumService:
 
         lines = [
             "### 🎯 Checklist de Avance Curricular — UNAL Sede Palmira",
-            f"**Estudiante**: Señor Santiago | **Programa**: Administración de Empresas (Acuerdo 19 de 2012 FIA)\n",
+            "**Estudiante**: Señor Santiago | **Programa**: Administración de Empresas (Acuerdo 19 de 2012 FIA)\n",
             "#### 1. Componentes del Plan de Estudios (166 Créditos Exigidos)",
             "- **Componente de Fundamentación**: 35 créditos (28 obligatorios + 7 optativos)",
             "- **Componente Disciplinar / Profesional**: 97 créditos (90 obligatorios + 7 optativos)",

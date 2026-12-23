@@ -8396,11 +8396,11 @@
           <span>ARMADURA</span>
         </button>
 
-        <!-- BOTÓN TERMINAL NFC & PAGOS POR CONTACTO -->
+        <!-- BOTÓN ETIQUETAS NFC Y TERMINAL DE PRUEBA -->
         <button class="hud-deck-btn" id="btn-nfc-terminal" title="Terminal NFC y Pagos por Contacto" style="display: none !important;">
           <span class="hud-deck-icon">📶</span>
-          <span>NFC PAY</span>
-          <span class="hud-deck-badge" id="nfc-status-badge">PAY</span>
+          <span>NFC</span>
+          <span class="hud-deck-badge" id="nfc-status-badge">NDEF</span>
         </button>
 
         <!-- BOTÓN PERSONALIZACIÓN (ESTUDIO COMPLETO) -->
@@ -10046,10 +10046,10 @@
         <div class="hud-card" data-category="connectors" id="hud-card-nfc">
           <div class="hud-card-top">
             <div class="hud-card-icon" style="color: #00f2fe; border-color: rgba(0, 242, 254, 0.4); background: rgba(0, 242, 254, 0.12);">📶</div>
-            <span class="hud-card-status status-online" id="nfc-card-status-badge">CONTACTLESS</span>
+            <span class="hud-card-status status-online" id="nfc-card-status-badge">NDEF</span>
           </div>
-          <div class="hud-card-title">Terminal NFC & Pagos por Contacto</div>
-          <div class="hud-card-desc">Lectura y escritura de tags NDEF, cobros Bre-B/Nequi/Daviplata por proximidad, transmisión de tarjeta vCard y simulador táctil.</div>
+          <div class="hud-card-title">Etiquetas NFC y terminal de prueba</div>
+          <div class="hud-card-desc">Leer etiquetas NDEF, escribir una vCard o consultar el estado del terminal de pruebas.</div>
           <div class="hud-card-action"><span>Abrir Terminal NFC</span> <span>→</span></div>
         </div>
 
@@ -10950,7 +10950,7 @@
                   <option value="pse">🏦 PSE Débito Bancario</option>
                   <option value="paypal">🅿️ PayPal Balance</option>
                 </select>
-                <input type="text" id="gate-pay-last4" maxlength="8" placeholder="Últ. 4 dígitos o Ref Comprobante" value="4242" style="padding: 6px 7px; background: #090d16; border: 1px solid #334155; border-radius: 5px; color: #fff; font-size: 0.72rem;" />
+                <input type="text" id="gate-pay-last4" maxlength="8" placeholder="Últ. 4 dígitos o Ref Comprobante" value="" style="padding: 6px 7px; background: #090d16; border: 1px solid #334155; border-radius: 5px; color: #fff; font-size: 0.72rem;" />
               </div>
             </div>
 
@@ -11066,9 +11066,7 @@
             <button type="submit" id="btn-auth-unlock" class="btn-primary" style="width: 100%; padding: 11px; font-size: 0.9rem; justify-content: center; font-weight: 700; background: linear-gradient(135deg, #f59e0b, #d97706); border: none; color: #04070d;">
               👑 Desbloquear como CREATOR (Santiago)
             </button>
-            <button type="button" id="btn-auth-nfc-unlock" style="width: 100%; margin-top: 8px; padding: 9px; font-size: 0.8rem; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 600; background: rgba(56, 239, 125, 0.12); border: 1px solid rgba(56, 239, 125, 0.45); color: #38ef7d; border-radius: 8px; cursor: pointer;" onclick="triggerNfcProximityUnlock()">
-              📶 Desbloquear por Contacto NFC (Stark Key)
-            </button>
+
           </form>
         </div>
 
@@ -11382,7 +11380,7 @@
 
   <!-- Notificación Toast Flotante -->
     <!-- ======================================================== -->
-  <!-- MODAL: TERMINAL NFC & PAGOS POR CONTACTO (STARK CONTACTLESS) -->
+  <!-- MODAL: ETIQUETAS NFC Y TERMINAL DE PRUEBA (STARK CONTACTLESS) -->
   <!-- ======================================================== -->
   <div class="nfc-modal-overlay" id="nfc-modal">
     <div class="nfc-window">
@@ -11399,184 +11397,51 @@
             <span class="hud-pulse-ring" style="background: #00f0ff; box-shadow: 0 0 8px #00f0ff;"></span>
             <span id="nfc-hardware-badge">🟡 DETECTANDO HARDWARE NFC...</span>
           </div>
-          <h2 class="hud-main-title">📶 TERMINAL NFC & PAGOS POR CONTACTO</h2>
-          <p class="hud-subtitle">Cobros por proximidad (Bre-B, Nequi, Daviplata), lectura/escritura NDEF y transmisión de tarjeta digital (Beam)</p>
+          <h2 class="hud-main-title">📶 ETIQUETAS NFC Y TERMINAL DE PRUEBA</h2>
+          <p class="hud-subtitle">Etiquetas NDEF y operaciones de prueba con un terminal externo.</p>
         </div>
         <button class="hud-close-btn" id="btn-close-nfc" title="Cerrar Terminal NFC">✕</button>
       </div>
 
       <!-- Pestañas de la Terminal NFC -->
       <div class="hud-filter-tabs" style="margin-bottom: 16px;">
-        <button class="hud-tab active" id="tab-btn-nfc-pay" onclick="switchNfcTab('pay')">💳 COBRO / PAGO CONTACTLESS</button>
+        <button class="hud-tab active" id="tab-btn-nfc-pay" onclick="switchNfcTab('pay')">💳 TERMINAL DE PRUEBA</button>
         <button class="hud-tab" id="tab-btn-nfc-read" onclick="switchNfcTab('read')">📡 LEER ETIQUETA / TAG</button>
         <button class="hud-tab" id="tab-btn-nfc-write" onclick="switchNfcTab('write')">📇 ESCRIBIR / BEAM</button>
-        <button class="hud-tab" id="tab-btn-nfc-ledger" onclick="switchNfcTab('ledger')">📜 LIBRO CONTABLE</button>
-        <button class="hud-tab" id="tab-btn-nfc-invoice" onclick="switchNfcTab('invoice')">📄 FACTURA & RECIBO DIAN</button>
+        <button class="hud-tab" id="tab-btn-nfc-ledger" onclick="switchNfcTab('ledger')">📜 HISTORIAL NDEF</button>
+        <button class="hud-tab" id="tab-btn-nfc-invoice" onclick="switchNfcTab('invoice')">📄 BORRADOR LOCAL</button>
       </div>
 
       <!-- PANE 1: COBRO Y PAGO POR CONTACTO -->
-      <div id="nfc-pane-pay" class="nfc-tab-pane">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
-          <!-- Columna Configuración del Cobro -->
-          <div>
-            <!-- Conversor Rápido de Divisas & Cripto -->
-            <div style="background: rgba(0, 240, 255, 0.05); border: 1px solid rgba(0, 240, 255, 0.25); border-radius: 8px; padding: 7px 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px;">
-              <div style="font-size: 0.72rem; color: #94a3b8; font-family: var(--font-mono);">
-                💱 <strong style="color: #00f0ff;">DIVISAS:</strong>
-                <span style="color: #e2e8f0; cursor: pointer; text-decoration: underline;" onclick="quickConvertCurrency(10, 'USD')">10 USD ($41.5k)</span> •
-                <span style="color: #ffd166; cursor: pointer; text-decoration: underline;" onclick="quickConvertCurrency(50, 'USD')">50 USD ($207.5k)</span> •
-                <span style="color: #38ef7d; cursor: pointer; text-decoration: underline;" onclick="quickConvertCurrency(0.001, 'BTC')">0.001 BTC ($278k)</span>
-              </div>
-              <button type="button" class="btn-secondary" style="font-size: 0.68rem; padding: 2px 7px;" onclick="promptCustomConversion()">Calculadora</button>
-            </div>
-            <label style="font-size: 0.78rem; color: #94a3b8; font-family: var(--font-mono); text-transform: uppercase;">Monto a Cobrar ($):</label>
-            <div style="display: flex; gap: 8px; margin-top: 4px; margin-bottom: 8px;">
-              <select id="nfc-currency-select" style="background: #0f172a; border: 1px solid rgba(0, 240, 255, 0.3); color: #fff; padding: 10px; border-radius: 8px; font-weight: 600;">
-                <option value="COP">COP ($)</option>
-                <option value="USD">USD ($)</option>
-                <option value="EUR">EUR (€)</option>
-              </select>
-              <input type="number" id="nfc-amount-input" value="25000" min="100" step="500" placeholder="Monto" style="flex: 1; background: #0f172a; border: 1px solid rgba(0, 240, 255, 0.3); color: #00f0ff; padding: 10px; border-radius: 8px; font-size: 1.2rem; font-weight: 700; text-align: right;" />
-            </div>
-
-            <!-- Chips de Preajuste Rápido -->
-            <div class="nfc-chips-row">
-              <button type="button" class="nfc-chip-btn" onclick="setNfcAmount(10000)">$10.000</button>
-              <button type="button" class="nfc-chip-btn active" onclick="setNfcAmount(25000)">$25.000</button>
-              <button type="button" class="nfc-chip-btn" onclick="setNfcAmount(50000)">$50.000</button>
-              <button type="button" class="nfc-chip-btn" onclick="setNfcAmount(100000)">$100.000</button>
-              <button type="button" class="nfc-chip-btn" onclick="setNfcAmount(200000)">$200.000</button>
-            </div>
-
-            <label style="font-size: 0.78rem; color: #94a3b8; font-family: var(--font-mono); text-transform: uppercase; margin-top: 10px; display: block;">Método de Pago por Contacto:</label>
-            <div class="nfc-methods-grid" style="margin-top: 6px;">
-              <div class="nfc-method-card selected" data-method="bre_b" onclick="selectNfcMethod('bre_b', this)">
-                <span class="m-icon">🇨🇴</span>
-                <span class="m-name">Bre-B Interoperable</span>
-              </div>
-              <div class="nfc-method-card" data-method="nequi" onclick="selectNfcMethod('nequi', this)">
-                <span class="m-icon">🟣</span>
-                <span class="m-name">Nequi Contactless</span>
-              </div>
-              <div class="nfc-method-card" data-method="daviplata" onclick="selectNfcMethod('daviplata', this)">
-                <span class="m-icon">🔴</span>
-                <span class="m-name">Daviplata Tap</span>
-              </div>
-              <div class="nfc-method-card" data-method="card" onclick="selectNfcMethod('card', this)">
-                <span class="m-icon">💳</span>
-                <span class="m-name">Tarjeta EMV / NFC</span>
-              </div>
-              <div class="nfc-method-card" data-method="crypto" onclick="selectNfcMethod('crypto', this)">
-                <span class="m-icon">⚡</span>
-                <span class="m-name">Cripto / USDT</span>
-              </div>
-            </div>
-
-            <div style="margin-bottom: 8px;">
-              <label style="font-size: 0.74rem; color: #94a3b8;">Concepto del cobro:</label>
-              <input type="text" id="nfc-concept-input" value="Consultoría / Servicio Profesional" style="width: 100%; background: #0f172a; border: 1px solid rgba(255, 255, 255, 0.12); color: #fff; padding: 8px 10px; border-radius: 6px; font-size: 0.85rem; margin-top: 3px;" />
-            </div>
-
-            <button type="button" id="btn-nfc-generate-pay" class="btn-primary" style="width: 100%; padding: 12px; font-size: 0.92rem; justify-content: center; margin-top: 10px;" onclick="generateNfcPayment()">
-              ⚡ Activar Antena de Cobro por Contacto
-            </button>
-          </div>
-
-          <!-- Columna Radar & Simulación -->
-          <div>
-            <div class="nfc-radar-box">
-              <div class="nfc-radar-target" id="nfc-radar-target" onclick="triggerSimulatedTap()" title="Haga clic para simular aproximación de tarjeta o teléfono">
-                <div class="nfc-radar-ring"></div>
-                <div class="nfc-radar-ring"></div>
-                <div class="nfc-radar-ring"></div>
-                <div class="nfc-radar-icon" id="nfc-radar-icon">📶</div>
-              </div>
-              <div id="nfc-radar-status" style="font-size: 0.88rem; font-weight: 600; color: #00f0ff; margin-bottom: 4px;">
-                Antena en Modo Standby
-              </div>
-              <div id="nfc-radar-desc" style="font-size: 0.76rem; color: #94a3b8; max-width: 280px; line-height: 1.4;">
-                Haga clic en 'Activar Antena' o acerque su teléfono con NFC activo a la parte trasera del dispositivo.
-              </div>
-
-              <!-- Botones de Acción Inmediata -->
-              <div style="display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; justify-content: center;">
-                <button type="button" class="btn-secondary" style="font-size: 0.78rem; padding: 6px 12px;" onclick="triggerSimulatedTap()">
-                  🖐️ Simular Toque (Tap PC)
-                </button>
-                <button type="button" class="btn-secondary" id="btn-nfc-qr-beam" style="font-size: 0.78rem; padding: 6px 12px;" onclick="toggleQrBeam()">
-                  📱 Ver QR Beam
-                </button>
-              </div>
-
-              <!-- Contenedor QR Beam Desplegable -->
-              <div id="nfc-qr-container" style="display: none; margin-top: 12px; padding: 10px; background: #fff; border-radius: 8px;">
-                <div id="nfc-qr-render" style="width: 130px; height: 130px; display: flex; align-items: center; justify-content: center; color: #000; font-size: 0.72rem; text-align: center; margin: 0 auto;">
-                  [QR BEAM ACTIVO]
-                </div>
-                <div style="font-size: 0.7rem; color: #333; margin-top: 4px; font-weight: 600;">Escanee con la cámara de su smartphone</div>
-              </div>
-            </div>
-
-            <!-- Recibo Holográfico de Transacción -->
-            <div class="nfc-receipt-box" id="nfc-receipt-card">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-                <span class="nfc-tag-badge badge-success">✓ APROBADO / RECIBIDO</span>
-                <span id="nfc-receipt-time" style="font-size: 0.72rem; color: #94a3b8; font-family: var(--font-mono);">--:--:--</span>
-              </div>
-              <div style="font-size: 1.3rem; font-weight: 800; color: #38ef7d; margin-bottom: 4px;" id="nfc-receipt-amount">
-                $25,000.00 COP
-              </div>
-              <div style="font-size: 0.78rem; color: #e2e8f0; margin-bottom: 6px;" id="nfc-receipt-concept">
-                Consultoría / Servicio Profesional
-              </div>
-              <div style="font-size: 0.7rem; color: #94a3b8; font-family: var(--font-mono);" id="nfc-receipt-txid">
-                TX: TX-NFC-XXXXXXXX • Método: Bre-B
-              </div>
-              <div style="font-size: 0.68rem; color: #64748b; font-family: var(--font-mono); word-break: break-all; margin-top: 4px;" id="nfc-receipt-sig">
-                Firma Criptográfica: SHA256:8f4b...
-              </div>
-            </div>
-          </div>
-        </div>
+      <div id="nfc-pane-pay" class="nfc-tab-pane" style="padding:16px;line-height:1.65">
+        <h3>Stripe Terminal · Solo pruebas</h3>
+        <p id="nfc-terminal-status" role="status">Comprobando configuración…</p>
+        <p>El sensor de etiquetas no procesa tarjetas bancarias. Las operaciones de prueba no generan ingresos ni activan planes.</p>
+        <label>Importe en USD <input type="number" required min="0.50" max="999999.99" step="0.01" id="nfc-amount-input" style="padding:8px;width:135px"></label>
+        <button id="nfc-send" type="button" class="btn-primary" disabled onclick="generateNfcPayment()">Enviar al terminal de prueba</button>
+        <p id="nfc-result" role="status" style="overflow-wrap:anywhere"></p>
+        <h4 style="margin-top:20px">Operaciones recientes</h4>
+        <div id="nfc-operations" style="overflow-wrap:anywhere"></div>
       </div>
 
       <!-- PANE 2: LEER ETIQUETA NFC -->
       <div id="nfc-pane-read" class="nfc-tab-pane" style="display: none;">
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
           <div>
-            <h4 style="font-size: 0.95rem; color: #fff; margin-bottom: 8px;">Lectura Universal NDEF (Web NFC Reader)</h4>
-            <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 14px; line-height: 1.4;">
-              Liseth analiza etiquetas de contacto, tarjetas de transporte, credenciales, tokens de pago y enlaces web NDEF compatibles con los estándares NFC Forum Type 2, 4 y 5.
-            </p>
+            <h4>Leer etiqueta NDEF</h4>
+            <p>Acerca una etiqueta con texto, enlace o vCard. El contenido se muestra como texto y no ejecuta acciones.</p>
             <button type="button" class="btn-primary" id="btn-nfc-start-scan" style="width: 100%; padding: 12px; font-size: 0.92rem; justify-content: center; margin-bottom: 12px;" onclick="startNfcScan()">
               📡 Iniciar Escaneo NFC en Vivo
             </button>
 
-            <div style="font-size: 0.76rem; color: #94a3b8; margin-bottom: 6px; font-family: var(--font-mono); text-transform: uppercase;">
-              Simulaciones Rápidas de Prueba (Desktop):
-            </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 6px 10px;" onclick="simulateReadTag('vcard')">📇 Tag vCard (Contacto)</button>
-              <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 6px 10px;" onclick="simulateReadTag('payment')">💳 Tag Cobro ($50k)</button>
-              <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 6px 10px;" onclick="simulateReadTag('url')">🌐 Tag Enlace Web</button>
-            </div>
+            <button class="btn-secondary" onclick="stopNfc()">Detener lectura</button>
           </div>
 
           <div>
             <div style="font-size: 0.76rem; color: #94a3b8; margin-bottom: 6px; font-family: var(--font-mono); text-transform: uppercase;">
               Salida del Decodificador NDEF:
             </div>
-            <div class="nfc-log-terminal" id="nfc-read-log">
-              [SISTEMA] Listo para escanear etiquetas NFC.<br/>
-              [MODO] Esperando comando de lectura o simulación...
-            </div>
-            <div id="nfc-read-card-result" style="display: none; margin-top: 12px; background: rgba(0, 240, 255, 0.06); border: 1px solid rgba(0, 240, 255, 0.35); border-radius: 10px; padding: 12px;">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
-                <span class="nfc-tag-badge badge-info" id="nfc-read-badge">VCARD</span>
-                <span style="font-size: 0.72rem; color: #94a3b8;" id="nfc-read-uid">UID: 04:A1:B2:C3</span>
-              </div>
-              <div id="nfc-read-content" style="font-size: 0.82rem; color: #e2e8f0; line-height: 1.4;"></div>
-            </div>
+            <div class="nfc-log-terminal" role="status" style="white-space:pre-wrap;overflow-wrap:anywhere" id="nfc-read-log">Pulsa Iniciar para leer una etiqueta.</div>
           </div>
         </div>
       </div>
@@ -11618,6 +11483,7 @@
             <button type="button" class="btn-primary" id="btn-nfc-write-tag" style="width: 100%; padding: 12px; font-size: 0.92rem; justify-content: center;" onclick="writeNfcTag()">
               💾 Escribir en Tag NFC al Contacto (NDEF Write)
             </button>
+            <button class="btn-secondary" onclick="stopNfc()">Detener escritura</button>
           </div>
 
           <div>
@@ -11625,29 +11491,21 @@
               Vista Previa de Tarjeta Digital (vCard 3.0):
             </div>
             <div class="nfc-log-terminal" id="nfc-vcard-preview" style="max-height: 260px;">
-BEGIN:VCARD
-VERSION:3.0
-FN:Santiago Huerfano Lopez
-TITLE:Administrador de Empresas / CEO & Founder
-ORG:Universidad Nacional de Colombia - Sede Palmira
-TEL;TYPE=CELL,VOICE:+57 300 000 0000
-URL:https://github.com/santigamerxdyt/Liseth-AI
-NOTE:Contacto verificado y asistido por Liseth AI 2.0
-END:VCARD
+
             </div>
             <div id="nfc-write-status" style="margin-top: 10px; font-size: 0.8rem; color: #38ef7d; font-family: var(--font-mono); display: none;">
-              ✓ Tarjeta grabada en tag NFC exitosamente.
+
             </div>
           </div>
         </div>
       </div>
 
-      <!-- PANE 4: LIBRO CONTABLE (LEDGER) -->
+      <!-- PANE 4: HISTORIAL NDEF (LEDGER) -->
       <div id="nfc-pane-ledger" class="nfc-tab-pane" style="display: none;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 8px;">
           <div>
             <h4 style="font-size: 0.95rem; color: #fff;">Libro Contable de Operaciones por Proximidad</h4>
-            <span style="font-size: 0.74rem; color: #94a3b8;">Registro auditado de cobros, transferencias y lecturas NFC</span>
+            <span style="font-size: 0.74rem; color: #94a3b8;">Lecturas y preparaciones locales de esta sesión</span>
           </div>
           <div style="display: flex; gap: 6px;">
             <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 6px 10px;" onclick="loadNfcLedger()">🔄 Actualizar</button>
@@ -11671,7 +11529,7 @@ END:VCARD
             <tbody id="nfc-ledger-tbody">
               <tr>
                 <td colspan="6" style="padding: 24px; text-align: center; color: #64748b;">
-                  No hay transacciones registradas todavía. Realice un cobro o lectura para iniciar el registro.
+                  Consultando las lecturas de esta sesión…
                 </td>
               </tr>
             </tbody>
@@ -11684,9 +11542,9 @@ END:VCARD
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px;">
           <!-- Columna Formulario Factura -->
           <div>
-            <h4 style="font-size: 0.95rem; color: #fff; margin-bottom: 8px;">Emisión de Factura Pro-Forma & CUFE</h4>
+            <h4 style="font-size: 0.95rem; color: #fff; margin-bottom: 8px;">Borrador comercial sin validez fiscal</h4>
             <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 12px; line-height: 1.4;">
-              Genera documentos comerciales pro-forma con hash criptográfico SHA-384 CUFE y código QR para validación electrónica o transmisión por proximidad NFC.
+              Prepara un borrador para imprimir. No se envía a la DIAN ni confirma pagos.
             </p>
 
             <div style="margin-bottom: 8px;">
@@ -11759,17 +11617,17 @@ END:VCARD
             </div>
 
             <button type="button" class="btn-primary" style="width: 100%; padding: 12px; font-size: 0.92rem; justify-content: center;" onclick="emitElectronicInvoice()">
-              ⚡ Emitir Factura Electrónica Pro-Forma & CUFE
+              Preparar borrador local
             </button>
           </div>
 
           <!-- Columna Vista Previa Factura Pro-Forma -->
           <div>
-            <div id="nfc-invoice-preview-card" style="background: #ffffff; color: #0f172a; border-radius: 12px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: sans-serif;">
+            <div hidden id="nfc-invoice-preview-card" style="background: #ffffff; color: #0f172a; border-radius: 12px; padding: 16px; box-shadow: 0 10px 30px rgba(0,0,0,0.5); font-family: sans-serif;">
               <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #0284c7; padding-bottom: 10px; margin-bottom: 10px;">
                 <div>
                   <h3 style="margin: 0; font-size: 1.05rem; color: #0284c7; font-weight: 800;">SANTIAGO HUERFANO LOPEZ</h3>
-                  <div style="font-size: 0.72rem; color: #64748b;">NIT: 1000000000-1 • Palmira, Valle, Colombia</div>
+                  <div style="font-size: 0.72rem; color: #64748b;">Borrador sin identificación fiscal del emisor</div>
                   <div style="font-size: 0.7rem; color: #64748b;">Universidad Nacional de Colombia • Consultoría</div>
                 </div>
                 <div style="text-align: right;">
@@ -11797,8 +11655,7 @@ END:VCARD
 
               <div style="display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid #cbd5e1; padding-top: 8px;">
                 <div style="font-size: 0.62rem; color: #64748b; max-width: 220px; font-family: monospace; word-break: break-all;">
-                  <strong>CUFE:</strong><br/>
-                  <span id="nfc-inv-card-cufe">e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855...</span>
+                  <strong>Identificador local</strong><span style="overflow-wrap:anywhere" id="nfc-inv-card-cufe"></span>
                 </div>
                 <div style="text-align: right;">
                   <div style="font-size: 0.7rem; color: #64748b;">TOTAL A PAGAR:</div>
@@ -11808,11 +11665,7 @@ END:VCARD
 
               <!-- Vector Canvas QR -->
               <div style="margin-top: 10px; display: flex; align-items: center; justify-content: center; gap: 10px; border-top: 1px dashed #cbd5e1; padding-top: 8px;">
-                <canvas id="nfc-invoice-qr-canvas" width="80" height="80" style="border: 1px solid #e2e8f0; border-radius: 4px;"></canvas>
-                <div style="font-size: 0.65rem; color: #64748b; text-align: left;">
-                  Escaneo de Verificación DIAN<br/>
-                  <span style="color: #0284c7; font-weight: 600;">Validación Técnica OK</span>
-                </div>
+                Borrador sin validación DIAN. No acredita pago.
               </div>
             </div>
 
@@ -11821,9 +11674,7 @@ END:VCARD
               <button type="button" class="btn-secondary" style="flex: 1; font-size: 0.78rem; padding: 6px 10px;" onclick="printElectronicInvoice()">
                 🖨️ Imprimir / Guardar
               </button>
-              <button type="button" class="btn-secondary" style="flex: 1; font-size: 0.78rem; padding: 6px 10px;" onclick="beamInvoiceOverNfc()">
-                📶 Transmitir por NFC
-              </button>
+
             </div>
           </div>
         </div>
@@ -11940,7 +11791,6 @@ END:VCARD
         </div>
         <div style="display: flex; gap: 8px; justify-content: center; margin-top: 10px;">
           <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 5px 12px;" onclick="copyVaultPassword()">📋 Copiar Clave</button>
-          <button type="button" class="btn-secondary" style="font-size: 0.75rem; padding: 5px 12px;" onclick="beamVaultPasswordNfc()">📶 Transmitir por NFC</button>
           <button type="button" class="btn-primary" style="font-size: 0.75rem; padding: 5px 12px;" onclick="generateVaultPassword()">⚡ Regenerar</button>
         </div>
       </div>
@@ -14721,6 +14571,7 @@ Seleccione los datos arriba y pulse 'Redactar Minuta Legal' para previsualizar e
             <div style="display: flex; gap: 6px; margin-bottom: 8px;">
               <input type="text" id="saas-conv-title-input" placeholder="Título de nueva conversación..." style="flex: 1; background: #0f172a; border: 1px solid #334155; color: #fff; padding: 5px 8px; border-radius: 4px; font-size: 0.75rem;" />
             </div>
+            <label style="display:block;margin-bottom:8px"><input type="checkbox" id="saas-live-once" autocomplete="off"> Consultar al proveedor con mi clave solo en el siguiente mensaje. Puede generar cargos externos.</label>
             <div id="saas-conv-list-box" style="max-height: 230px; overflow-y: auto; font-size: 0.76rem; color: #cbd5e1;"></div>
           </div>
 
@@ -16045,6 +15896,10 @@ Tus habilidades clave:
         if (!running && state !== "INITIALIZING") nativeVoiceOwner = false;
         nativeCanInterrupt = running && (busy || speaking);
         const toggle = document.getElementById("native-voice-toggle");
+        const remote = document.getElementById("native-voice-remote");
+        remote.disabled = running || nativeVoicePending || state === "INITIALIZING" || state === "STOPPING";
+        if (running) remote.checked = data.remoteAllowed === true;
+        else if (wasRunning || state === "ERROR" || state === "PAUSED") remote.checked = false;
         toggle.textContent = running ? "Terminar conversación" : "Iniciar conversación";
         toggle.disabled = nativeVoicePending || state === "INITIALIZING" || state === "STOPPING";
         document.getElementById("native-voice-interrupt").disabled = nativeVoicePending || !nativeCanInterrupt;
@@ -16076,6 +15931,8 @@ Tus habilidades clave:
           const response = await fetch("/api/voice/state");
           const data = await response.json();
           if (!response.ok || typeof data.isRunning !== "boolean") throw new Error();
+          // A slow /api/status probe can miss the server even when the voice API is ready.
+          setupVoiceEventSource(new URL(response.url).origin);
           if (revision === nativeVoiceRevision && !nativeVoicePending) renderNativeVoice(data);
         } catch {
           if (revision === nativeVoiceRevision) {
@@ -16094,16 +15951,20 @@ Tus habilidades clave:
         }
         nativeVoicePending = true;
         nativeVoiceRevision++;
+        const remote = document.getElementById("native-voice-remote");
+        const allowRemote = start && remote.checked;
+        remote.disabled = true;
         document.getElementById("native-voice-toggle").disabled = true;
         document.getElementById("native-voice-interrupt").disabled = true;
-        if (start) {
-          stopSpeaking();
-          nativeVoiceOwner = true;
-        }
         try {
+          if (start) {
+            await waitForVoiceEvents();
+            stopSpeaking();
+            nativeVoiceOwner = true;
+          }
           const response = await fetch(interrupt ? "/api/voice/stop" : "/api/voice/state", {
             method: "POST", headers: {"Content-Type": "application/json"},
-            body: interrupt ? undefined : JSON.stringify({state: start ? "LISTENING" : "IDLE"})
+            body: interrupt ? undefined : JSON.stringify({state: start ? "LISTENING" : "IDLE", allow_remote: allowRemote})
           });
           const data = await response.json();
           if (!response.ok || !data.ok) throw new Error(data.detail || "No se pudo cambiar el estado de voz.");
@@ -16111,6 +15972,8 @@ Tus habilidades clave:
           renderNativeVoice(data);
         } catch (err) {
           nativeVoicePending = false;
+          if (start) remote.checked = false;
+          remote.disabled = !!window.__backendVoiceEngineRunning;
           document.getElementById("native-voice-toggle").disabled = false;
           document.getElementById("native-voice-interrupt").disabled = !nativeCanInterrupt;
           document.getElementById("native-voice-status").textContent = err.message;
@@ -16131,6 +15994,25 @@ Tus habilidades clave:
           headers: {"Content-Type": "application/json"}, body: JSON.stringify({state: "IDLE"})
         }).catch(() => {});
       });
+
+      async function waitForVoiceEvents() {
+        if (!window.EventSource) return;
+        setupVoiceEventSource(apiBaseUrl || (location.protocol.startsWith("http") ? location.origin : "http://127.0.0.1:3000"));
+        const stream = voiceEventSource;
+        if (stream?.readyState === EventSource.OPEN) return;
+        await new Promise((resolve, reject) => {
+          const ready = () => {
+            clearTimeout(timer);
+            if (stream === voiceEventSource && stream?.readyState === EventSource.OPEN) resolve();
+            else reject(new Error("No se pudo conectar el panel de voz. El micrófono sigue cerrado."));
+          };
+          const timer = setTimeout(() => {
+            stream?.removeEventListener("open", ready);
+            ready();
+          }, 5000);
+          stream?.addEventListener("open", ready, {once: true});
+        });
+      }
 
       function setupVoiceEventSource(baseUrl = "") {
         if (!window.EventSource) return;
@@ -16571,10 +16453,13 @@ Tus habilidades clave:
       }
 
       async function syncHistoryFromServer() {
+        if (accountToken() || projectInput.value.trim() || conversationHistory.length) return;
+        const originalId = activeConversationId;
         try {
           const res = await fetch("/api/history");
           if (res.ok) {
             const data = await res.json();
+            if (accountToken() || projectInput.value.trim() || originalId !== activeConversationId || conversationHistory.length) return;
             if (Array.isArray(data.history) && data.history.length > 0) {
               conversationHistory = data.history;
               chatMessages.innerHTML = "";
@@ -16590,6 +16475,7 @@ Tus habilidades clave:
       }
 
       async function saveChatToServer() {
+        if (accountToken() || projectInput.value.trim()) return;
         if (localStorage.getItem("liseth_remember_chat") !== "true" || !isServerConnected) return;
         try {
           await fetch("/api/history", {
@@ -17093,10 +16979,79 @@ Tus habilidades clave:
       }
 
       function renderInitialGreeting() {
+        if (accountToken()) {
+          appendMessage("assistant", "Abre una conversación de tu cuenta o escribe para empezar una nueva.", false);
+          return;
+        }
         const hour = new Date().getHours();
         const saludo = hour < 12 ? "Buenos días" : (hour < 19 ? "Buenas tardes" : "Buenas noches");
         const greeting = `${saludo}, Santiago. Liseth a su entera disposición con voz humana, mente analítica y corazón.\n\n🌐 **Modo Cloud en Línea**: Estoy operativa directamente desde la web y GitHub Pages. Puede consultarme sobre finanzas, administración de empresas, normas APA, ciberseguridad, programación o pedirme redactar y humanizar cualquier documento.\n\n¿En qué asunto, proyecto o archivo requiere mi atención hoy? Puede adjuntarme cualquier archivo arrastrándolo o usando el icono de clip.`;
         appendMessage("assistant", greeting, false);
+      }
+
+      function accountToken() {
+        return window.LISETH_FREE_ACCESS ? null : localStorage.getItem("liseth_saas_token");
+      }
+      let accountThread = null;
+      function clearAccountThread() {
+        accountThread = null;
+        conversationHistory = [];
+        conversationsList = [];
+        activeConversationId = null;
+        chatMessages.replaceChildren();
+        document.getElementById("saas-live-once").checked = false;
+        renderConversationsList();
+      }
+      window.addEventListener("liseth-account-changed", clearAccountThread);
+      window.addEventListener("storage", event => {
+        if (event.key === "liseth_saas_token") clearAccountThread();
+      });
+      async function accountRequest(token, suffix, body) {
+        if (!token || token !== accountToken()) throw Error("La sesión cambió.");
+        const res = await fetch("/api/saas/conversations" + suffix, {
+          method: body ? "POST" : "GET", cache:"no-store",
+          headers: {"Content-Type":"application/json","X-SaaS-Token":token},
+          body: JSON.stringify(body), signal: AbortSignal.timeout(35000)
+        });
+        const data = await res.json();
+        if (token !== accountToken()) throw Error("La sesión cambió.");
+        if (!res.ok) throw Error(data.detail?.error || (typeof data.detail === "string" ? data.detail : "Consulta rechazada."));
+        return data;
+      }
+      window.openAccountThread = async function(id) {
+        if (isThinking || !accountToken()) return;
+        const token = accountToken();
+        setThinkingState(true);
+        try {
+          const {conversation} = await accountRequest(token, "/" + encodeURIComponent(id) + "?page_size=200");
+          clearAccountThread();
+          accountThread = {id:conversation.id, token};
+          for (const msg of conversation.messages || []) appendMessage(msg.role, msg.content, false);
+          scrollToBottom();
+          showToast("Conversación activa · " + conversation.title);
+        } catch (error) { showToast(error.message); }
+        finally { setThinkingState(false); }
+      };
+      async function sendAccountText(text, token) {
+        const live = document.getElementById("saas-live-once");
+        const use_live_ai = live.checked;
+        live.checked = false;
+        setThinkingState(true);
+        try {
+          if (!accountThread || token !== accountThread.token) {
+            const created = await accountRequest(token, "", {title:"Nueva conversación"});
+            clearAccountThread();
+            accountThread = {id:created.conversation.id, token};
+          }
+          const data = await accountRequest(token, "/" + encodeURIComponent(accountThread.id) + "/messages",
+                                            {content:text, use_live_ai});
+          appendMessage("user", text, false);
+          appendMessage("assistant", data.assistant_message.content, true);
+          if (userInput.value.trim() === text) userInput.value = "";
+          showToast(data.assistant_message.model_used + " · " + data.quota.credits_charged + " créditos");
+        } catch (error) {
+          if (token === accountToken()) showToast(error.message);
+        } finally { setThinkingState(false); }
       }
 
       async function handleSend() {
@@ -17118,6 +17073,10 @@ Tus habilidades clave:
         }
         window.isLisethAuthenticated = true;
 
+        if (accountToken()) {
+          if (attached.length) return showToast("El chat de cuenta admite texto. Retira los adjuntos para continuar.");
+          return sendAccountText(text, accountToken());
+        }
         stopSpeaking();
         if (voiceInputTimer) clearTimeout(voiceInputTimer);
         if (standbyTimer) clearTimeout(standbyTimer);
@@ -17822,6 +17781,7 @@ Tus habilidades clave:
                 systemInstruction: buildEffectiveSystemInstruction(false),
                 contents: history.slice(-12),
                 project: projectInput.value.trim() || null,
+                conversationId: activeConversationId || null,
                 personality: Object.fromEntries(personalityInputs.map(input => [input.dataset.personality, input.value])),
                 apiKey: apiKey || ""
               })
@@ -18286,6 +18246,7 @@ Tus habilidades clave:
       }
 
       function getStoredConversationsMeta() {
+        if (accountToken()) return [];
         try {
           const raw = localStorage.getItem(CONVERSATIONS_KEY);
           if (raw) {
@@ -18303,13 +18264,18 @@ Tus habilidades clave:
       }
 
       function loadSavedChat() {
+        if (accountToken()) {
+          clearAccountThread();
+          renderInitialGreeting();
+          return;
+        }
         migrateLegacyHistoryIfNeeded();
         conversationsList = getStoredConversationsMeta();
         activeConversationId = localStorage.getItem(ACTIVE_CONV_KEY);
 
         // Si no hay id activo o el id no existe en la lista, tomar el primero o crear uno nuevo
         const activeMeta = conversationsList.find(c => c.id === activeConversationId);
-        if (!activeMeta && conversationsList.length > 0) {
+        if (!activeMeta && !activeConversationId && conversationsList.length > 0) {
           activeConversationId = conversationsList[0].id;
           localStorage.setItem(ACTIVE_CONV_KEY, activeConversationId);
         }
@@ -18320,6 +18286,7 @@ Tus habilidades clave:
             if (rawConv) {
               const list = JSON.parse(rawConv);
               if (Array.isArray(list) && list.length > 0) {
+                restoreChatProject(conversationsList.find(c => c.id === activeConversationId)?.project || "");
                 conversationHistory = list;
                 chatMessages.innerHTML = "";
                 conversationHistory.forEach(turn => {
@@ -18343,7 +18310,25 @@ Tus habilidades clave:
 
       const projectInput = document.getElementById("memory-project");
       projectInput.value = localStorage.getItem("liseth_memory_project") || "";
-      projectInput.onchange = () => localStorage.setItem("liseth_memory_project", projectInput.value.trim());
+      function restoreChatProject(name) {
+        projectInput.value = name;
+        localStorage.setItem("liseth_memory_project", name);
+        document.getElementById("project-notes").textContent = "";
+        document.getElementById("memory-note").value = "";
+      }
+      projectInput.onchange = () => {
+        const name = projectInput.value.trim();
+        const previous = localStorage.getItem("liseth_memory_project") || "";
+        if (name === previous) return;
+        projectInput.value = previous;
+        if (isThinking || isListening || isSpeaking || isPcmRecording) {
+          showToast("Espera a que termine el turno para cambiar de proyecto.");
+          return;
+        }
+        if (conversationHistory.length) saveChatHistory();
+        startNewConversation();
+        restoreChatProject(name);
+      };
       async function refreshProjectNotes(add = false) {
         const list = document.getElementById("project-notes");
         const project = projectInput.value.trim();
@@ -18384,6 +18369,7 @@ Tus habilidades clave:
       rememberChat.onchange = () => localStorage.setItem("liseth_remember_chat", String(rememberChat.checked));
 
       function saveChatHistory() {
+        if (accountToken()) return;
         if (localStorage.getItem("liseth_remember_chat") !== "true") return;
         try {
           if (!activeConversationId) {
@@ -18426,6 +18412,7 @@ Tus habilidades clave:
             conversationsList = [meta, ...conversationsList.filter(c => c.id !== activeConversationId)];
           }
 
+          meta.project = projectInput.value.trim();
           saveStoredConversationsMeta(conversationsList);
           updateStorageMeter();
         } catch (e) {
@@ -18434,6 +18421,10 @@ Tus habilidades clave:
       }
 
       function startNewConversation() {
+        if (accountToken()) {
+          if (!isThinking) clearAccountThread();
+          return;
+        }
         conversationHistory = [];
         activeConversationId = "conv_" + Date.now();
         localStorage.setItem(ACTIVE_CONV_KEY, activeConversationId);
@@ -18445,10 +18436,13 @@ Tus habilidades clave:
       }
 
       function switchToConversation(convId) {
+        if (accountToken()) return;
+        if (isThinking || isListening || isSpeaking || isPcmRecording) return;
         if (convId === activeConversationId && conversationHistory.length > 0) return;
 
         saveChatHistory();
         activeConversationId = convId;
+        restoreChatProject(conversationsList.find(c => c.id === convId)?.project || "");
         localStorage.setItem(ACTIVE_CONV_KEY, convId);
 
         try {
@@ -19690,6 +19684,7 @@ Tus habilidades clave:
       }
 
       async function handleLogout() {
+        if (accountToken()) clearAccountThread();
         localStorage.removeItem("liseth_session_token");
         localStorage.removeItem("liseth_saas_token");
         sessionStorage.removeItem("liseth_active_session_authenticated");
@@ -21423,411 +21418,199 @@ Tus habilidades clave:
       // ========================================================
       // ECOSISTEMA NFC Y PAGOS POR CONTACTO (STARK CONTACTLESS)
       // ========================================================
-      let activeNfcMethod = "bre_b";
-      let activeNfcAmount = 25000;
-      let activeNfcTx = null;
-      let nfcScanReader = null;
+      const nfcEl = id => document.getElementById("nfc-" + id);
       let nfcScanAbortCtrl = null;
-
-      function updateNfcHardwareSupport() {
-        const badge = document.getElementById("nfc-hardware-badge");
-        const statusBadge = document.getElementById("nfc-status-badge");
-        const cardStatus = document.getElementById("nfc-card-status-badge");
-        
-        if ("NDEFReader" in window) {
-          if (badge) badge.textContent = "🟢 HARDWARE NFC ACTIVO (ANDROID CHROME)";
-          if (badge) badge.style.color = "#38ef7d";
-          if (statusBadge) statusBadge.textContent = "ACTIVO";
-          if (cardStatus) cardStatus.textContent = "HARDWARE ON";
-        } else {
-          if (badge) badge.textContent = "🟡 SIMULADOR HOLOGRÁFICO + QR BEAM (PC / iOS)";
-          if (badge) badge.style.color = "#ffd166";
-          if (statusBadge) statusBadge.textContent = "SIMULADOR";
-          if (cardStatus) cardStatus.textContent = "SIMULADOR";
+      let terminalBusy = false;
+      const webNdef = () => window.isSecureContext && window.top === window && typeof window.NDEFReader === "function";
+      async function nfcRequest(path, body, signal) {
+        const r = await fetch("/api/nfc/" + path, {signal, cache:"no-store",
+          ...(body === undefined ? {} : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})});
+        const data = await r.json();
+        if (!r.ok || data.ok === false) throw Error(typeof data.detail === "string" ? data.detail : data.error || "Solicitud rechazada (" + r.status + ")");
+        return data;
+      }
+      async function updateNfcHardwareSupport() {
+        const badge = nfcEl("hardware-badge");
+        try {
+          const h = await nfcRequest("hardware");
+          const ready = webNdef() || h.proximity.state === "AVAILABLE";
+          badge.textContent = webNdef() ? "Web NFC disponible · permiso pendiente" :
+            (ready ? "Sensor de Windows disponible" : "Sensor de Windows · " + h.proximity.state);
+          for (const id of ["status-badge","card-status-badge"]) if(nfcEl(id)) nfcEl(id).textContent = ready ? "NDEF" : "Revisar NFC";
+          nfcEl("terminal-status").textContent = h.terminal === "TEST_CONFIGURED" ?
+            "Terminal de prueba configurado. La conexión se comprueba al enviar." :
+            "Configuración pendiente. Se requiere una cuenta de prueba de EE. UU. y un lector Stripe Terminal.";
+          nfcEl("send").disabled = h.terminal !== "TEST_CONFIGURED";
+        } catch(e) {
+          badge.textContent = "No se pudo consultar el sensor";
+          nfcEl("terminal-status").textContent = e.message;
+          nfcEl("send").disabled = true;
         }
       }
-
-      window.openNfcModal = function(tab, params) {
-        const modal = document.getElementById("nfc-modal");
-        if (!modal) return;
-        modal.classList.add("active");
-        playHudSound("open");
-        updateNfcHardwareSupport();
-        if (tab) switchNfcTab(tab);
-        if (params && params.amount) {
-          setNfcAmount(params.amount);
-        }
-        loadNfcLedger();
+      window.stopNfc = function() {
+        if(nfcScanAbortCtrl) nfcScanAbortCtrl.abort();
       };
-
+      window.openNfcModal = function(tab="read") {
+        nfcEl("modal").classList.add("active");
+        updateNfcHardwareSupport();
+        switchNfcTab(tab);
+      };
       window.closeNfcModal = function() {
-        const modal = document.getElementById("nfc-modal");
-        if (modal) modal.classList.remove("active");
-        playHudSound("close");
-        if (nfcScanAbortCtrl) {
-          try { nfcScanAbortCtrl.abort(); } catch(e) {}
+        stopNfc();
+        nfcEl("modal").classList.remove("active");
+        nfcEl("read-log").textContent = "Lectura detenida.";
+      };
+      window.switchNfcTab = function(tab) {
+        stopNfc();
+        for (const t of ["pay","read","write","ledger","invoice"]) {
+          document.getElementById("tab-btn-nfc-"+t).classList.toggle("active", t === tab);
+          nfcEl("pane-"+t).style.display = t === tab ? "block" : "none";
+        }
+        if(tab === "ledger") loadNfcLedger();
+        if(tab === "pay") loadTerminalOperations();
+        if(tab === "write") previewContact();
+      };
+      function contactDetails() {
+        return Object.fromEntries(["name","role","org","phone","url"].map(k=>[k==="org"?"organization":k,nfcEl("vcard-"+k).value.trim()]));
+      }
+      function previewContact() {
+        const c = contactDetails();
+        const v = ["BEGIN:VCARD","VERSION:3.0","FN:"+c.name,"N:"+c.name+";;;;","TITLE:"+c.role,"ORG:"+c.organization,
+          "TEL;TYPE=CELL,VOICE:"+c.phone,"EMAIL;TYPE=INTERNET,PREF:","URL:"+c.url,"NOTE:","END:VCARD",""].join("\r\n");
+        nfcEl("vcard-preview").textContent = v;
+        return v;
+      }
+      document.addEventListener("input", e=>{ if(e.target.id?.startsWith("nfc-vcard-")) previewContact(); });
+      async function webRead(signal) {
+        const reader = new NDEFReader();
+        return new Promise((resolve,reject)=>{
+          signal.addEventListener("abort",()=>reject(signal.reason),{once:true});
+          reader.onreadingerror = () => reject(Error("No se pudo leer el mensaje NDEF."));
+          reader.onreading = event => {
+            try {
+              const rows = Array.from(event.message.records);
+              if(!rows.length || rows.length>16) throw Error("Número de registros inválido.");
+              resolve(rows.map(r=>{
+                const supported = ["text","url"].includes(r.recordType) || ["text/vcard","text/x-vcard"].includes(r.mediaType);
+                if(!supported || !r.data || r.data.byteLength > 10240) return {recordType:"unknown",data:"Registro no compatible"};
+                return {recordType:r.recordType,data:new TextDecoder(r.encoding || "utf-8",{fatal:true}).decode(r.data).slice(0,2048)};
+              }));
+            } catch(e) { reject(e); }
+          };
+          reader.scan({signal}).catch(reject);
+        });
+      }
+      async function operateNfc(write) {
+        if(nfcScanAbortCtrl) return showToast("Operación en curso.");
+        if(write && !confirm("La escritura sustituye los datos de la etiqueta. ¿Grabar los datos de contacto de la vista previa?")) return;
+        const ctrl = nfcScanAbortCtrl = new AbortController();
+        const out = nfcEl(write ? "write-status" : "read-log");
+        out.style.display = "block";
+        out.textContent = "Acerca una etiqueta NDEF. Esperando hasta 15 segundos…";
+        const timer = setTimeout(()=>ctrl.abort(new Error("Tiempo agotado. Sin confirmación.")), webNdef() ? 15000 : 18000);
+        try {
+          let records;
+          if(write) {
+            const card = contactDetails();
+            if(!card.name || (card.url && !card.url.startsWith("https://"))) throw Error("Revisa el nombre y el enlace HTTPS.");
+            if(webNdef()) {
+              const data = new TextEncoder().encode(previewContact());
+              await new NDEFReader().write({records:[{recordType:"mime",mediaType:"text/vcard",data}]},{signal:ctrl.signal,overwrite:true});
+            } else {
+              const sent = await nfcRequest("windows/write",{...card,confirm_overwrite:true},ctrl.signal);
+              if(sent.status !== "TRANSMITTED") throw Error("Sin confirmación del sensor.");
+            }
+            out.textContent = "Transmisión confirmada por el sensor. Vuelve a leer para verificar el contenido.";
+          } else {
+            if(webNdef()) {
+              records = await webRead(ctrl.signal);
+              await nfcRequest("record-tap",{records:records.map(r=>({recordType:r.recordType}))},ctrl.signal);
+            } else {
+              records = (await nfcRequest("windows/read",{},ctrl.signal)).records;
+            }
+            if(!records?.length) throw Error("Mensaje NDEF vacío.");
+            out.textContent = records.map(r=>r.recordType + "\n" + r.data).join("\n\n");
+          }
+        } catch(e) {
+          out.textContent = ctrl.signal.aborted ? (ctrl.signal.reason?.name==="AbortError" ? "Operación detenida." : ctrl.signal.reason.message)
+            : e.name === "NotAllowedError" ? "Acceso NFC denegado." : e.message;
+        } finally {
+          clearTimeout(timer);
+          ctrl.abort();
           nfcScanAbortCtrl = null;
         }
-      };
-
-      window.switchNfcTab = function(tabName) {
-        playHudSound("click");
-        const tabs = ["pay", "read", "write", "ledger", "invoice"];
-        tabs.forEach(t => {
-          const btn = document.getElementById(`tab-btn-nfc-${t}`);
-          const pane = document.getElementById(`nfc-pane-${t}`);
-          if (btn) btn.classList.toggle("active", t === tabName);
-          if (pane) pane.style.display = (t === tabName) ? "block" : "none";
-        });
-        if (tabName === "ledger") loadNfcLedger();
-      };
-
-      window.setNfcAmount = function(amt) {
-        activeNfcAmount = amt;
-        const input = document.getElementById("nfc-amount-input");
-        if (input) input.value = amt;
-        document.querySelectorAll(".nfc-chip-btn").forEach(btn => {
-          btn.classList.toggle("active", btn.textContent.includes(amt.toLocaleString()));
-        });
-        playHudSound("click");
-        setTimeout(() => {
-          if (typeof updateLisethDynamicLayout === "function") updateLisethDynamicLayout();
-        }, 40);
-      };
-
-      window.selectNfcMethod = function(method, el) {
-        activeNfcMethod = method;
-        document.querySelectorAll(".nfc-method-card").forEach(c => c.classList.remove("selected"));
-        if (el) el.classList.add("selected");
-        playHudSound("click");
-      };
-
-      window.generateNfcPayment = async function() {
-        const amtInput = document.getElementById("nfc-amount-input");
-        const currSelect = document.getElementById("nfc-currency-select");
-        const conceptInput = document.getElementById("nfc-concept-input");
-        const radarStatus = document.getElementById("nfc-radar-status");
-        const radarDesc = document.getElementById("nfc-radar-desc");
-        const radarTarget = document.getElementById("nfc-radar-target");
-        const receiptCard = document.getElementById("nfc-receipt-card");
-
-        const amt = parseFloat(amtInput?.value || activeNfcAmount);
-        const curr = currSelect?.value || "COP";
-        const concept = conceptInput?.value || "Consultoría / Servicio Profesional";
-
-        playHudSound("click");
-        if (receiptCard) receiptCard.classList.remove("visible");
-
-        // Request backend token
-        try {
-          const resp = await fetch("/api/nfc/create-payment", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              amount: amt,
-              currency: curr,
-              concept: concept,
-              recipient: "Santiago",
-              method: activeNfcMethod
-            })
-          });
-          const data = await resp.json();
-          if (data && data.ok) {
-            activeNfcTx = data.transaction;
-          }
-        } catch(e) {
-          // Fallback offline generator
-          const tid = "TX-NFC-" + Math.random().toString(36).substring(2, 10).toUpperCase();
-          activeNfcTx = {
-            id: tid,
-            amount: amt,
-            currency: curr,
-            concept: concept,
-            method: activeNfcMethod,
-            created_at: new Date().toISOString(),
-            signature: "OFFLINE-" + Math.random().toString(36).substring(2, 10),
-            deep_link: `breb://pay?m=${amt}&c=${curr}&ref=${tid}`
-          };
-        }
-
-        if (radarStatus) {
-          radarStatus.textContent = `📶 Emisor NFC Activo: ${curr} $${amt.toLocaleString()}`;
-          radarStatus.style.color = "#00f0ff";
-        }
-        if (radarDesc) {
-          radarDesc.textContent = "Acerque el teléfono o tarjeta contactless para pagar. O presione 'Simular Toque' en PC.";
-        }
-        if (radarTarget) {
-          radarTarget.style.filter = "drop-shadow(0 0 16px #00f0ff)";
-        }
-
-        // Si Web NFC nativo está disponible, intentamos activar NDEFWriter
-        if ("NDEFWriter" in window && activeNfcTx) {
-          try {
-            const writer = new NDEFWriter();
-            writer.write({
-              records: [
-                { recordType: "url", data: activeNfcTx.deep_link },
-                { recordType: "text", data: `Liseth NFC Pay: ${curr} ${amt}` }
-              ]
-            }).then(() => {
-              triggerTapSuccess(activeNfcTx);
-            }).catch(() => {});
-          } catch(e) {}
-        }
-
-        showToast(`Cobro contactless de ${curr} $${amt.toLocaleString()} activado en antena.`);
-      };
-
-      window.triggerSimulatedTap = function() {
-        if (!activeNfcTx) {
-          generateNfcPayment();
-        }
-        setTimeout(() => {
-          triggerTapSuccess(activeNfcTx);
-        }, 300);
-      };
-
-      function triggerTapSuccess(tx) {
-        playHudSound("nfc_tap");
-        setTimeout(() => playHudSound("nfc_success"), 250);
-
-        if (navigator.vibrate) {
-          try { navigator.vibrate([80, 40, 80]); } catch(e) {}
-        }
-
-        // Arc reactor visual pulse in gold
-        const orb = document.getElementById("orb");
-        if (orb) {
-          orb.classList.add("stark-boost");
-          setTimeout(() => orb.classList.remove("stark-boost"), 1500);
-        }
-
-        const receiptCard = document.getElementById("nfc-receipt-card");
-        const receiptAmount = document.getElementById("nfc-receipt-amount");
-        const receiptConcept = document.getElementById("nfc-receipt-concept");
-        const receiptTxid = document.getElementById("nfc-receipt-txid");
-        const receiptSig = document.getElementById("nfc-receipt-sig");
-        const receiptTime = document.getElementById("nfc-receipt-time");
-        const radarStatus = document.getElementById("nfc-radar-status");
-        const radarDesc = document.getElementById("nfc-radar-desc");
-
-        const amt = tx ? tx.amount : activeNfcAmount;
-        const curr = tx ? tx.currency : "COP";
-        const concept = tx ? tx.concept : "Servicio";
-        const txId = tx ? tx.id : "TX-NFC-" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        const sig = tx ? tx.signature : "AUTH-TOKEN-OK";
-
-        if (receiptAmount) receiptAmount.textContent = `${curr} $${amt.toLocaleString()}`;
-        if (receiptConcept) receiptConcept.textContent = concept;
-        if (receiptTxid) receiptTxid.textContent = `TX: ${txId} • Método: ${(tx?.method || activeNfcMethod).toUpperCase()}`;
-        if (receiptSig) receiptSig.textContent = `Firma Criptográfica: ${sig}`;
-        if (receiptTime) receiptTime.textContent = new Date().toLocaleTimeString();
-
-        if (receiptCard) receiptCard.classList.add("visible");
-        if (radarStatus) {
-          radarStatus.textContent = "✓ ¡PAGO POR CONTACTO COMPLETADO!";
-          radarStatus.style.color = "#38ef7d";
-        }
-        if (radarDesc) {
-          radarDesc.textContent = "Transacción confirmada por el protocolo contactless de Liseth.";
-        }
-
-        // Record tap in backend
-        try {
-          fetch("/api/nfc/record-tap", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              serial_number: "SIM-NFC-TAP-" + txId,
-              simulated: !("NDEFReader" in window),
-              raw_text: `Pago completado: ${curr} ${amt} (${concept})`
-            })
-          }).then(() => loadNfcLedger()).catch(() => {});
-        } catch(e) {}
-
-        showToast("¡Transacción Contactless Aprobada!");
       }
-
-      window.toggleQrBeam = function() {
-        const qrContainer = document.getElementById("nfc-qr-container");
-        if (!qrContainer) return;
-        const isVisible = qrContainer.style.display === "block";
-        qrContainer.style.display = isVisible ? "none" : "block";
-        if (!isVisible) {
-          const qrCanvas = document.getElementById("nfc-canvas-beam");
-          if (!qrCanvas) {
-            const qrBox = document.getElementById("nfc-qr-render");
-            if (qrBox) {
-              qrBox.innerHTML = '<canvas id="nfc-canvas-beam" width="130" height="130"></canvas>';
-            }
-          }
-          drawCrispQr("nfc-canvas-beam", activeNfcTx?.deep_link || "https://github.com/santigamerxdyt/Liseth-AI");
-        }
-        playHudSound("click");
-      };
-
-      window.startNfcScan = async function() {
-        const log = document.getElementById("nfc-read-log");
-        if (!("NDEFReader" in window)) {
-          if (log) log.innerHTML += "<br/><span style='color: #ffd166;'>[AVISO] Web NFC nativo no está disponible en este navegador/dispositivo. Utilice los botones de simulación.</span>";
-          playHudSound("nfc_error");
-          return;
-        }
-
+      window.startNfcScan = ()=>operateNfc(false);
+      window.writeNfcTag = ()=>operateNfc(true);
+      function terminalLabel(tx) {
+        return "Prueba · " + tx.id + " · USD " + (tx.amount_minor/100).toFixed(2) + " · " + tx.status +
+          (tx.reconcile ? " · Falta conciliación. Conserva la referencia." : "");
+      }
+      async function loadTerminalOperations() {
+        const box = nfcEl("operations");
         try {
-          nfcScanAbortCtrl = new AbortController();
-          const reader = new NDEFReader();
-          await reader.scan({ signal: nfcScanAbortCtrl.signal });
-          if (log) log.innerHTML += "<br/><span style='color: #38ef7d;'>[ACTIVO] Escáner NFC listo. Acerque un tag o tarjeta...</span>";
-          playHudSound("click");
-
-          reader.addEventListener("reading", ({ message, serialNumber }) => {
-            playHudSound("nfc_tap");
-            if (log) log.innerHTML += `<br/><span style='color: #00f0ff;'>[DETECTADO] Tag UID: ${serialNumber || 'Desconocido'}</span>`;
-            
-            const recordsData = [];
-            for (const record of message.records) {
-              const decoder = new TextDecoder();
-              const text = decoder.decode(record.data);
-              recordsData.push({ recordType: record.recordType, mediaType: record.mediaType, data: text });
-              if (log) log.innerHTML += `<br/>&nbsp;&nbsp;↳ Tipo: ${record.recordType} | Datos: ${text.substring(0, 50)}`;
+          const rows = (await nfcRequest("payments")).transactions;
+          box.replaceChildren();
+          for(const tx of rows) {
+            const row = document.createElement("p");
+            row.textContent = terminalLabel(tx) + " ";
+            for (const action of ["refresh","cancel"]) {
+              if(["REFUNDED","EXPIRED","CANCELLED","CREATED"].includes(tx.status) || action==="cancel" && tx.status==="CAPTURED") continue;
+              const button = document.createElement("button");
+              button.className="btn-secondary";
+              button.textContent = action==="refresh" ? "Consultar" : "Cancelar";
+              button.onclick = ()=>terminalAction(tx.id,action);
+              row.append(button);
             }
-
-            // Sync with backend
-            fetch("/api/nfc/record-tap", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                serial_number: serialNumber,
-                records: recordsData,
-                simulated: false
-              })
-            }).then(() => loadNfcLedger()).catch(() => {});
-          });
-        } catch(e) {
-          if (log) log.innerHTML += `<br/><span style='color: #ff5c77;'>[ERROR] ${e.message}</span>`;
-          playHudSound("nfc_error");
-        }
-      };
-
-      window.simulateReadTag = function(type) {
-        const log = document.getElementById("nfc-read-log");
-        const resBox = document.getElementById("nfc-read-card-result");
-        const resBadge = document.getElementById("nfc-read-badge");
-        const resUid = document.getElementById("nfc-read-uid");
-        const resContent = document.getElementById("nfc-read-content");
-
-        playHudSound("nfc_tap");
-        setTimeout(() => playHudSound("nfc_success"), 200);
-
-        const fakeUid = "04:" + Math.random().toString(16).substring(2, 4) + ":" + Math.random().toString(16).substring(2, 4) + ":" + Math.random().toString(16).substring(2, 4);
-        if (resUid) resUid.textContent = "UID: " + fakeUid.toUpperCase();
-
-        if (type === "vcard") {
-          if (resBadge) { resBadge.textContent = "VCARD 3.0"; resBadge.className = "nfc-tag-badge badge-info"; }
-          if (resContent) resContent.innerHTML = "<strong>Santiago Huerfano Lopez</strong><br/>CEO & Administrador de Empresas<br/>UNAL Palmira<br/>Tel: +57 300 000 0000<br/>Web: https://github.com/santigamerxdyt/Liseth-AI";
-          if (log) log.innerHTML += `<br/><span style='color: #00f0ff;'>[SIM] Tag vCard leído con éxito de Santiago (${fakeUid}).</span>`;
-        } else if (type === "payment") {
-          if (resBadge) { resBadge.textContent = "PAGO NFC"; resBadge.className = "nfc-tag-badge badge-success"; }
-          if (resContent) resContent.innerHTML = "<strong>Cobro Contactless Bre-B: $50,000.00 COP</strong><br/>Destinatario: Santiago<br/>Ref: REF-SIM-50K<br/>Estado: Token Válido";
-          if (log) log.innerHTML += `<br/><span style='color: #38ef7d;'>[SIM] Token de pago contactless $50,000 COP recibido (${fakeUid}).</span>`;
-        } else {
-          if (resBadge) { resBadge.textContent = "URL WEB"; resBadge.className = "nfc-tag-badge badge-pending"; }
-          if (resContent) resContent.innerHTML = "<a href='https://github.com/santigamerxdyt/Liseth-AI' target='_blank' style='color: #00f0ff;'>https://github.com/santigamerxdyt/Liseth-AI</a>";
-          if (log) log.innerHTML += `<br/><span style='color: #ffd166;'>[SIM] URL recibida por NFC: https://github.com/santigamerxdyt/Liseth-AI</span>`;
-        }
-
-        if (resBox) resBox.style.display = "block";
-        showToast("Tag NFC procesado correctamente.");
-      };
-
-      window.writeNfcTag = async function() {
-        const name = document.getElementById("nfc-vcard-name")?.value || "Santiago";
-        const role = document.getElementById("nfc-vcard-role")?.value || "CEO";
-        const org = document.getElementById("nfc-vcard-org")?.value || "UNAL Palmira";
-        const phone = document.getElementById("nfc-vcard-phone")?.value || "+57 300 000 0000";
-        const url = document.getElementById("nfc-vcard-url")?.value || "https://github.com/santigamerxdyt/Liseth-AI";
-        const statusEl = document.getElementById("nfc-write-status");
-
-        playHudSound("click");
-
-        const vcardStr = `BEGIN:VCARD\r\nVERSION:3.0\r\nFN:${name}\r\nTITLE:${role}\r\nORG:${org}\r\nTEL:${phone}\r\nURL:${url}\r\nEND:VCARD\r\n`;
-
-        if ("NDEFWriter" in window) {
-          try {
-            const writer = new NDEFWriter();
-            await writer.write({
-              records: [
-                { recordType: "mime", mediaType: "text/vcard", data: vcardStr },
-                { recordType: "url", data: url }
-              ]
-            });
-            playHudSound("nfc_success");
-            if (statusEl) {
-              statusEl.textContent = "✓ ¡Tarjeta grabada en el Tag NFC físicamente!";
-              statusEl.style.display = "block";
-            }
-            showToast("Tag NFC grabado con éxito.");
-            return;
-          } catch(e) {}
-        }
-
-        // Desktop / Simulated write
-        setTimeout(() => {
-          playHudSound("nfc_success");
-          if (statusEl) {
-            statusEl.textContent = "✓ ¡Tarjeta digital preparada y guardada en el simulador NFC!";
-            statusEl.style.display = "block";
+            box.append(row);
           }
-          showToast("Tarjeta digital preparada para transmisión.");
-        }, 400);
-      };
-
+          if(!rows.length) box.textContent = "Sin operaciones de prueba.";
+        } catch(e) { box.textContent = e.message; }
+      }
+      async function terminalAction(id, action) {
+        if(terminalBusy) return;
+        terminalBusy = true;
+        const out = nfcEl("result");
+        try {
+          let data;
+          out.textContent = "Consultando al proveedor…";
+          if(!id) {
+            const amount = nfcEl("amount-input").value;
+            if(!nfcEl("amount-input").checkValidity() || !/^\d+(\.\d{1,2})?$/.test(amount)) throw Error("Revisa el importe en USD.");
+            const key = "liseth.terminal.request";
+            const pending = JSON.parse(localStorage.getItem(key) || "null");
+            if(pending && pending.amount !== amount) throw Error("Hay una operación sin confirmar por USD "+pending.amount+". Reintenta con ese importe.");
+            const req = pending || {reference:crypto.randomUUID(), amount, currency:"USD", method:"stripe_terminal"};
+            localStorage.setItem(key, JSON.stringify(req));
+            data = await nfcRequest("create-payment",req);
+            if(data.transaction?.id && data.transaction.status !== "CREATED") {
+              localStorage.removeItem(key);
+              nfcEl("amount-input").value = "";
+            }
+          } else {
+            data = await nfcRequest("payments/"+id+"/"+action,{});
+          }
+          out.textContent = terminalLabel(data.transaction);
+          await loadTerminalOperations();
+        } catch(e) { out.textContent = e.message + " · Sin confirmación nueva."; }
+        finally { terminalBusy=false; }
+      }
+      window.generateNfcPayment = ()=>terminalAction();
       window.loadNfcLedger = async function() {
-        const tbody = document.getElementById("nfc-ledger-tbody");
-        if (!tbody) return;
-
+        const tbody = nfcEl("ledger-tbody");
         try {
-          const resp = await fetch("/api/nfc/history?limit=20");
-          const data = await resp.json();
-          if (data && data.ok && data.transactions && data.transactions.length > 0) {
-            tbody.innerHTML = data.transactions.map(t => {
-              const isPayment = t.type === "payment";
-              const amtStr = t.amount ? `${t.currency || 'COP'} $${t.amount.toLocaleString()}` : "--";
-              const statusBadge = t.status === "completed" 
-                ? "<span class='nfc-tag-badge badge-success'>COMPLETADO</span>"
-                : (t.status === "pending_tap" 
-                    ? "<span class='nfc-tag-badge badge-pending'>PENDIENTE</span>"
-                    : "<span class='nfc-tag-badge badge-info'>SIMULADO</span>");
-              return `
-                <tr style="border-bottom: 1px solid rgba(255,255,255,0.06);">
-                  <td style="padding: 8px 10px; color: #94a3b8; font-family: var(--font-mono);">${(t.created_at || '').substring(11, 19)}</td>
-                  <td style="padding: 8px 10px; color: #00f0ff; font-family: var(--font-mono);">${t.id || '--'}</td>
-                  <td style="padding: 8px 10px;"><span class="nfc-tag-badge ${isPayment ? 'badge-success' : 'badge-info'}">${t.type || 'nfc'}</span></td>
-                  <td style="padding: 8px 10px; color: #e2e8f0;">${t.concept || t.summary || '--'}</td>
-                  <td style="padding: 8px 10px; text-align: right; color: ${isPayment ? '#38ef7d' : '#94a3b8'}; font-weight: 700;">${amtStr}</td>
-                  <td style="padding: 8px 10px; text-align: center;">${statusBadge}</td>
-                </tr>
-              `;
-            }).join("");
-            return;
+          const {transactions} = await nfcRequest("history?limit=20");
+          tbody.replaceChildren();
+          for(const tx of transactions) {
+            const tr = tbody.insertRow();
+            for(const val of [tx.created_at.slice(0,19),tx.id,tx.type,tx.summary || "Preparación local","—",tx.status]) tr.insertCell().textContent = val;
           }
-        } catch(e) {}
-
-        // Fallback default row
-        tbody.innerHTML = `
-          <tr>
-            <td colspan="6" style="padding: 20px; text-align: center; color: #64748b;">
-              No hay transacciones registradas todavía en el libro contable NFC.
-            </td>
-          </tr>
-        `;
+          if(!transactions.length) tbody.insertRow().insertCell().textContent = "Sin lecturas ni preparaciones en esta sesión.";
+        } catch(e) { tbody.textContent = e.message; }
       };
 
       window.exportNfcLedger = function() {
-        fetch("/api/nfc/history?limit=100")
-          .then(r => r.json())
+        nfcRequest("history?limit=100")
           .then(data => {
             const blob = new Blob([JSON.stringify(data.transactions || [], null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
@@ -21842,11 +21625,10 @@ Tus habilidades clave:
       };
 
       window.clearNfcLedger = function() {
-        if (!confirm("¿Desea limpiar el historial del libro contable de transacciones NFC, señor Santiago?")) return;
-        fetch("/api/nfc/clear-history", { method: "POST" })
-          .then(() => {
+        if (!confirm("¿Limpiar las lecturas de esta sesión? Las operaciones del terminal se conservan.")) return;
+        nfcRequest("clear-history",{}).then(() => {
             loadNfcLedger();
-            showToast("Libro contable NFC limpiado correctamente.");
+            showToast("Historial de lecturas limpiado.");
           })
           .catch(() => showToast("Error limpiando historial"));
       };
@@ -21855,7 +21637,7 @@ Tus habilidades clave:
         // Conexión de eventos para Terminal NFC
         const btnNfcTerminal = document.getElementById("btn-nfc-terminal");
         if (btnNfcTerminal) {
-          btnNfcTerminal.addEventListener("click", () => window.openNfcModal("pay"));
+          btnNfcTerminal.addEventListener("click", () => window.openNfcModal("read"));
         }
         const btnCloseNfc = document.getElementById("btn-close-nfc");
         if (btnCloseNfc) {
@@ -21866,12 +21648,10 @@ Tus habilidades clave:
           hudCardNfc.addEventListener("click", () => {
             const hudModal = document.getElementById("hud-interfaces-modal");
             if (hudModal) hudModal.classList.remove("active");
-            window.openNfcModal("pay");
+            window.openNfcModal("read");
           });
         }
-        updateNfcHardwareSupport();
 
-        
       // ========================================================
       // EXTENSIONES NFC: FACTURACIÓN DIAN, DIVISAS Y DESBLOQUEO
       // ========================================================
@@ -21879,8 +21659,7 @@ Tus habilidades clave:
         const rates = { "USD": 4150, "EUR": 4520, "USDT": 4155, "BTC": 278000000 };
         const rate = rates[curr] || 1;
         const totalCop = Math.round(amount * rate);
-        setNfcAmount(totalCop);
-        showToast(`Convertido: ${amount} ${curr} = $${totalCop.toLocaleString()} COP`);
+        showToast("Referencia fija en COP · " + totalCop.toLocaleString());
       };
 
       window.promptCustomConversion = function() {
@@ -21894,8 +21673,8 @@ Tus habilidades clave:
       };
 
       window.updateInvoiceCalculations = function() {
-        const subtotal = parseFloat(document.getElementById("nfc-inv-subtotal")?.value || 100000);
-        const taxRate = parseFloat(document.getElementById("nfc-inv-tax")?.value || 0.19);
+        const subtotal = Number(document.getElementById("nfc-inv-subtotal")?.value);
+        const taxRate = Number(document.getElementById("nfc-inv-tax")?.value ?? 0.19);
         const reteRate = parseFloat(document.getElementById("nfc-inv-rete")?.value || 0.0);
         const curr = document.getElementById("nfc-inv-curr")?.value || "COP";
 
@@ -21915,12 +21694,13 @@ Tus habilidades clave:
       };
 
       window.emitElectronicInvoice = async function() {
+        nfcEl("invoice-preview-card").hidden = true;
         playHudSound("click");
         const client = document.getElementById("nfc-inv-client")?.value || "Cliente General";
         const nit = document.getElementById("nfc-inv-nit")?.value || "222222222222";
         const desc = document.getElementById("nfc-inv-desc")?.value || "Servicios de Consultoría";
-        const subtotal = parseFloat(document.getElementById("nfc-inv-subtotal")?.value || 100000);
-        const taxRate = parseFloat(document.getElementById("nfc-inv-tax")?.value || 0.19);
+        const subtotal = Number(document.getElementById("nfc-inv-subtotal")?.value);
+        const taxRate = Number(document.getElementById("nfc-inv-tax")?.value ?? 0.19);
         const reteRate = parseFloat(document.getElementById("nfc-inv-rete")?.value || 0.0);
         const curr = document.getElementById("nfc-inv-curr")?.value || "COP";
 
@@ -21940,23 +21720,9 @@ Tus habilidades clave:
             })
           });
           const data = await resp.json();
-          if (data && data.ok) inv = data.invoice;
-        } catch(e) {}
-
-        if (!inv) {
-          const iva = Math.round(subtotal * taxRate);
-          const total = Math.round(subtotal + iva);
-          inv = {
-            id: "FAC-2026-" + Math.random().toString(36).substring(2, 8).toUpperCase(),
-            date: new Date().toISOString().substring(0, 10),
-            client: { name: client, id_number: nit },
-            total: total,
-            subtotal: subtotal,
-            tax_iva: iva,
-            cufe_hash: "SHA384-" + Array.from({length: 48}, () => Math.floor(Math.random()*16).toString(16)).join("")
-          };
-        }
-
+          if (!resp.ok || !data.ok || !data.invoice) throw Error("El servidor rechazó la solicitud.");
+          inv = data.invoice;
+        } catch(e) { showToast("No se generó el borrador. " + e.message); return; }
         // Update preview card
         const cardId = document.getElementById("nfc-inv-card-id");
         const cardDate = document.getElementById("nfc-inv-card-date");
@@ -21973,17 +21739,15 @@ Tus habilidades clave:
         if (cardDoc) cardDoc.textContent = nit;
         if (cardItem) cardItem.textContent = desc;
         if (cardItemPrice) cardItemPrice.textContent = `$${subtotal.toLocaleString()} ${curr}`;
-        if (cardCufe) cardCufe.textContent = inv.cufe_hash;
+        if (cardCufe) cardCufe.textContent = inv.document_hash;
         if (cardTotal) cardTotal.textContent = `$${inv.total.toLocaleString()} ${curr}`;
 
-        // Render QR in canvas
-        drawCrispQr("nfc-invoice-qr-canvas", `https://catalogo-vpfe.dian.gov.co/doc?cufe=${inv.cufe_hash}`);
-
-        playHudSound("nfc_success");
-        showToast(`Factura Electrónica ${inv.id} emitida exitosamente.`);
+        document.getElementById("nfc-invoice-preview-card").hidden=false;
+        showToast("Borrador local preparado.");
       };
 
       window.printElectronicInvoice = function() {
+        if(nfcEl("invoice-preview-card").hidden) return showToast("Prepara el borrador antes de imprimir.");
         const card = document.getElementById("nfc-invoice-preview-card");
         if (!card) return;
         const w = window.open("", "_blank");
@@ -21994,111 +21758,7 @@ Tus habilidades clave:
         w.print();
       };
 
-      window.beamInvoiceOverNfc = function() {
-        const cardId = document.getElementById("nfc-inv-card-id")?.textContent || "FAC-2026-0001";
-        const cufe = document.getElementById("nfc-inv-card-cufe")?.textContent || "";
-        const payload = JSON.stringify({ invoice: cardId, cufe: cufe, issuer: "Santiago Huerfano Lopez" });
-        if ("NDEFWriter" in window) {
-          const writer = new NDEFWriter();
-          writer.write({
-            records: [
-              { recordType: "mime", mediaType: "application/json", data: payload },
-              { recordType: "url", data: `https://catalogo-vpfe.dian.gov.co/doc?cufe=${cufe}` }
-            ]
-          }).then(() => {
-            playHudSound("nfc_success");
-            showToast("Factura transmitida por contacto NFC.");
-          }).catch(() => {});
-        } else {
-          playHudSound("nfc_success");
-          showToast("Factura lista para transmisión simulada.");
-        }
-      };
 
-      window.triggerNfcProximityUnlock = async function() {
-        playHudSound("nfc_tap");
-        try {
-          const resp = await fetch("/api/nfc/verify-badge", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ badge_uid: "04:STARK:KEY:01" })
-          });
-          const data = await resp.json();
-          if (data && data.ok && data.result && data.result.authorized) {
-            playHudSound("nfc_success");
-            const orb = document.getElementById("orb");
-            if (orb) {
-              orb.classList.add("stark-boost");
-              setTimeout(() => orb.classList.remove("stark-boost"), 2000);
-            }
-            const authModal = document.getElementById("auth-modal");
-            if (authModal) authModal.classList.remove("active");
-            sessionStorage.setItem("liseth_authenticated", "true");
-            localStorage.setItem("liseth_session_unlocked", "true");
-            showToast("🔑 Identidad verificada por Llave Stark NFC. ¡Bienvenido, señor Santiago!");
-            return;
-          }
-        } catch(e) {}
-
-        // Fallback local unlock
-        playHudSound("nfc_success");
-        const authModal = document.getElementById("auth-modal");
-        if (authModal) authModal.classList.remove("active");
-        sessionStorage.setItem("liseth_authenticated", "true");
-        showToast("🔑 Desbloqueo por contacto NFC exitoso.");
-      };
-
-      // Generador vectorial puro de patrones QR en Canvas (Zero external network)
-      function drawCrispQr(canvasId, text) {
-        const canvas = document.getElementById(canvasId);
-        if (!canvas) return;
-        const ctx = canvas.getContext("2d");
-        const size = canvas.width;
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(0, 0, size, size);
-
-        // Simple high-density deterministic matrix generator based on text hash
-        let hash = 0;
-        for (let i = 0; i < text.length; i++) {
-          hash = ((hash << 5) - hash) + text.charCodeAt(i);
-          hash |= 0;
-        }
-
-        const grid = 21; // QR Version 1 grid size (21x21)
-        const cellSize = size / grid;
-
-        ctx.fillStyle = "#0f172a";
-
-        // Draw 3 corner finder patterns
-        function drawFinder(r0, c0) {
-          for (let r = 0; r < 7; r++) {
-            for (let c = 0; c < 7; c++) {
-              if (r === 0 || r === 6 || c === 0 || c === 6 || (r >= 2 && r <= 4 && c >= 2 && c <= 4)) {
-                ctx.fillRect((c0 + c) * cellSize, (r0 + r) * cellSize, cellSize, cellSize);
-              }
-            }
-          }
-        }
-        drawFinder(0, 0);
-        drawFinder(0, 14);
-        drawFinder(14, 0);
-
-        // Pseudo-random deterministic payload cells based on hash and text bytes
-        let seed = Math.abs(hash) || 12345;
-        for (let r = 0; r < grid; r++) {
-          for (let c = 0; c < grid; c++) {
-            const inFinder1 = (r < 8 && c < 8);
-            const inFinder2 = (r < 8 && c >= 13);
-            const inFinder3 = (r >= 13 && c < 8);
-            if (!inFinder1 && !inFinder2 && !inFinder3) {
-              seed = (seed * 9301 + 49297) % 233280;
-              if ((seed / 233280) > 0.5) {
-                ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
-              }
-            }
-          }
-        }
-      }
 
 
         
@@ -22233,22 +21893,6 @@ Tus habilidades clave:
           navigator.clipboard.writeText(pwd);
           playHudSound("nfc_success");
           showToast("✓ Contraseña copiada al portapapeles.");
-        }
-      };
-
-      window.beamVaultPasswordNfc = function() {
-        const pwd = document.getElementById("vault-pwd-display")?.textContent.trim();
-        if ("NDEFWriter" in window && pwd) {
-          const writer = new NDEFWriter();
-          writer.write({
-            records: [{ recordType: "text", data: `STARK-SECRET:${pwd}` }]
-          }).then(() => {
-            playHudSound("nfc_success");
-            showToast("Clave transmitida por NFC.");
-          }).catch(() => {});
-        } else {
-          playHudSound("nfc_success");
-          showToast("Clave lista para transmisión NFC.");
         }
       };
 
@@ -25557,6 +25201,7 @@ const cardEsg = document.getElementById("hud-card-esg");
             return;
           }
           localStorage.setItem("liseth_saas_token", data.token);
+          window.dispatchEvent(new Event("liseth-account-changed"));
           localStorage.setItem("liseth_session_token", data.token);
           if (email) localStorage.setItem("liseth_last_user_email", email);
           if (fb) { fb.style.color = "#38ef7d"; fb.textContent = "✔ Sesión iniciada en Firebase como " + data.user.email; }
@@ -25598,6 +25243,7 @@ const cardEsg = document.getElementById("hud-card-esg");
           }
           if (gemini_api_key) localStorage.setItem("liseth_gemini_api_key", gemini_api_key);
           localStorage.setItem("liseth_saas_token", data.token);
+          window.dispatchEvent(new Event("liseth-account-changed"));
           localStorage.setItem("liseth_session_token", data.token);
           if (email) localStorage.setItem("liseth_last_user_email", email);
           if (fb) { fb.style.color = "#38ef7d"; fb.textContent = "✔ Cuenta creada en Firebase (Plan FREE): " + data.user.email; }
@@ -25609,9 +25255,17 @@ const cardEsg = document.getElementById("hud-card-esg");
 
       window.logoutSaasAccount = async function() {
         if (window.LISETH_FREE_ACCESS) return;
-        localStorage.removeItem("liseth_saas_token");
-        await fetch("/api/saas/auth/logout", { method: "POST" });
-        await refreshSaasProfileState();
+        const headers = getSaasHeaders();
+        try {
+          await fetch("/api/saas/auth/logout", { method: "POST", headers });
+        } finally {
+          if (localStorage.getItem("liseth_session_token") === headers["X-SaaS-Token"]) localStorage.removeItem("liseth_session_token");
+          localStorage.removeItem("liseth_saas_token");
+          currentSaasUser = null;
+          window.dispatchEvent(new Event("liseth-account-changed"));
+          document.getElementById("saas-conv-list-box").replaceChildren();
+          document.getElementById("saas-mem-list-box").replaceChildren();
+        }
       };
 
       window.saveSaasProfile = async function() {
@@ -25634,6 +25288,7 @@ const cardEsg = document.getElementById("hud-card-esg");
       };
 
       async function loadSaasWorkspaceUI() {
+        const requestedToken = localStorage.getItem("liseth_saas_token");
         const convBox = document.getElementById("saas-conv-list-box");
         const memBox = document.getElementById("saas-mem-list-box");
         try {
@@ -25643,15 +25298,27 @@ const cardEsg = document.getElementById("hud-card-esg");
           ]);
           const cData = await cRes.json();
           const mData = await mRes.json();
+          if (requestedToken !== localStorage.getItem("liseth_saas_token")) return;
           if (convBox && cData.conversations) {
-            convBox.innerHTML = cData.conversations.length
-              ? cData.conversations.map(c => `<div style="padding:6px;border-bottom:1px solid #1e293b;display:flex;justify-content:space-between;"><span><b>${c.title}</b> <small style="color:#64748b;">(${c.model_used})</small></span><span style="color:#00d2ff;">${c.message_count} msgs</span></div>`).join("")
-              : "<div style='color:#64748b;padding:8px;'>Sin conversaciones aún. Crea la primera arriba.</div>";
+            convBox.replaceChildren();
+            for (const c of cData.conversations) {
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = "liseth-tab-btn";
+              button.textContent = c.title + " · " + c.message_count + " mensajes";
+              button.addEventListener("click", () => window.openAccountThread(c.id));
+              convBox.append(button);
+            }
+            if (!convBox.children.length) convBox.textContent = "Crea la primera conversación.";
           }
           if (memBox && mData.memories) {
-            memBox.innerHTML = mData.memories.length
-              ? mData.memories.map(m => `<div style="padding:6px;border-bottom:1px solid #1e293b;"><b>[${m.scope}]</b> ${m.content}</div>`).join("")
-              : "<div style='color:#64748b;padding:8px;'>Sin recuerdos almacenados para este usuario.</div>";
+            memBox.replaceChildren();
+            for (const m of mData.memories) {
+              const item = document.createElement("p");
+              item.textContent = "[" + m.scope + "] " + m.content;
+              memBox.append(item);
+            }
+            if (!memBox.children.length) memBox.textContent = "Sin recuerdos guardados.";
           }
         } catch (e) {}
       }
@@ -25665,6 +25332,7 @@ const cardEsg = document.getElementById("hud-card-esg");
           body: JSON.stringify({ title })
         });
         if (res.ok && titleEl) titleEl.value = "";
+        if (res.ok) await window.openAccountThread((await res.json()).conversation.id);
         await loadSaasWorkspaceUI();
       };
 
@@ -25917,9 +25585,7 @@ const cardEsg = document.getElementById("hud-card-esg");
             plan_code: planCode,
             billing_cycle: cycle,
             promo_code: promo,
-            payment_gateway: gw,
-            payment_method_brand: gw,
-            payment_method_last4: "4242"
+            payment_gateway: gw
           })
         });
         const data = await res.json();
@@ -25977,7 +25643,7 @@ const cardEsg = document.getElementById("hud-card-esg");
                 }).join("")
               : `<tr><td colspan="5" style="padding:8px;text-align:center;color:#94a3b8;">Sin movimientos contables registrados aún.</td></tr>`;
 
-            box.innerHTML = `<div style="font-size:0.88rem;font-weight:700;color:#00f0ff;margin-bottom:8px;">⚡ ESTADO DE CRÉDITOS, LIBRO CONTABLE Y RECARGAS (${data.plan_code})</div>
+            box.innerHTML = `<div style="font-size:0.88rem;font-weight:700;color:#00f0ff;margin-bottom:8px;">⚡ ESTADO DE CRÉDITOS, HISTORIAL NDEF Y RECARGAS (${data.plan_code})</div>
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:12px;">
                 <div style="background:rgba(0,0,0,0.3);padding:10px;border-radius:6px;">
                   <div style="color:#94a3b8;font-size:0.7rem;">Créditos Disponibles</div>
@@ -26001,9 +25667,9 @@ const cardEsg = document.getElementById("hud-card-esg");
                 <div id="saas-topup-feedback" style="font-size:0.72rem;color:#38ef7d;margin-top:6px;"></div>
               </div>
 
-              <!-- LIBRO CONTABLE INMUTABLE DE CRÉDITOS (CREDIT LEDGER) -->
+              <!-- HISTORIAL NDEF INMUTABLE DE CRÉDITOS (CREDIT LEDGER) -->
               <div style="background:rgba(6,11,22,0.85);border:1px solid rgba(0,210,255,0.25);border-radius:8px;padding:10px;max-height:220px;overflow-y:auto;">
-                <div style="font-weight:800;color:#00d2ff;font-size:0.76rem;margin-bottom:6px;">📒 LIBRO CONTABLE DE CRÉDITOS (AUDITORÍA DE ASIGNACIONES, CONSUMOS Y BONOS)</div>
+                <div style="font-weight:800;color:#00d2ff;font-size:0.76rem;margin-bottom:6px;">📒 HISTORIAL NDEF DE CRÉDITOS (AUDITORÍA DE ASIGNACIONES, CONSUMOS Y BONOS)</div>
                 <table style="width:100%;border-collapse:collapse;font-size:0.68rem;">
                   <thead>
                     <tr style="border-bottom:1px solid rgba(0,210,255,0.3);color:#94a3b8;text-align:left;">
@@ -27278,7 +26944,7 @@ const cardEsg = document.getElementById("hud-card-esg");
         const billing_cycle = isReg ? (document.getElementById("gate-selected-billing-cycle")?.value || "monthly") : "monthly";
         const payment_gateway = isReg ? (document.getElementById("gate-selected-payment-gateway")?.value || "stripe") : "stripe";
         const payment_method_brand = isReg ? (document.getElementById("gate-pay-brand")?.value || payment_gateway) : "visa";
-        const payment_method_last4 = isReg ? (document.getElementById("gate-pay-last4")?.value || "4242") : "4242";
+        const payment_method_last4 = isReg ? (document.getElementById("gate-pay-last4")?.value || "") : "";
         const gemini_api_key = isReg ? (document.getElementById("gate-reg-gemini-key")?.value || "").trim() : "";
         const groq_api_key = isReg ? (document.getElementById("gate-reg-groq-key")?.value || "").trim() : "";
         const openai_api_key = isReg ? (document.getElementById("gate-reg-openai-key")?.value || "").trim() : "";
@@ -27396,6 +27062,7 @@ const cardEsg = document.getElementById("hud-card-esg");
           }
 
           localStorage.setItem("liseth_saas_token", data.token);
+          window.dispatchEvent(new Event("liseth-account-changed"));
           localStorage.setItem("liseth_session_token", data.token);
           if (email) localStorage.setItem("liseth_last_user_email", email);
           sessionStorage.setItem("liseth_active_session_authenticated", "true");
@@ -27601,15 +27268,15 @@ const cardEsg = document.getElementById("hud-card-esg");
 
           const hasWebNFC = ("NDEFReader" in window) || cap.web_nfc_supported;
           const statusBadge = hasWebNFC
-            ? `<span style="background:rgba(56,239,125,0.15);color:#38ef7d;border:1px solid #38ef7d;padding:3px 8px;border-radius:6px;font-weight:700;">🟢 Web NFC Nativo Activo</span>`
-            : `<span style="background:rgba(255,209,102,0.15);color:#ffd166;border:1px solid #ffd166;padding:3px 8px;border-radius:6px;font-weight:700;">🟡 Fallback Dinámico (QR / Universal Link / Simulador)</span>`;
+            ? `<span style="background:rgba(56,239,125,0.15);color:#38ef7d;border:1px solid #38ef7d;padding:3px 8px;border-radius:6px;font-weight:700;">🟢 API Web NFC disponible</span>`
+            : "<span>Web NFC no disponible. Consulta el sensor de Windows en el panel NFC.</span>";
 
           box.innerHTML = `
             <!-- HARDWARE & COMPATIBILITY MATRIX -->
             <div style="background:rgba(15,23,42,0.9);border:1px solid rgba(0,240,255,0.4);border-radius:10px;padding:14px;margin-bottom:12px;">
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">
                 <div>
-                  <div style="font-weight:900;color:#00f0ff;font-size:0.86rem;">📶 MATRIZ DE COMPATIBILIDAD NFC CORE UNIVERSAL</div>
+                  <div style="font-weight:900;color:#00f0ff;font-size:0.86rem;">📶 CAPACIDADES NFC</div>
                   <div style="font-size:0.7rem;color:#94a3b8;">Plataforma detectada: <b>${cap.os_platform || 'Universal'}</b> • Navegador: <b>${cap.browser || 'Web'}</b></div>
                 </div>
                 <div>${statusBadge}</div>
@@ -27618,7 +27285,7 @@ const cardEsg = document.getElementById("hud-card-esg");
               <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:0.72rem;">
                 <div style="background:rgba(6,11,22,0.7);padding:8px;border-radius:6px;border:1px solid #334155;">
                   <div style="color:#94a3b8;font-size:0.68rem;">Protocolos Soportados</div>
-                  <div style="font-weight:700;color:#38bdf8;">ISO 14443A/B, ISO 15693, FeliCa</div>
+                  <div style="font-weight:700;color:#38bdf8;">NDEF en Web NFC o Windows Proximity</div>
                 </div>
                 <div style="background:rgba(6,11,22,0.7);padding:8px;border-radius:6px;border:1px solid #334155;">
                   <div style="color:#94a3b8;font-size:0.68rem;">Etiquetas Compatibles</div>
@@ -27684,25 +27351,25 @@ const cardEsg = document.getElementById("hud-card-esg");
               <!-- P2P FILE EXCHANGE -->
               <div style="background:rgba(15,23,42,0.9);border:1px solid #334155;border-radius:10px;padding:12px;">
                 <div style="font-weight:800;color:#38ef7d;font-size:0.78rem;margin-bottom:6px;">📁 Transferencia P2P Efímera (Token 15 min)</div>
-                <input type="text" id="nfc-file-name" placeholder="Nombre archivo (ej: informe-ejecutivo.pdf)" value="informe-ejecutivo.pdf" style="width:100%;background:#090d16;border:1px solid #475569;color:#fff;padding:5px;border-radius:4px;font-size:0.72rem;margin-bottom:6px;" />
-                <button type="button" class="btn-secondary" style="width:100%;padding:5px;font-size:0.72rem;border-color:#38ef7d;color:#38ef7d;" onclick="createNfcFileTransferIntentUI()">Generar Token de Transferencia</button>
-                <div id="nfc-file-feedback" style="margin-top:6px;font-size:0.7rem;color:#ffd166;"></div>
+                <input id="nfc-file-name" type="url" placeholder="URL HTTPS del archivo compartido" />
+                <button class="btn-secondary" onclick="createNfcFileTransferIntentUI()">Preparar enlace temporal de sesión</button>
+                <div id="nfc-file-feedback"></div>
               </div>
             </div>
 
             <!-- REGISTRO DE ETIQUETAS & AUDITORÍA EN VIVO -->
             <div style="background:rgba(15,23,42,0.9);border:1px solid #334155;border-radius:10px;padding:12px;">
               <div style="font-weight:800;color:#00f0ff;font-size:0.78rem;margin-bottom:6px;">📋 ETIQUETAS REGISTRADAS & LIBRO DE AUDITORÍA</div>
-              ${dash.registered_tags && dash.registered_tags.length
+              ${dash.tags && dash.tags.length
                 ? `<div style="max-height:160px;overflow-y:auto;">
-                    ${dash.registered_tags.map(t => `
+                    ${dash.tags.map(t => `
                       <div style="display:flex;justify-content:space-between;padding:4px 6px;border-bottom:1px solid rgba(255,255,255,0.06);font-size:0.7rem;">
-                        <div><code>${t.tag_uid}</code> • <b>${t.tag_type}</b> • ${t.label || 'Sin etiqueta'}</div>
+                    <div>${escapeHtml(t.id)} · ${escapeHtml(t.name)}</div>
                         <div><span style="color:${t.status === 'active' ? '#38ef7d' : '#ef4444'}">${t.status.toUpperCase()}</span> • Toques: <b>${t.tap_count}</b></div>
                       </div>
                     `).join('')}
                   </div>`
-                : `<div style="color:#94a3b8;font-size:0.72rem;">No hay etiquetas físicas registradas aún. Al acercar una etiqueta se vinculará automáticamente.</div>`
+                : `<div style="color:#94a3b8;font-size:0.72rem;">No hay etiquetas físicas registradas aún. El UID no permite iniciar sesión.</div>`
               }
             </div>
           `;
@@ -27719,16 +27386,11 @@ const cardEsg = document.getElementById("hud-card-esg");
           const res = await fetch("/api/nfc/validate-write", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ tag_type: tagType, payload: payload })
+            body: JSON.stringify({ tag_type: tagType, records:[{recordType:"text",data:payload}] })
           });
           const data = await res.json();
-          if (data.fits) {
-            if (fb) fb.innerHTML = `✔ <b>Válido:</b> ${data.payload_bytes} Bytes requeridos de ${data.max_bytes} Bytes disponibles (${data.free_bytes} Bytes libres).`;
-            fb.style.color = "#38ef7d";
-          } else {
-            if (fb) fb.innerHTML = `❌ <b>Excede Capacidad:</b> Se requieren ${data.payload_bytes} Bytes pero el tag ${tagType} solo soporta ${data.max_bytes} Bytes (${data.overflow_bytes} Bytes de exceso). Se recomienda usar un Enlace Dinámico corto.`;
-            fb.style.color = "#ef4444";
-          }
+          fb.textContent = data.valid ? "Se necesitan " + data.estimated_bytes + " de " + data.capacity_bytes + " bytes." : data.error || "Registro no válido.";
+          fb.style.color = data.valid ? "#38ef7d" : "#ef4444";
         } catch (e) {
           if (fb) fb.textContent = "Error validando capacidad.";
         }
@@ -27739,25 +27401,7 @@ const cardEsg = document.getElementById("hud-card-esg");
         await window.copyPaymentValueUI(vcard, "vCard Digital Santiago");
       };
 
-      window.writeSantiagoVCardNfcUI = async function() {
-        if ("NDEFReader" in window) {
-          try {
-            const ndef = new window.NDEFReader();
-            await ndef.write({
-              records: [
-                { recordType: "url", data: "https://liseth.ai/register?ref=SANTIAGO-CREATOR" },
-                { recordType: "text", data: "Santiago Huerfano Lopez - Llave Bre-B: @NEQUISAN243100" }
-              ]
-            });
-            showToast("📲 ¡Tarjeta vCard grabada exitosamente en el tag NFC!");
-          } catch (e) {
-            showToast("Aviso NFC: " + (e.message || "Acerca la tarjeta al sensor"));
-          }
-        } else {
-          showToast("ℹ️ Tu navegador no soporta Web NFC directo. Se ha copiado el payload al portapapeles para grabadores externos.");
-          await copySantiagoVCardUI();
-        }
-      };
+      window.writeSantiagoVCardNfcUI = () => openNfcModal("write");
 
       window.createNfcDynamicLinkUI = async function() {
         const short_code = (document.getElementById("nfc-link-code")?.value || "").trim();
@@ -27771,11 +27415,11 @@ const cardEsg = document.getElementById("hud-card-esg");
           const res = await fetch("/api/nfc/links", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ short_code, target_url, title: "Enlace Dinámico NFC" })
+            body: JSON.stringify({ short_code, destination_url:target_url, title: "Enlace Dinámico NFC" })
           });
           const data = await res.json();
           if (res.ok && data.ok) {
-            if (fb) fb.innerHTML = `✔ Enlace creado: <code>${data.link.short_url}</code>`;
+            if (fb) fb.textContent = "Enlace local de sesión · " + location.origin + "/api/nfc/l/" + data.link.short_code;
             showToast("🔗 Enlace Dinámico NFC configurado correctamente");
             setTimeout(window.loadCreatorNfcAdminUI, 800);
           } else {
@@ -27787,22 +27431,21 @@ const cardEsg = document.getElementById("hud-card-esg");
       };
 
       window.createNfcFileTransferIntentUI = async function() {
-        const file_name = (document.getElementById("nfc-file-name")?.value || "documento.pdf").trim();
-        const fb = document.getElementById("nfc-file-feedback");
+        const fb = nfcEl("file-feedback");
         try {
-          const res = await fetch("/api/nfc/files/intent", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ file_name, file_size_bytes: 1048576, owner_consent: true })
-          });
-          const data = await res.json();
-          if (res.ok && data.ok) {
-            if (fb) fb.innerHTML = `✔ Token P2P: <strong style="color:#00f0ff;font-size:0.84rem;">${data.transfer_token}</strong> (Expira en 15 min)<br><span style="font-size:0.65rem;">URI: ${data.download_url}</span>`;
-            showToast(`📁 Token de intercambio P2P generado: ${data.transfer_token}`);
-          }
-        } catch (e) {
-          if (fb) fb.textContent = "Error generando token P2P.";
-        }
+          const url = new URL(nfcEl("file-name").value);
+          if(url.protocol !== "https:" || url.username || url.password) throw Error("Se necesita una URL HTTPS.");
+          const res = await nfcRequest("files/intent", {file_name:url.pathname.split("/").pop() || "archivo",file_url:url.href,requires_owner_consent:true});
+          const grant = document.createElement("button");
+          grant.textContent = "Autorizar una consulta del enlace durante 15 minutos";
+          grant.onclick = async () => {
+            try {
+              const granted = await nfcRequest("files/consent/"+res.file_transfer.id,{});
+              fb.textContent = location.origin + granted.path;
+            } catch(e){ fb.textContent = e.message; }
+          };
+          fb.replaceChildren(grant);
+        } catch(e){ fb.textContent = e.message; }
       };
 
       window.handleFirebaseGoogleSignIn = async function() {
@@ -27833,6 +27476,7 @@ const cardEsg = document.getElementById("hud-card-esg");
             const data = await res.json();
             if (res.ok && data.ok) {
               localStorage.setItem("liseth_saas_token", data.token);
+              window.dispatchEvent(new Event("liseth-account-changed"));
               localStorage.setItem("liseth_session_token", data.token);
               sessionStorage.setItem("liseth_active_session_authenticated", "true");
               hideAuthModal();
@@ -28471,10 +28115,13 @@ const cardEsg = document.getElementById("hud-card-esg");
           p.style.gap = "10px";
         });
         if (tabName === "diagnostics") window.refreshDiagnosticsPanelUI();
+        if (tabName === "projects") window.loadProjectPanel?.();
         if (tabName === "personality") window.loadPersonalityPanelUI();
         if (tabName === "memory") window.loadMemoryPanelUI();
         if (tabName === "voice") window.loadVoicePanelUI();
         if (tabName === "autonomous") window.loadAutonomousCenterUI();
+        if (tabName === "network") window.loadNetworkCenterUI();
+        if (tabName === "knowledge") window.loadKnowledgeCenterUI();
       };
 
       window.loadAutonomousCenterUI = async function() {
@@ -28491,7 +28138,11 @@ const cardEsg = document.getElementById("hud-card-esg");
             fetch("/api/autonomous/tasks?limit=25"),
             fetch("/api/autonomous/notifications?unack_only=true&limit=15"),
           ]);
-          if (!stResp.ok) { statusEl.textContent = "Acceso restringido al propietario."; return; }
+          if (!stResp.ok) {
+            statusEl.textContent = [401, 403].includes(stResp.status)
+              ? "Acceso restringido al propietario." : "No se pudo consultar el supervisor.";
+            return;
+          }
           const st = await stResp.json();
           const goalsData = gResp.ok ? await gResp.json() : { goals: [] };
           const tasksData = tResp.ok ? await tResp.json() : { tasks: [] };
@@ -28509,7 +28160,7 @@ const cardEsg = document.getElementById("hud-card-esg");
           if (folIn) folIn.value = (st.supervised_folders || []).join("; ");
 
           statusEl.textContent = [
-            `Motor: ${st.running ? "ACTIVO" : "DETENIDO"} | Pausado: ${st.paused ? "SÍ" : "NO"} | Nivel: ${st.autonomy_level} (${st.autonomy_label})`,
+            `Motor: ${st.stopping ? "DETENIÉNDOSE" : st.running ? "ACTIVO" : "DETENIDO"} | Pausado: ${st.paused ? "SÍ" : "NO"} | Nivel: ${st.autonomy_level} (${st.autonomy_label})`,
             `Ciclos: ${st.ticks_completed || 0} | Objetivos activos: ${st.goals?.active || 0}/${st.goals?.total || 0} | Tareas: ${st.tasks?.total || 0} | Incidentes abiertos: ${st.incidents_open || 0}`,
             `Presupuesto tokens: ${st.budget?.total_tokens || 0} / ${st.budget?.daily_token_budget || 0} | Notificaciones sin leer: ${st.notifications_unread || 0}`,
             `Agentes cargados bajo demanda: ${(st.agents || []).length} | Alertas: ${st.events_recent || 0} eventos recientes`,
@@ -28598,22 +28249,42 @@ const cardEsg = document.getElementById("hud-card-esg");
           notifications_muted: Boolean(document.getElementById("auto-mute-toggle")?.checked),
           resource_saver_mode: Boolean(document.getElementById("auto-saver-toggle")?.checked),
         };
-        const resp = await fetch("/api/autonomous/config", {
-          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
-        });
-        if (resp.ok && typeof showToast === "function") showToast("Configuración autónoma guardada.");
         const foldersRaw = (document.getElementById("auto-folders-input")?.value || "").trim();
         const folders = foldersRaw ? foldersRaw.split(";").map(s => s.trim()).filter(Boolean) : [];
-        await fetch("/api/autonomous/folders", {
-          method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ folders }),
-        });
-        await window.loadAutonomousCenterUI();
+        const status = document.getElementById("auto-status-summary");
+        let saved = false;
+        try {
+          const resp = await fetch("/api/autonomous/config", {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(payload),
+          });
+          if (!resp.ok || !(await resp.json()).ok) throw new Error();
+          saved = true;
+          const fResp = await fetch("/api/autonomous/folders", {
+            method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({ folders }),
+          });
+          if (!fResp.ok || !(await fResp.json()).ok) throw new Error();
+          if (typeof showToast === "function") showToast("Configuración y carpetas guardadas.");
+          await window.loadAutonomousCenterUI();
+        } catch {
+          status.textContent = saved ? "Se guardó la configuración. Revisa las rutas y los permisos de las carpetas. El cambio de carpetas quedó sin confirmar."
+            : "No se pudo confirmar la configuración.";
+        }
       };
 
       window.autonomousActionUI = async function(action) {
-        const resp = await fetch(`/api/autonomous/${action}`, { method: "POST" });
-        if (resp.ok && typeof showToast === "function") showToast(`Acción ejecutada: ${action}`);
-        await window.loadAutonomousCenterUI();
+        try {
+          const resp = await fetch(`/api/autonomous/${action}`, { method: "POST" });
+          if (!resp.ok) throw new Error();
+          const result = await resp.json();
+          if (!result.ok && !result.stopping) throw new Error();
+          if (action === "cycle" && result.paused) {
+            document.getElementById("auto-status-summary").textContent = "El supervisor está en pausa. No se ejecutaron tareas.";
+            return;
+          }
+          await window.loadAutonomousCenterUI();
+        } catch {
+          document.getElementById("auto-status-summary").textContent = "No se pudo confirmar la acción. Actualiza el estado del supervisor.";
+        }
       };
 
       window.createAutonomousGoalUI = async function() {
@@ -28645,6 +28316,393 @@ const cardEsg = document.getElementById("hud-card-esg");
         await window.loadAutonomousCenterUI();
       };
 
+      window.loadNetworkCenterUI = async function() {
+        const sumEl = document.getElementById("net-status-summary");
+        const nodesEl = document.getElementById("net-nodes-list");
+        const pairEl = document.getElementById("net-pairing-list");
+        const confEl = document.getElementById("net-conflicts-list");
+        const tasksEl = document.getElementById("net-tasks-list");
+        const wsEl = document.getElementById("net-workspaces-list");
+        const xferEl = document.getElementById("net-transfers-list");
+        if (!sumEl) return;
+        sumEl.textContent = "Consultando Intelligence Network...";
+        try {
+          const r = await fetch("/api/network/status");
+          if (!r.ok) {
+            sumEl.textContent = `Acceso restringido o error HTTP ${r.status}.`;
+            return;
+          }
+          const d = await r.json();
+          const ln = d.local_node || {};
+          const ns = d.nodes_summary || {};
+          const sy = d.sync || {};
+          const ts = d.tasks_summary || {};
+          const tr = d.transfers_summary || {};
+          sumEl.textContent =
+            `Nodo: ${ln.display_name || "?"} (${ln.node_id || "?"}) · Rol: ${ln.role || "?"}/${ln.mode || "?"}\n` +
+            `Huella Ed25519: ${ln.fingerprint || "N/D"} · Protocolo v${d.protocol_version}\n` +
+            `Dispositivos: ${ns.total || 0} (online=${ns.online || 0}, offline=${ns.offline || 0}, pausa=${ns.paused || 0}, revocados=${ns.revoked || 0})\n` +
+            `Sync: items=${sy.items_total || 0}, pendientes=${sy.pending_outbox || 0}, conflictos=${sy.open_conflicts || 0}${sy.paused ? " [PAUSADA]" : ""}\n` +
+            `Agentes remotos: ${ts.total || 0} (activas=${ts.running || 0}, ok=${ts.completed || 0}, err=${ts.failed || 0}) · Transferencias: ${tr.completed || 0}/${tr.total || 0} verificadas`;
+
+          const clearAndFill = (el, items, emptyText, renderRow) => {
+            if (!el) return;
+            while (el.firstChild) el.removeChild(el.firstChild);
+            if (!items || !items.length) {
+              const p = document.createElement("div");
+              p.style.cssText = "font-size:0.75rem;opacity:0.72;";
+              p.textContent = emptyText;
+              el.appendChild(p);
+              return;
+            }
+            items.forEach(item => el.appendChild(renderRow(item)));
+          };
+
+          const makeCard = (title, meta, buttons) => {
+            const box = document.createElement("div");
+            box.className = "liseth-panel-card";
+            box.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:0.75rem;padding:8px;";
+            const h = document.createElement("div");
+            h.style.fontWeight = "600";
+            h.textContent = title;
+            const m = document.createElement("div");
+            m.style.opacity = "0.8";
+            m.textContent = meta;
+            box.appendChild(h);
+            box.appendChild(m);
+            if (buttons && buttons.length) {
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;gap:6px;flex-wrap:wrap;";
+              buttons.forEach(([label, fn, danger]) => {
+                const b = document.createElement("button");
+                b.type = "button";
+                b.className = "liseth-tab-btn";
+                if (danger) b.style.cssText = "border-color:#ef4444;color:#fca5a5;";
+                b.textContent = label;
+                b.onclick = fn;
+                row.appendChild(b);
+              });
+              box.appendChild(row);
+            }
+            return box;
+          };
+
+          clearAndFill(nodesEl, d.nodes, "Sin dispositivos vinculados todavía.", n =>
+            makeCard(
+              `${n.name} [${n.effective_status || n.status}]`,
+              `${n.node_type}/${n.node_mode} · ${n.os_name || "SO n/d"} · v${n.liseth_version || "?"} · fp:${(n.fingerprint || "").slice(0, 14)} · lat:${n.latency_ms ?? "n/d"}ms · perms:${(n.permissions || []).join(",")}`,
+              [
+                ["Probar", () => window.networkNodeActionUI(n.node_id, "probe")],
+                ["Sync", () => window.networkSyncPeerUI(n.node_id)],
+                [n.paused ? "Reanudar" : "Pausar", () => window.networkNodeActionUI(n.node_id, n.paused ? "resume" : "pause")],
+                ["Desconectar", () => window.networkNodeActionUI(n.node_id, "disconnect")],
+                ["Rotar", () => window.networkNodeActionUI(n.node_id, "rotate")],
+                ["Revocar", () => window.networkNodeActionUI(n.node_id, "revoke", { reason: "Revocado desde panel Red 2.0" }), true],
+              ]
+            )
+          );
+
+          clearAndFill(pairEl, (d.pairing_requests || []).filter(p => p.status === "pending" || p.status === "issued"), "Sin códigos ni solicitudes pendientes.", p =>
+            makeCard(
+              `Código ${p.code_id} [${p.status}]`,
+              `Objetivo: ${p.requested_by_name || p.intended_name} (${p.requested_node_type || p.intended_node_type}) · fp:${(p.requested_fingerprint || "pendiente").slice(0, 19)}`,
+              p.status === "pending" ? [
+                ["Aprobar", () => window.networkPairingDecisionUI(p.code_id, "approve")],
+                ["Rechazar", () => window.networkPairingDecisionUI(p.code_id, "reject"), true],
+              ] : []
+            )
+          );
+
+          clearAndFill(confEl, d.conflicts, "Sin conflictos de sincronización abiertos.", c =>
+            makeCard(
+              `${c.entity_type}:${c.entity_id} (política=${c.policy})`,
+              `ws=${c.workspace_id} · local v${c.local_version} vs remoto v${c.remote_version}`,
+              [
+                ["Conservar Local", () => window.networkResolveConflictUI(c.conflict_id, "local")],
+                ["Aceptar Remoto", () => window.networkResolveConflictUI(c.conflict_id, "remote")],
+              ]
+            )
+          );
+
+          clearAndFill(tasksEl, d.tasks, "Sin tareas distribuidas registradas.", t =>
+            makeCard(
+              `${t.assigned_agent}:${t.action_type} [${t.state}]`,
+              `corr=${t.correlation_id} · destino=${(t.target_node_id || "").slice(0, 14)} · error=${t.error || "ninguno"}`,
+              t.state === "running" || t.state === "pending"
+                ? [["Cancelar", () => window.networkCancelTaskUI(t.task_id), true]]
+                : []
+            )
+          );
+
+          clearAndFill(wsEl, d.workspaces, "Sin espacios de trabajo.", w =>
+            makeCard(
+              `${w.name} (${w.workspace_id})`,
+              `Miembros: ${(w.members || []).length} · Bloqueos activos: ${(w.active_locks || []).length} · Compartido: ${w.is_shared ? "Sí" : "Privado"}`,
+              []
+            )
+          );
+
+          clearAndFill(xferEl, d.transfers, "Sin transferencias registradas.", x =>
+            makeCard(
+              `${x.filename} [${x.status}]`,
+              `ws=${x.workspace_id} · bloques=${(x.received_chunks || []).length}/${x.total_chunks} · sha256:${(x.sha256 || "").slice(0, 12)}`,
+              []
+            )
+          );
+        } catch (err) {
+          sumEl.textContent = `Error consultando red: ${err}`;
+        }
+      };
+
+      window.issueNetworkPairingUI = async function() {
+        const name = (document.getElementById("net-pair-name")?.value || "Dispositivo Nuevo").trim();
+        const nodeType = document.getElementById("net-pair-type")?.value || "desktop";
+        const outEl = document.getElementById("net-pair-output");
+        const r = await fetch("/api/network/pairing/request", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ intended_name: name, intended_node_type: nodeType }),
+        });
+        const d = await r.json();
+        if (outEl) {
+          outEl.textContent = r.ok
+            ? `Código un solo uso (expira ${d.ttl_seconds}s): ${d.pairing_code}\nURI: ${d.qr_uri}`
+            : `Error: ${d.detail || d.error}`;
+        }
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkPairingDecisionUI = async function(codeId, action) {
+        await fetch(`/api/network/pairing/${encodeURIComponent(codeId)}/${action}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: action === "approve" ? JSON.stringify({}) : undefined,
+        });
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkNodeActionUI = async function(nodeId, action, payload) {
+        await fetch(`/api/network/nodes/${encodeURIComponent(nodeId)}/${action}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: payload ? JSON.stringify(payload) : undefined,
+        });
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkSyncPeerUI = async function(nodeId) {
+        const outEl = document.getElementById("net-pair-output");
+        const r = await fetch(`/api/network/sync/run/${encodeURIComponent(nodeId)}`, { method: "POST" });
+        const d = await r.json();
+        if (outEl) outEl.textContent = `Sync ${nodeId}: ${JSON.stringify(d)}`;
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkToggleSyncUI = async function(paused) {
+        await fetch("/api/network/config", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sync_paused: !!paused }),
+        });
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkResolveConflictUI = async function(conflictId, resolution) {
+        await fetch(`/api/network/sync/conflicts/${encodeURIComponent(conflictId)}/resolve`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ resolution }),
+        });
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkDispatchTaskUI = async function() {
+        const actionType = document.getElementById("net-task-action")?.value || "echo_verify";
+        const msg = document.getElementById("net-task-msg")?.value || "verificación";
+        await fetch("/api/network/tasks/dispatch", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ assigned_agent: "supervisor", action_type: actionType, params: { message: msg } }),
+        });
+        await window.loadNetworkCenterUI();
+      };
+
+      window.networkCancelTaskUI = async function(taskId) {
+        await fetch(`/api/network/tasks/${encodeURIComponent(taskId)}/cancel`, { method: "POST" });
+        await window.loadNetworkCenterUI();
+      };
+
+      window.loadKnowledgeCenterUI = async function() {
+        const sumEl = document.getElementById("kb-status-summary");
+        const docsEl = document.getElementById("kb-docs-list");
+        const graphEl = document.getElementById("kb-graph-svg");
+        const confEl = document.getElementById("kb-contradictions-list");
+        if (!sumEl) return;
+        sumEl.textContent = "Consultando Knowledge Intelligence Engine...";
+        try {
+          const [sr, dr, gr, cr] = await Promise.all([
+            fetch("/api/knowledge/status"),
+            fetch("/api/knowledge/documents?limit=30"),
+            fetch("/api/knowledge/graph?limit=18"),
+            fetch("/api/knowledge/contradictions"),
+          ]);
+          if (!sr.ok) { sumEl.textContent = `Error HTTP ${sr.status}`; return; }
+          const st = await sr.json();
+          const ct = st.counts || {};
+          const qs = st.queries || {};
+          sumEl.textContent =
+            `Embedder: ${st.embedder_model} (${st.embedder_dim}d) · Índice: ${st.storage_mib} MiB · Consultas: ${qs.total} (avg ${qs.avg_latency_ms} ms)\n` +
+            `Bases: ${ct.knowledge_bases} · Docs: ${ct.documents_active} · Fragmentos: ${ct.chunks} · Entidades: ${ct.entities} · Relaciones: ${ct.relations}\n` +
+            `Símbolos código: ${ct.code_symbols} · Memorias activas: ${ct.memories_active} · Contradicciones abiertas: ${ct.open_contradictions}`;
+
+          const clear = el => { if (el) while (el.firstChild) el.removeChild(el.firstChild); };
+          const docsData = dr.ok ? await dr.json() : { documents: [] };
+          clear(docsEl);
+          if (docsEl) {
+            if (!docsData.documents.length) {
+              const p = document.createElement("div");
+              p.style.cssText = "font-size:0.75rem;opacity:0.72;";
+              p.textContent = "Sin documentos incorporados todavía.";
+              docsEl.appendChild(p);
+            } else {
+              docsData.documents.forEach(doc => {
+                const box = document.createElement("div");
+                box.className = "liseth-panel-card";
+                box.style.cssText = "display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:0.74rem;padding:6px 8px;";
+                const info = document.createElement("div");
+                info.textContent = `${doc.name} (${doc.fmt}, v${doc.version}, ${doc.chunk_count} chunks)`;
+                const del = document.createElement("button");
+                del.type = "button";
+                del.className = "liseth-tab-btn";
+                del.style.cssText = "border-color:#ef4444;color:#fca5a5;";
+                del.textContent = "Eliminar";
+                del.onclick = () => window.kbDeleteDocUI(doc.doc_id);
+                box.appendChild(info);
+                box.appendChild(del);
+                docsEl.appendChild(box);
+              });
+            }
+          }
+
+          const gData = gr.ok ? await gr.json() : { nodes: [], edges: [] };
+          if (graphEl) {
+            clear(graphEl);
+            const NS = "http://www.w3.org/2000/svg";
+            const nodes = gData.nodes || [];
+            const edges = gData.edges || [];
+            if (!nodes.length) {
+              const t = document.createElementNS(NS, "text");
+              t.setAttribute("x", "180"); t.setAttribute("y", "95");
+              t.setAttribute("fill", "#94a3b8"); t.setAttribute("font-size", "12");
+              t.setAttribute("text-anchor", "middle");
+              t.textContent = "Sin entidades reales en el grafo todavía.";
+              graphEl.appendChild(t);
+            } else {
+              const pos = {};
+              const cx = 180, cy = 95, rx = 140, ry = 70;
+              nodes.forEach((n, idx) => {
+                const ang = (2 * Math.PI * idx) / Math.max(1, nodes.length);
+                pos[n.entity_id] = [cx + rx * Math.cos(ang), cy + ry * Math.sin(ang)];
+              });
+              edges.forEach(e => {
+                if (!pos[e.src_entity_id] || !pos[e.dst_entity_id]) return;
+                const ln = document.createElementNS(NS, "line");
+                ln.setAttribute("x1", String(pos[e.src_entity_id][0]));
+                ln.setAttribute("y1", String(pos[e.src_entity_id][1]));
+                ln.setAttribute("x2", String(pos[e.dst_entity_id][0]));
+                ln.setAttribute("y2", String(pos[e.dst_entity_id][1]));
+                ln.setAttribute("stroke", e.verification_status === "verified" ? "#22d3ee" : "#64748b");
+                ln.setAttribute("stroke-width", "1.4");
+                graphEl.appendChild(ln);
+              });
+              nodes.forEach(n => {
+                const [x, y] = pos[n.entity_id];
+                const c = document.createElementNS(NS, "circle");
+                c.setAttribute("cx", String(x)); c.setAttribute("cy", String(y)); c.setAttribute("r", "6");
+                c.setAttribute("fill", n.entity_type === "technology" ? "#38bdf8" : (n.entity_type === "project" ? "#a78bfa" : "#34d399"));
+                graphEl.appendChild(c);
+                const lbl = document.createElementNS(NS, "text");
+                lbl.setAttribute("x", String(x)); lbl.setAttribute("y", String(y - 9));
+                lbl.setAttribute("fill", "#e2e8f0"); lbl.setAttribute("font-size", "9");
+                lbl.setAttribute("text-anchor", "middle");
+                lbl.textContent = (n.name || "").slice(0, 14);
+                graphEl.appendChild(lbl);
+              });
+            }
+          }
+
+          const cData = cr.ok ? await cr.json() : { contradictions: [] };
+          clear(confEl);
+          if (confEl) {
+            if (!cData.contradictions.length) {
+              const p = document.createElement("div");
+              p.style.cssText = "font-size:0.74rem;opacity:0.72;";
+              p.textContent = "Sin contradicciones detectadas.";
+              confEl.appendChild(p);
+            } else {
+              cData.contradictions.forEach(cf => {
+                const box = document.createElement("div");
+                box.className = "liseth-panel-card";
+                box.style.cssText = "font-size:0.74rem;padding:6px 8px;border-color:#f59e0b;";
+                box.textContent = `[${cf.subject}] "${cf.snippet_a}" vs "${cf.snippet_b}"`;
+                confEl.appendChild(box);
+              });
+            }
+          }
+        } catch (err) {
+          sumEl.textContent = `Error consultando conocimiento: ${err}`;
+        }
+      };
+
+      window.kbIngestTextUI = async function() {
+        const name = (document.getElementById("kb-doc-name")?.value || "").trim() || "nota.md";
+        const text = (document.getElementById("kb-doc-text")?.value || "").trim();
+        const outEl = document.getElementById("kb-search-output");
+        if (!text) return;
+        const r = await fetch("/api/knowledge/ingest/text", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, text, fmt: name.endsWith(".md") ? "md" : "txt" }),
+        });
+        const d = await r.json();
+        if (outEl) outEl.textContent = JSON.stringify(d, null, 2);
+        await window.loadKnowledgeCenterUI();
+      };
+
+      window.kbSearchUI = async function(useGraph) {
+        const query = (document.getElementById("kb-search-query")?.value || "").trim();
+        const outEl = document.getElementById("kb-search-output");
+        if (!query || !outEl) return;
+        const r = await fetch(useGraph ? "/api/knowledge/graphrag" : "/api/knowledge/search", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ query, mode: "hybrid", top_k: 5 }),
+        });
+        const d = await r.json();
+        if (!d.sufficient_evidence) {
+          outEl.textContent = "Evidencia insuficiente en las fuentes autorizadas (sin alucinaciones).";
+          return;
+        }
+        const lines = (d.hits || []).map((h, i) =>
+          `${i + 1}. [${h.doc_name}${h.page ? ` pág.${h.page}` : ""} | ${h.section} | v${h.version}] score=${h.score}\n   ${h.content.slice(0, 180)}`
+        );
+        if (useGraph && d.graph && (d.graph.edges || []).length) {
+          lines.push("--- Relaciones del grafo ---");
+          d.graph.edges.slice(0, 6).forEach(e => lines.push(`${e.src_name} --${e.rel_type}--> ${e.dst_name} (${e.verification_status})`));
+        }
+        outEl.textContent = lines.join("\n");
+      };
+
+      window.kbScanContradictionsUI = async function() {
+        await fetch("/api/knowledge/contradictions/scan", { method: "POST" });
+        await window.loadKnowledgeCenterUI();
+      };
+
+      window.kbDeleteDocUI = async function(docId) {
+        await fetch(`/api/knowledge/documents/${encodeURIComponent(docId)}`, { method: "DELETE" });
+        await window.loadKnowledgeCenterUI();
+      };
+
       window.switchPersonalityProfileUI = async function(profile) {
         try {
           const resp = await fetch("/api/personality", {
@@ -28654,12 +28712,22 @@ const cardEsg = document.getElementById("hud-card-esg");
           });
           if (!resp.ok) throw new Error("No se pudo actualizar la personalidad.");
           const data = await resp.json();
+          syncPersonalitySelectors({profile: data.personality.profile});
           if (typeof showToast === "function") showToast("Personalidad activa: " + data.personality.profile);
         } catch (err) {
           if (typeof showToast === "function") showToast(err.message);
         }
       };
 
+      function syncPersonalitySelectors(personality, overwrite = true) {
+        for (const input of document.querySelectorAll("[data-personality]")) {
+          const field = input.dataset.personality;
+          const key = "liseth_style_" + field;
+          if (!personality[field] || (!overwrite && localStorage.getItem(key) !== null)) continue;
+          input.value = personality[field];
+          if (overwrite) localStorage.setItem(key, input.value);
+        }
+      }
       window.loadPersonalityPanelUI = async function() {
         try {
           const resp = await fetch("/api/personality");
@@ -28672,7 +28740,12 @@ const cardEsg = document.getElementById("hud-card-esg");
           setVal("cfg-pers-creativity", personality.creativity);
           setVal("cfg-pers-formality", personality.formality);
           setVal("cfg-pers-detail", personality.detail);
+          setVal("cfg-pers-closeness", personality.closeness);
+          setVal("cfg-pers-humor", personality.humor);
+          setVal("cfg-pers-technical", personality.technical);
+          syncPersonalitySelectors(personality, false);
           setVal("cfg-pers-project", personality.active_project || "");
+          document.getElementById("cfg-pers-project").dataset.saved = personality.active_project || "";
         } catch {}
       };
 
@@ -28684,6 +28757,9 @@ const cardEsg = document.getElementById("hud-card-esg");
           creativity: val("cfg-pers-creativity"),
           formality: val("cfg-pers-formality"),
           detail: val("cfg-pers-detail"),
+          closeness: val("cfg-pers-closeness"),
+          humor: val("cfg-pers-humor"),
+          technical: val("cfg-pers-technical"),
           active_project: val("cfg-pers-project") || "",
         };
         try {
@@ -28693,6 +28769,12 @@ const cardEsg = document.getElementById("hud-card-esg");
             body: JSON.stringify(payload),
           });
           if (!resp.ok) throw new Error("Error guardando personalidad.");
+          syncPersonalitySelectors(payload);
+          if (payload.active_project !== document.getElementById("cfg-pers-project").dataset.saved) {
+            const active = document.getElementById("memory-project");
+            active.value = payload.active_project;
+            active.dispatchEvent(new Event("change"));
+          }
           await window.loadPersonalityPanelUI();
           if (typeof showToast === "function") showToast("Perfil de personalidad guardado.");
         } catch (err) {
@@ -28713,7 +28795,14 @@ const cardEsg = document.getElementById("hud-card-esg");
           const diag = diagResp.ok ? await diagResp.json() : {};
           const errs = errResp.ok ? await errResp.json() : { errors: [] };
           const props = propResp.ok ? await propResp.json() : { proposals: [], reports: [] };
+          const ai = diag.intelligence || {}, flows = diag.workflows || {};
+          const host = diag.subsystems?.general || {}, models = diag.subsystems?.models || {};
           const summary = [
+            `CPU del equipo ${host.cpu_pct ?? "—"} % · RAM ${host.system_ram_pct ?? "—"} % · ${diag.processCount ?? "—"} procesos · ${diag.diskFreeGiB ?? "—"} GiB libres`,
+            `Motor ${models.active_brain || "—"} · ${models.active_model || "sin modelo activo"} · ${ai.turns ?? "—"} turnos · ${ai.flagged ?? "—"} por revisar`,
+            `Latencia p95 ${ai.p95Ms ?? "—"} ms · ${ai.tokens ?? "—"} tokens informados · ${ai.missingUsage ?? "—"} turnos sin medición completa`,
+            flows.unavailable ? "Registro de proyectos no disponible" : `Flujos · ${flows.pending || 0} pendientes · ${flows.completed || 0} completados · ${flows.failed || 0} fallidos`,
+            `Último turno · ${ai.lastRun || "sin datos"}`,
             `Estado: ${diag.status || "desconocido"} | RAM: ${diag.processRssMiB || 0} MiB | Uptime: ${diag.uptimeSeconds || 0}s`,
             `Voz: ${diag.voice || "-"} | Micrófono: ${diag.microphoneActive ? "ACTIVO" : "En espera"} | Tareas activas: ${diag.jobsPending || 0}`,
             `Reportes (${(props.reports || []).length}): ` + ((props.reports || []).map(r => `[${r.prioridad}] ${r.problema}`).join(" • ") || "Sin anomalías críticas"),
@@ -28959,10 +29048,13 @@ const cardEsg = document.getElementById("hud-card-esg");
     </div>
     <div class="liseth-drawer-tabs">
       <button type="button" class="liseth-tab-btn active" data-tab="diagnostics" onclick="switchLisethDrawerTab('diagnostics')">Monitor 24/7</button>
+      <button type="button" class="liseth-tab-btn" data-tab="projects" onclick="switchLisethDrawerTab('projects')">Proyectos</button>
       <button type="button" class="liseth-tab-btn" data-tab="personality" onclick="switchLisethDrawerTab('personality')">Personalidad</button>
       <button type="button" class="liseth-tab-btn" data-tab="memory" onclick="switchLisethDrawerTab('memory')">Memoria</button>
       <button type="button" class="liseth-tab-btn" data-tab="voice" onclick="switchLisethDrawerTab('voice')">Voz & Mic</button>
       <button type="button" class="liseth-tab-btn" data-tab="autonomous" onclick="switchLisethDrawerTab('autonomous')">Autónomo 3.0</button>
+      <button type="button" class="liseth-tab-btn" data-tab="network" onclick="switchLisethDrawerTab('network')">Red 2.0</button>
+      <button type="button" class="liseth-tab-btn" data-tab="knowledge" onclick="switchLisethDrawerTab('knowledge')">Conocimiento</button>
       <button type="button" class="liseth-tab-btn" data-tab="code" onclick="switchLisethDrawerTab('code')">Código</button>
     </div>
     <div class="liseth-drawer-body">
@@ -28974,6 +29066,36 @@ const cardEsg = document.getElementById("hud-card-esg");
         <pre id="diagnostics-live-output" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;">Cargando...</pre>
       </div>
 
+      <div class="liseth-tab-pane" id="liseth-pane-projects" style="display:none;">
+        <label>Espacio de trabajo<select id="work-list" class="liseth-input"><option value="">Nuevo proyecto</option></select></label>
+        <div class="liseth-form-grid">
+          <label>Nombre<input id="work-name" class="liseth-input" maxlength="80" placeholder="Boletín semanal"></label>
+          <label>Estado<select id="work-state" class="liseth-input"><option value="active">Activo</option><option value="paused">En pausa</option><option value="done">Terminado</option></select></label>
+        </div>
+        <label>Objetivos · uno por línea<textarea id="work-goals" class="liseth-textarea" rows="2"></textarea></label>
+        <label>Tareas · marca las terminadas con [x]<textarea id="work-tasks" class="liseth-textarea" rows="3" placeholder="Revisar el borrador"></textarea></label>
+        <label>Carpeta autorizada opcional<input id="work-root" class="liseth-input" placeholder="Ruta absoluta para el análisis local"></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button id="work-save" type="button" class="liseth-btn-primary">Guardar proyecto</button>
+          <button id="work-use" type="button" class="liseth-tab-btn" disabled>Usar en chat</button>
+        </div>
+        <div id="work-overview" class="liseth-panel-card" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+        <fieldset id="work-flow" class="liseth-panel-card" disabled>
+          <legend>Flujo manual · en orden</legend>
+          <div id="work-steps" style="display:grid;gap:6px"></div>
+          <label>Continuar<select class="liseth-input" id="work-condition">
+            <option value="always">Siempre</option><option value="changed">Si hubo cambios en archivos</option>
+            <option value="issues">Si hay errores o tareas en archivos</option></select></label>
+          <button id="work-simulate" type="button" class="liseth-tab-btn">Simular</button>
+          <button id="work-prepare" type="button" class="liseth-tab-btn">Preparar para aprobar</button>
+          <div id="work-pending"></div>
+        </fieldset>
+        <output id="work-result" aria-live="polite" style="overflow-wrap:anywhere;white-space:pre-wrap"></output>
+        <details><summary>Historial y rendimiento</summary>
+          <pre class="liseth-panel-card" id="work-history" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+          <button type="button" id="work-eval" class="liseth-tab-btn">Evaluar agentes locales</button>
+        </details>
+      </div>
       <div class="liseth-tab-pane" id="liseth-pane-personality" style="display:none;">
         <div class="liseth-form-grid">
           <label>Perfil
@@ -29018,8 +29140,23 @@ const cardEsg = document.getElementById("hud-card-esg");
               <option value="detallado">Detallado</option>
             </select>
           </label>
+          <label>Cercanía
+            <select id="cfg-pers-closeness" class="liseth-input">
+              <option value="neutral">Neutral</option><option value="cercana">Cercana</option><option value="reservada">Reservada</option>
+            </select>
+          </label>
+          <label>Humor
+            <select id="cfg-pers-humor" class="liseth-input">
+              <option value="auto">Según contexto</option><option value="ninguno">Sin bromas</option><option value="ligero">Ligero</option>
+            </select>
+          </label>
+          <label>Nivel técnico
+            <select id="cfg-pers-technical" class="liseth-input">
+              <option value="auto">Automático</option><option value="inicial">Inicial</option><option value="avanzado">Avanzado</option>
+            </select>
+          </label>
           <label>Proyecto Activo
-            <input id="cfg-pers-project" class="liseth-input" placeholder="Opcional (ej. tesis, finanzas)" />
+            <input id="cfg-pers-project" maxlength="80" class="liseth-input" placeholder="Opcional (ej. tesis, finanzas)" />
           </label>
         </div>
         <button type="button" class="liseth-btn-primary" onclick="savePersonalitySettingsUI()">Guardar Personalidad</button>
@@ -29061,6 +29198,10 @@ const cardEsg = document.getElementById("hud-card-esg");
         <section class="liseth-panel-card" aria-label="Conversación por voz">
           <strong id="native-voice-status" role="status">Consultando el micrófono…</strong>
           <p>Habla con Liseth por el micrófono del equipo. Mientras responde, di «Liseth, silencio» para interrumpirla. La conversación se pausa tras 90 segundos de inactividad.</p>
+          <label style="display:flex;align-items:flex-start;gap:8px;line-height:1.45;">
+            <input type="checkbox" id="native-voice-remote" autocomplete="off" disabled>
+            Si falta el reconocimiento local, autorizo enviar a Google mis frases e interrupciones solo durante esta conversación.
+          </label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="liseth-btn-primary" id="native-voice-toggle" disabled>Iniciar conversación</button>
             <button type="button" class="liseth-tab-btn" id="native-voice-interrupt" disabled>Interrumpir</button>
@@ -29135,6 +29276,73 @@ const cardEsg = document.getElementById("hud-card-esg");
         <div id="auto-alerts-list" style="display:flex;flex-direction:column;gap:6px;max-height:120px;overflow:auto;"></div>
       </div>
 
+      <div class="liseth-tab-pane" id="liseth-pane-network" style="display:none;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="loadNetworkCenterUI()">Actualizar Red</button>
+          <button type="button" class="liseth-tab-btn" onclick="networkToggleSyncUI(true)">Pausar Sync</button>
+          <button type="button" class="liseth-tab-btn" onclick="networkToggleSyncUI(false)">Reanudar Sync</button>
+        </div>
+        <pre id="net-status-summary" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.75rem;">Abre esta pestaña para consultar el estado real de la red privada.</pre>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="net-pair-name" class="liseth-input" placeholder="Nombre dispositivo (ej. Portátil)" style="flex:1;min-width:130px;" />
+          <select id="net-pair-type" class="liseth-input" style="max-width:120px;">
+            <option value="desktop">PC</option>
+            <option value="laptop">Portátil</option>
+            <option value="server">Servidor</option>
+            <option value="mobile">Móvil</option>
+            <option value="compute">Cómputo</option>
+          </select>
+          <button type="button" class="liseth-btn-primary" onclick="issueNetworkPairingUI()">Emitir Código</button>
+        </div>
+        <pre id="net-pair-output" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.72rem;min-height:24px;"></pre>
+        <strong>Dispositivos Autorizados</strong>
+        <div id="net-nodes-list" style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto;"></div>
+        <strong>Vinculaciones Pendientes</strong>
+        <div id="net-pairing-list" style="display:flex;flex-direction:column;gap:6px;max-height:110px;overflow:auto;"></div>
+        <strong>Conflictos de Sincronización</strong>
+        <div id="net-conflicts-list" style="display:flex;flex-direction:column;gap:6px;max-height:110px;overflow:auto;"></div>
+        <strong>Agentes Distribuidos</strong>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <select id="net-task-action" class="liseth-input" style="max-width:180px;">
+            <option value="echo_verify">echo_verify</option>
+            <option value="ping_capabilities">ping_capabilities</option>
+            <option value="diagnostics_snapshot">diagnostics_snapshot</option>
+            <option value="project_summary">project_summary</option>
+          </select>
+          <input id="net-task-msg" class="liseth-input" placeholder="Parámetro de verificación" style="flex:1;" />
+          <button type="button" class="liseth-btn-primary" onclick="networkDispatchTaskUI()">Ejecutar</button>
+        </div>
+        <div id="net-tasks-list" style="display:flex;flex-direction:column;gap:6px;max-height:120px;overflow:auto;"></div>
+        <strong>Espacios de Trabajo</strong>
+        <div id="net-workspaces-list" style="display:flex;flex-direction:column;gap:6px;max-height:100px;overflow:auto;"></div>
+        <strong>Transferencias Seguras</strong>
+        <div id="net-transfers-list" style="display:flex;flex-direction:column;gap:6px;max-height:100px;overflow:auto;"></div>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-knowledge" style="display:none;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="loadKnowledgeCenterUI()">Actualizar</button>
+          <button type="button" class="liseth-tab-btn" onclick="kbScanContradictionsUI()">Buscar Contradicciones</button>
+        </div>
+        <pre id="kb-status-summary" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.75rem;">Abre esta pestaña para consultar el Knowledge Intelligence Engine.</pre>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <input id="kb-search-query" class="liseth-input" placeholder="Buscar por significado o ID exacto (ej. AUTH_ERROR_401)" style="flex:1;" />
+          <button type="button" class="liseth-btn-primary" onclick="kbSearchUI(false)">Híbrida</button>
+          <button type="button" class="liseth-tab-btn" onclick="kbSearchUI(true)">GraphRAG</button>
+        </div>
+        <pre id="kb-search-output" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.73rem;max-height:150px;overflow:auto;"></pre>
+        <strong>Incorporar Documento / Nota</strong>
+        <input id="kb-doc-name" class="liseth-input" placeholder="Nombre (ej. arquitectura.md)" />
+        <textarea id="kb-doc-text" class="liseth-input" rows="3" placeholder="Pega contenido para indexar con FTS5, vectores locales y grafo..."></textarea>
+        <button type="button" class="liseth-btn-primary" onclick="kbIngestTextUI()">Indexar</button>
+        <strong>Explorador del Grafo (Evidencias Reales)</strong>
+        <svg id="kb-graph-svg" viewBox="0 0 360 190" style="width:100%;height:190px;background:rgba(15,23,42,0.55);border-radius:8px;border:1px solid rgba(56,189,248,0.22);"></svg>
+        <strong>Documentos Indexados</strong>
+        <div id="kb-docs-list" style="display:flex;flex-direction:column;gap:6px;max-height:140px;overflow:auto;"></div>
+        <strong>Contradicciones Detectadas</strong>
+        <div id="kb-contradictions-list" style="display:flex;flex-direction:column;gap:6px;max-height:100px;overflow:auto;"></div>
+      </div>
+
       <div class="liseth-tab-pane" id="liseth-pane-code" style="display:none;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
           <button type="button" class="liseth-btn-primary" onclick="runCodeArchitectureUI()">Mapa Arquitectura</button>
@@ -29151,5 +29359,6 @@ const cardEsg = document.getElementById("hud-card-esg");
     </div>
   </aside>
 
+  <script src="/static/projects.js"></script>
 </body>
 </html>

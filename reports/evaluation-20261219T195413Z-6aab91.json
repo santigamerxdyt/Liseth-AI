@@ -1,0 +1,362 @@
+{
+  "snapshot": "629049ab05b3d25351e8c36d370b0a19aaebdf085ba92ae8f5023e29c290b76f",
+  "agents": {
+    "suite": "2026.12.19-1",
+    "runId": "97358d09aee14b48a81971e09ade2c5b",
+    "agents": [
+      {
+        "agent": "Main Assistant",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "context_for"
+        ],
+        "score": 100,
+        "ms": 1.555,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Coding Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "code_analyzer"
+        ],
+        "score": 100,
+        "ms": 5.372,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Research Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "format_apa_citation"
+        ],
+        "score": 100,
+        "ms": 0.023,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Voice Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "is_stop_command"
+        ],
+        "score": 100,
+        "ms": 0.29,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Business Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "generate_foda"
+        ],
+        "score": 100,
+        "ms": 0.019,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Data Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "linear_regression"
+        ],
+        "score": 100,
+        "ms": 0.047,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Media Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "playback_pcm16"
+        ],
+        "score": 100,
+        "ms": 0.096,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Documentation Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "context_for"
+        ],
+        "score": 100,
+        "ms": 0.27,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/supervisor",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.009,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/developer",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.007,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/research",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.004,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/file",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/auditor",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/optimizer",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/memory",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/system_monitor",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/task_manager",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.002,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/skills_manager",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.002,
+        "providerCostUsd": 0
+      }
+    ],
+    "failed": 0
+  },
+  "models": {
+    "suite": "2026.12.19-1",
+    "runId": "9182f7fad2c142729e5d1e9f0c7db2f1",
+    "models": [
+      {
+        "provider": "embedded-cognitive",
+        "task": "instructions",
+        "providerCostUsd": 0,
+        "passed": false,
+        "model": "cognitive-engine-v2",
+        "ms": 0.91
+      },
+      {
+        "provider": "embedded-cognitive",
+        "task": "code",
+        "providerCostUsd": 0,
+        "passed": false,
+        "model": "cognitive-engine-v2",
+        "ms": 0.15
+      },
+      {
+        "provider": "embedded-cognitive",
+        "task": "document",
+        "providerCostUsd": 0,
+        "passed": false,
+        "model": "cognitive-engine-v2",
+        "ms": 0.11
+      },
+      {
+        "provider": "embedded-cognitive",
+        "task": "reasoning",
+        "providerCostUsd": 0,
+        "passed": false,
+        "model": "cognitive-engine-v2",
+        "ms": 0.11
+      },
+      {
+        "provider": "qwen-local",
+        "task": "instructions",
+        "providerCostUsd": 0,
+        "passed": false,
+        "usage": {
+          "input": 48,
+          "output": 3
+        },
+        "serverRssMiB": 538.4,
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 2599.48
+      },
+      {
+        "provider": "qwen-local",
+        "task": "code",
+        "providerCostUsd": 0,
+        "passed": false,
+        "usage": {
+          "input": 54,
+          "output": 2
+        },
+        "serverRssMiB": 538.8,
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 687.11
+      },
+      {
+        "provider": "qwen-local",
+        "task": "document",
+        "providerCostUsd": 0,
+        "passed": true,
+        "usage": {
+          "input": 52,
+          "output": 3
+        },
+        "serverRssMiB": 539.7,
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 655.47
+      },
+      {
+        "provider": "qwen-local",
+        "task": "reasoning",
+        "providerCostUsd": 0,
+        "passed": false,
+        "usage": {
+          "input": 56,
+          "output": 5
+        },
+        "serverRssMiB": 540.4,
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 684.05
+      }
+    ]
+  }
+}

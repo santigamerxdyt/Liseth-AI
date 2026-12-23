@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 import logging.handlers
 import threading
-import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -29,7 +28,6 @@ from app.autonomous.scheduler import TaskScheduler, TaskState
 from app.autonomous.security import (
     AUTONOMY_LABELS,
     BudgetManager,
-    Permission,
     SecurityPermissionManager,
 )
 from app.autonomous.store import AutonomousStore, utc_now_iso
@@ -81,7 +79,6 @@ class AutonomousCore:
         )
 
         self._lock = threading.RLock()
-        self._running = False
         self._stop_event = threading.Event()
         self._thread: Optional[threading.Thread] = None
         self._last_tick_at: Optional[str] = None
@@ -97,9 +94,15 @@ class AutonomousCore:
     # ------------------------------------------------------------------
     def start(self, interval_seconds: Optional[float] = None) -> Dict[str, Any]:
         with self._lock:
-            if self._running:
-                return {"ok": True, "running": True, "already_running": True}
-            recovered = self.scheduler.recover_after_restart()
+            if self._thread and self._thread.is_alive():
+                stopping = self._stop_event.is_set()
+                return {"ok": not stopping, "running": True, "already_running": True, "stopping": stopping}
+            from app.ops.runtime import ACTIVE
+            if ACTIVE:
+                from app.ops.recovery import recover_tasks
+                recovered = recover_tasks(settings.BASE_DIR, self.scheduler)
+            else:
+                recovered = self.scheduler.recover_after_restart()
             if recovered:
                 logger.info(f"[AutonomousCore] {recovered} tarea(s) interrumpida(s) recuperada(s) tras reinicio.")
             try:
@@ -107,7 +110,6 @@ class AutonomousCore:
             except Exception as exc:
                 logger.debug(f"[AutonomousCore] Descubrimiento inicial de skills omitido: {exc}")
             self._stop_event.clear()
-            self._running = True
             period = float(interval_seconds or self.store.get_config().get("review_interval_seconds", 60))
             period = max(2.0, min(period, 3600.0))
             self._thread = threading.Thread(
@@ -124,10 +126,12 @@ class AutonomousCore:
         with self._lock:
             self._stop_event.set()
             thread = self._thread
-            self._thread = None
-            self._running = False
-        if thread and thread.is_alive():
+        if thread and thread is not threading.current_thread() and thread.is_alive():
             thread.join(timeout=3.0)
+        with self._lock:
+            if self._thread and self._thread.is_alive():
+                return {"ok": False, "running": True, "stopping": self._stop_event.is_set()}
+            self._thread = None
         logger.info("[AutonomousCore] Supervisor autónomo detenido limpiamente.")
         return {"ok": True, "running": False}
 
@@ -163,14 +167,17 @@ class AutonomousCore:
                     self.run_cycle()
             except Exception as exc:
                 logger.error(f"[AutonomousCore] Error en ciclo autónomo: {exc}", exc_info=True)
-                self.diagnostics.record_incident(
-                    severity="HIGH",
-                    component="autonomous_loop",
-                    description=f"Excepción en ciclo autónomo: {exc}",
-                    probable_cause=type(exc).__name__,
-                    consequence="El ciclo continuará tras la espera programada.",
-                    suggested_fix="Revisar autonomous_core.log y Monitor 24/7.",
-                )
+                try:
+                    self.diagnostics.record_incident(
+                        severity="HIGH",
+                        component="autonomous_loop",
+                        description=f"Excepción en ciclo autónomo: {exc}",
+                        probable_cause=type(exc).__name__,
+                        consequence="El ciclo continuará tras la espera programada.",
+                        suggested_fix="Revisar autonomous_core.log y Monitor 24/7.",
+                    )
+                except Exception:
+                    logger.exception("[AutonomousCore] No se pudo guardar la incidencia.")
             self._stop_event.wait(interval_seconds)
 
     # ------------------------------------------------------------------
@@ -261,12 +268,17 @@ class AutonomousCore:
         cfg = self.store.get_config()
         if cfg.get("paused"):
             return None
-        task = self.scheduler.next_ready_task()
+        task = self.scheduler.claim_ready()
         if not task:
             return None
 
-        self.scheduler.transition(task["id"], TaskState.RUNNING, reason=f"Asignada a {task['assigned_agent']}.", increment_attempt=True)
         result = self.agents.execute_task(task)
+        current = self.scheduler.get_task(task["id"])
+        if current["state"] != TaskState.RUNNING.value:
+            return current
+        if result.get("ok") and (result.get("verified") is not True or not result.get("evidence")
+                                 or not result.get("tools_used") or not result.get("summary")):
+            return self.scheduler.fail_or_retry(task["id"], "Resultado sin evidencia verificable.")
         tokens = int(result.get("tokens_used", 0))
         if task.get("goal_id") and tokens > 0:
             self.goals.add_goal_tokens(task["goal_id"], tokens)
@@ -333,6 +345,8 @@ class AutonomousCore:
         executed: List[Dict[str, Any]] = []
         limit = max(1, min(int(max_tasks), int(cfg.get("max_concurrent_tasks", 3))))
         for _ in range(limit):
+            if threading.current_thread() is self._thread and self._stop_event.is_set():
+                break
             t = self.execute_next_task()
             if t is None:
                 break
@@ -350,13 +364,14 @@ class AutonomousCore:
         }
 
     def _refresh_goal_progress(self, goal_id: str) -> None:
-        tasks = self.scheduler.list_tasks(goal_id=goal_id, limit=200)
-        if not tasks:
+        progress = self.scheduler.goal_progress(goal_id)
+        if not progress["total"]:
             return
-        done = sum(1 for t in tasks if t["state"] == "COMPLETED")
-        pct = round((done / len(tasks)) * 100.0, 1)
-        status = "completed" if done == len(tasks) else "active"
-        self.goals.update_goal(goal_id, {"progress": pct, "status": status})
+        goal = self.goals.get_goal(goal_id)
+        if not goal or goal["status"] in ("paused", "cancelled", "waiting_user"):
+            return
+        status = "completed" if progress["completed"] == progress["total"] else "active"
+        self.goals.update_goal(goal_id, {"progress": progress["progress_pct"], "status": status})
 
     def _speak_if_allowed(self, text: str) -> None:
         """Integrates optionally with Liseth's single official voice engine (Phase 17)."""
@@ -375,17 +390,21 @@ class AutonomousCore:
     def get_status(self) -> Dict[str, Any]:
         cfg = self.store.get_config()
         level = int(cfg.get("autonomy_level", 2))
-        tasks = self.scheduler.list_tasks(limit=200)
-        by_state: Dict[str, int] = {}
-        for t in tasks:
-            by_state[t["state"]] = by_state.get(t["state"], 0) + 1
-        goals = self.goals.list_goals()
-        active_goals = sum(1 for g in goals if g["status"] == "active")
-        open_inc = self.diagnostics.list_incidents(status="open", limit=50)
-        unack_notif = self.notifications.list_notifications(unack_only=True, limit=50)
+        by_state = self.scheduler.counts_by_state()
+        with self.store._lock, self.store.connect() as conn:
+            goals, active_goals, open_inc, unack_notif = conn.execute("""
+                SELECT (SELECT COUNT(*) FROM auto_goals),
+                       (SELECT COUNT(*) FROM auto_goals WHERE status='active'),
+                       (SELECT COUNT(*) FROM auto_incidents WHERE status='open'),
+                       (SELECT COUNT(*) FROM auto_notifications WHERE acknowledged=0)
+            """).fetchone()
+        with self._lock:
+            running = bool(self._thread and self._thread.is_alive())
+            stopping = running and self._stop_event.is_set()
         return {
             "ok": True,
-            "running": self._running,
+            "running": running,
+            "stopping": stopping,
             "paused": bool(cfg.get("paused")),
             "autonomy_level": level,
             "autonomy_label": AUTONOMY_LABELS.get(level, ""),
@@ -396,11 +415,11 @@ class AutonomousCore:
                 "local_autonomous_ready": ["supervisor", "goals", "events", "planner", "scheduler", "agents", "memory", "diagnostics", "skills_audit", "work_companion"],
                 "external_optional": ["cloud_llm_reasoning", "edge_tts", "google_workspace_oauth", "telegram_bot"],
             },
-            "goals": {"total": len(goals), "active": active_goals},
-            "tasks": {"total": len(tasks), "by_state": by_state, "stuck": len(self.scheduler.detect_stuck_tasks())},
+            "goals": {"total": goals, "active": active_goals},
+            "tasks": {"total": sum(by_state.values()), "by_state": by_state, "stuck": len(self.scheduler.detect_stuck_tasks())},
             "events_recent": len(self.events.list_events(limit=50)),
-            "incidents_open": len(open_inc),
-            "notifications_unread": len(unack_notif),
+            "incidents_open": open_inc,
+            "notifications_unread": unack_notif,
             "agents": self.agents.list_agents(),
             "budget": self.budget.get_snapshot(),
             "supervised_folders": cfg.get("supervised_folders", []),

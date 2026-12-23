@@ -13,7 +13,7 @@ import logging
 import math
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 logger = logging.getLogger("liseth.credit_amortization")
 
@@ -69,7 +69,6 @@ class CreditAmortizationService:
 
         # 1. Usury Compliance Check
         is_usury = ea > LEGAL_USURY_RATE_EA_PCT
-        usury_diff = round(ea - LEGAL_USURY_RATE_EA_PCT, 2)
         usury_status = (
             f"ALERTA LEGAL: La tasa ({ea}% E.A.) SUPERA la tasa de usura legal de la SuperFinanciera ({LEGAL_USURY_RATE_EA_PCT}% E.A.). Cobro ilícito según Art. 305 C.P."
             if is_usury else f"CONFORME A LEY: Tasa de {ea}% E.A. está por debajo del límite de usura ({LEGAL_USURY_RATE_EA_PCT}% E.A.)."

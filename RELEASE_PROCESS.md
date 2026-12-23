@@ -1,0 +1,14 @@
+# Preparar y revisar una versión
+
+El objetivo inicial es Windows 11 x64 con CPython 3.14. Se utiliza un [entorno virtual](https://docs.python.org/3/library/venv.html) creado en destino y [pip con hashes](https://pip.pypa.io/en/stable/topics/secure-installs/) para instalar dependencias desde el paquete. Permite comprobar extensiones nativas con la aplicación real y conservar los datos por separado. Se evaluaron [PyInstaller](https://pyinstaller.org/en/stable/operating-mode.html) y [MSIX](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview). Quedan pendientes la matriz de recursos y extensiones para un ejecutable autónomo y el certificado para una distribución firmada.
+
+## Preparación en un árbol de trabajo independiente
+
+1. Revisa los cambios, el inventario de app/ops/release.py, versión, migraciones, dependencias y licencias. Actualiza RELEASE_NOTES_5.md. Usa una carpeta privada y limpia.
+2. Reúne las ruedas autorizadas de requirements-windows.lock en dist/wheels. También se pueden extraer de un paquete ya verificado con el mismo inventario. La variante de SpeechRecognition se prepara con tools/prepare_google_speech.py. El instalador rechaza discrepancias. No se resuelven versiones en línea durante la instalación.
+3. Ejecuta `python tools/quality_gate.py` y `python tools/verify_local.py --extended --strict-warnings`. Revisa los casos de migración, enlace, manipulación, límites, interrupciones, caídas y recuperación. Separa los casos que requieran acceso especial.
+4. Genera el ZIP nuevo con `python tools/package_windows.py dist/candidata.zip`. Se neutralizan plantillas en una copia temporal. Revisa el inventario e identifica el archivo por su SHA-256.
+5. Ejecuta `python tools/validate_liseth5.py dist/candidata.zip` sobre el paquete de confianza local. Revisa la instalación limpia, actualización de ensayo, restauración completa, arranque y reversión. Las claves del ensayo jamás se usan para publicar.
+6. Para una actualización de código prepara una fuente neutralizada y utiliza tools/liseth_release.py build. Consulta --help para las opciones. Verifica con verify y la huella contrastada. La operación sign exige una clave privada Ed25519 en PEM cifrado fuera del proyecto y evidencia JSON del artefacto exacto. Incluye version, channel, sha256, checks con todas las comprobaciones de release.CHECKS aprobadas, critical_issues igual a cero y report con referencia al informe. El responsable debe comprobar el contenido real del informe.
+
+La promoción estable exige revisar la procedencia de las bibliotecas, los cambios de permisos, la firma, la compatibilidad en equipos independientes, un ciclo prolongado y cero incidencias críticas. El ZIP de instalación y el ZIP de actualización son formatos distintos. No publiques el repositorio, copias, .env, claves, historiales, modelos ni expedientes de prueba.

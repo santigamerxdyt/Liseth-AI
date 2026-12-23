@@ -19,7 +19,7 @@ import time
 import unicodedata
 import uuid
 from collections import deque
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 import numpy as np
 
@@ -209,6 +209,10 @@ class VoiceEngine:
     def state(self) -> str:
         return self._state
 
+    @property
+    def remote_allowed(self) -> bool:
+        return self.is_running and self._allow_remote
+
     def set_state(self, new_state: str, details: Optional[Dict[str, Any]] = None, play_chime: bool = False):
         """Applies state machine transition and broadcasts event."""
         upper_state = new_state.upper()
@@ -234,6 +238,7 @@ class VoiceEngine:
             "current_state": upper_state,
             "state": upper_state,
             "isRunning": self.is_running,
+            "remoteAllowed": self.remote_allowed,
             "isSpeaking": self.is_speaking,
             "details": details or {}
         }
@@ -250,7 +255,7 @@ class VoiceEngine:
             if self.is_running:
                 return True
             self.set_state("INITIALIZING")
-            self._allow_remote = allow_remote
+            self._allow_remote = allow_remote is True
             self._capture_session += 1
             self._frames = queue.Queue(maxsize=32)
             self._pre_roll.clear()
@@ -260,6 +265,7 @@ class VoiceEngine:
             self._quiet_samples = self._interrupt_quiet_samples = 0
             microphone_manager.subscribe(self._on_incoming_audio_frame)
             if not microphone_manager.start_capture():
+                self._allow_remote = False
                 microphone_manager.unsubscribe(self._on_incoming_audio_frame)
                 self.last_error = microphone_manager.last_error
                 self.set_state("ERROR", details={"error": self.last_error})
@@ -277,6 +283,7 @@ class VoiceEngine:
     def stop(self):
         with self._lifecycle_lock:
             self.is_running = False
+            self._allow_remote = False
             self._capture_session += 1
             self.set_state("STOPPING")
             self._pre_roll.clear()
@@ -481,7 +488,12 @@ class VoiceEngine:
 
         # Barge-in completed evaluation
         if (self.is_speaking or audio_manager.is_playing()) and self._is_recording_interrupt:
-            if len(self._interrupt_buffer) >= 80 or self._interrupt_quiet_samples >= RATE // 4:
+            # A short name followed by a pause ("Liseth, silencio") should go
+            # to Google as one request. Keep the short cutoff for longer orders.
+            before_pause = len(self._interrupt_buffer) * CHUNK - self._interrupt_quiet_samples
+            short_prefix = self.remote_allowed and before_pause <= RATE * .75
+            quiet_limit = RATE * .55 if short_prefix else RATE // 4
+            if len(self._interrupt_buffer) >= 80 or self._interrupt_quiet_samples >= quiet_limit:
                 if self._interrupt_worker and self._interrupt_worker.is_alive():
                     # Retain the next command while the previous audio is being decoded.
                     del self._interrupt_buffer[:-80]
@@ -516,9 +528,13 @@ class VoiceEngine:
 
     def _check_and_handle_interrupt(self, pcm_array, session, token, playback_id=None):
         try:
-            import speech_recognition as sr
-            audio = sr.AudioData(pcm_array.tobytes(), RATE, 2)
-            text = transcribe(audio, self._allow_remote)
+            with self._lifecycle_lock:
+                if session != self._capture_session or token != self.current_execution_token:
+                    return
+                if playback_id is not None and playback_id != audio_manager.current_playback_id:
+                    return
+                allow_remote = self.remote_allowed
+            text = transcribe(pcm_array.tobytes(), allow_remote)
             if not is_stop_command(text):
                 return
             with self._lifecycle_lock:
@@ -542,16 +558,13 @@ class VoiceEngine:
                 if session is not None and session != self._capture_session:
                     return
                 self.set_state("TRANSCRIBING")
+                allow_remote = self.remote_allowed
                 rms = float(np.sqrt(np.mean(pcm_array.astype(np.float32) ** 2)))
                 if rms < self.min_rms_threshold:
                     self.set_state("LISTENING")
                     return
 
-            raw_bytes = pcm_array.tobytes()
-            import speech_recognition as sr
-            audio_data = sr.AudioData(raw_bytes, RATE, 2)
-
-            transcript = transcribe(audio_data, self._allow_remote)
+            transcript = transcribe(pcm_array.tobytes(), allow_remote)
             with self._lifecycle_lock:
                 if session is None or session == self._capture_session:
                     self._handle_transcript(transcript)

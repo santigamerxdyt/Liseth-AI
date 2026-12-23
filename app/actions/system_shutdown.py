@@ -6,10 +6,8 @@ and closes the application window and process when requested by Señor Santiago.
 from __future__ import annotations
 import logging
 import os
-import sys
 import threading
 import time
-from typing import Optional
 
 logger = logging.getLogger("Liseth.Shutdown")
 

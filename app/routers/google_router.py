@@ -4,8 +4,8 @@ Provides status, OAuth generation, and audited execution for Gmail, Calendar, Ta
 """
 import logging
 from typing import Any, Dict
-from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi import APIRouter, HTTPException, Query
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
 
 from app.config import settings

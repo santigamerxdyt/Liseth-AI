@@ -8,11 +8,11 @@ Provides:
 - Hermes Toolset & Skills Execution with strict security boundaries.
 - Support for Hermes Model Family (Hermes 3 70B/8B, Nous-Hermes-2-Mixtral).
 """
-import asyncio
 import logging
 import os
+import re
 import time
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Callable, Dict, List
 from pydantic import BaseModel, Field
 
 logger = logging.getLogger("jarvis.hermes_adapter")
@@ -209,9 +209,9 @@ class HermesAgentAdapter:
 
         if any(w in norm for w in ["código", "python", "script", "refactor", "bug", "endpoint", "fastapi", "html", "css", "error de código", "sitio web", "landing page", "web cinemática", "10k-websites", "scroll web", "crear web"]):
             return self._agents["Coding Agent"]
-        elif any(w in norm for w in ["paper", "investigación", "académico", "arxiv", "apa", "artículo", "tesis", "estudio científico"]):
+        elif re.search(r"\bapa\b", norm) or any(w in norm for w in ["paper", "investigación", "académico", "arxiv", "artículo", "tesis", "estudio científico"]):
             return self._agents["Research Agent"]
-        elif any(w in norm for w in ["finanzas", "mrr", "ltv", "cac", "bre-b", "nequi", "suscripción", "plan saas", "precio", "factura"]):
+        elif re.search(r"\b(foda|dofa|mrr|ltv|cac)\b", norm) or any(w in norm for w in ["finanzas", "bre-b", "nequi", "suscripción", "plan saas", "precio", "factura"]):
             return self._agents["Business Agent"]
         elif any(w in norm for w in ["video", "subtítulo", "mezcla", "multimedia", "audio wav", "openmontage"]):
             return self._agents["Media Agent"]
@@ -264,6 +264,8 @@ class HermesAgentAdapter:
 
             res = await brain_router.generate_response(
                 prompt=prompt,
+                platform=modality,
+                user_id=user_id, conversation_id=session_id,
                 system_prompt=full_system,
                 contents=[{"role": turn["role"], "parts": [{"text": turn["content"]}]} for turn in session.history],
                 allow_host_tools=user_id == "default_creator",

@@ -8,6 +8,7 @@ proactive notifications, emergency stop, API auth, and HUD parity.
 """
 from __future__ import annotations
 
+import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -205,6 +206,9 @@ def test_06_events_deduplication_and_folder_watch(core, monkeypatch, tmp_path):
 
     # Supervised folder detection (baseline then creation)
     assert core.events.set_supervised_folders([str(watched)]) == [str(watched.resolve())]
+    with pytest.raises(ValueError):
+        core.events.set_supervised_folders([str(watched / "missing")])
+    assert core.get_status()["supervised_folders"] == [str(watched.resolve())]
     assert core.events.scan_authorized_folders() == []  # Baseline only
     (watched / "nuevo.txt").write_text("hola", encoding="utf-8")
     evts = core.events.scan_authorized_folders()
@@ -346,6 +350,128 @@ def test_11_retry_cap_and_emergency_stop(core):
 
 
 # API auth, concurrency, and HUD parity
+def test_supervisor_rejects_empty_evidence_and_late_success(core, monkeypatch):
+    core.scheduler.enqueue(title="Sin evidencia", max_attempts=1)
+    monkeypatch.setattr(core.agents, "execute_task", lambda _: {"ok": True, "verified": True})
+    assert core.execute_next_task()["state"] == "FAILED"
+    core.scheduler.enqueue(title="Cambio de estado durante la ejecución")
+
+    def cancelled(task):
+        core.scheduler.cancel(task["id"])
+        return {"ok": True}
+
+    monkeypatch.setattr(core.agents, "execute_task", cancelled)
+    assert core.execute_next_task()["state"] == "CANCELLED"
+
+
+def test_claim_is_exclusive_and_stop_covers_more_than_one_page(core):
+    from concurrent.futures import ThreadPoolExecutor
+    core.scheduler.enqueue(title="Tarea única")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        assert sum(bool(t) for t in pool.map(lambda _: core.scheduler.claim_ready(), range(3))) == 1
+    for i in range(501):
+        core.scheduler.enqueue(title=f"Temporales {i}")
+    assert core.scheduler.cancel_all_active() == 502
+    assert not core.scheduler.next_ready_task()
+    summary = core.get_status()["tasks"]
+    assert summary["total"] == summary["by_state"]["CANCELLED"] == 502
+
+
+def test_stuck_detection_checks_all_running_jobs(core):
+    for i in range(101):
+        core.scheduler.enqueue(title=f"Bloqueada {i}")
+    with core.store.connect() as conn:
+        conn.execute("UPDATE auto_tasks SET state='RUNNING', started_at='2020-01-01T00:00:00+00:00'")
+        conn.commit()
+    assert core.get_status()["tasks"]["stuck"] == 101
+
+
+def test_delayed_stop_cannot_duplicate_supervisor(core, monkeypatch):
+    entered, release = threading.Event(), threading.Event()
+    calls = []
+
+    def work():
+        calls.append(threading.current_thread())
+        entered.set()
+        assert release.wait(10)
+        return {"id": "1", "title": "Lenta", "state": "COMPLETED"}
+
+    monkeypatch.setattr(core, "execute_next_task", work)
+    core.start()
+    thread = core._thread
+    try:
+        assert entered.wait(4)
+        with monkeypatch.context() as m:
+            m.setattr(thread, "join", lambda timeout: None)
+            assert core.stop() == {"ok": False, "running": True, "stopping": True}
+            assert core.get_status()["stopping"]
+            assert not core.start()["ok"] and core._thread is thread
+    finally:
+        release.set()
+        thread.join(4)
+    assert calls == [thread]
+    assert not core.get_status()["running"]
+    core.pause()
+    assert core.start()["ok"] and core._thread is not thread
+    assert core.stop()["ok"]
+
+
+def test_failed_incident_write_does_not_kill_supervisor(core, monkeypatch):
+    failure = threading.Event()
+    recovered = threading.Event()
+
+    def cycle():
+        if not failure.is_set():
+            raise RuntimeError("Primer ciclo")
+        recovered.set()
+
+    def cannot_save(**kwargs):
+        failure.set()
+        raise OSError("Almacenamiento temporalmente indisponible")
+
+    monkeypatch.setattr(core, "run_cycle", cycle)
+    monkeypatch.setattr(core.diagnostics, "record_incident", cannot_save)
+    core.start(2)
+    assert failure.wait(3) and recovered.wait(5) and core.get_status()["running"]
+
+
+def test_progress_full_count_and_pause(core, monkeypatch):
+    goal = core.goals.create_goal("Trabajos largos")["id"]
+    for i in range(201):
+        core.scheduler.enqueue(title=f"Paso {i}", goal_id=goal, priority=5 if i == 0 else 1)
+    core.scheduler.enqueue(title="No pertenece al objetivo")
+    with core.store.connect() as db:
+        db.execute("UPDATE auto_tasks SET state='COMPLETED' WHERE goal_id=? AND priority=1", (goal,))
+        db.commit()
+    core._refresh_goal_progress(goal)
+    record = core.goals.get_goal(goal)
+    assert record["progress"] == 99.5 and record["status"] == "active"
+    summary = core.agents.execute_task({"goal_id": goal, "action_type": "summarize_goal"})
+    assert summary["evidence"] == {"total": 201, "completed": 200, "progress_pct": 99.5}
+    assert not core.agents.execute_task({"goal_id": "missing", "action_type": "summarize_goal"})["ok"]
+    core.goals.update_goal(goal, {"status": "paused"})
+    core._refresh_goal_progress(goal)
+    assert core.goals.get_goal(goal)["status"] == "paused"
+    monkeypatch.setattr(core.scheduler, "counts_by_state", lambda g: {"COMPLETED": 3000, "READY": 1})
+    assert core.scheduler.goal_progress(goal)["progress_pct"] == 99.9
+
+
+def test_status_includes_incidents_and_notifications_beyond_first_page(core):
+    for i in range(51):
+        core.diagnostics.record_incident(severity="LOW", component="QA", description=f"Incidencia {i}")
+        core.notifications.notify("URGENT", f"Aviso {i}", "Prueba")
+    status = core.get_status()
+    assert status["notifications_unread"] == status["incidents_open"] == 51
+
+
+def test_diagnostics_degrades_for_queue_storage_failure_only(owner_client, monkeypatch):
+    from app.services.background_worker_service import background_worker
+    monkeypatch.setattr(background_worker, "persistence_error", "OSError")
+    report = owner_client.get("/api/system/diagnostics").json()
+    assert report["storage"] and report["status"] == "degraded"
+    assert any(issue["evidence"] == "persistence_error" for issue in report["issues"])
+
+
 def test_12_api_endpoints_auth_and_hud_parity(owner_client, monkeypatch):
     # Authorized owner calls
     st = owner_client.get("/api/autonomous/status")

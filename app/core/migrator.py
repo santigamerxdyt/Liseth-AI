@@ -5,9 +5,7 @@ Safely imports existing data from legacy JSON files into SQLite without any data
 import json
 import logging
 from datetime import datetime, timezone
-from pathlib import Path
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.database import AsyncSessionLocal, init_db

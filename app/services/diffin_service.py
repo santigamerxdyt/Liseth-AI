@@ -9,7 +9,7 @@ Provides:
 import hashlib
 import logging
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 logger = logging.getLogger("jarvis.diffin")
 

@@ -288,7 +288,10 @@ class TaskScheduler:
         from datetime import datetime, timezone
         now = datetime.now(timezone.utc)
         stuck: List[Dict[str, Any]] = []
-        for task in self.list_tasks(state=TaskState.RUNNING.value, limit=100):
+        with self.store._lock, self.store.connect() as conn:
+            running = conn.execute("SELECT * FROM auto_tasks WHERE state='RUNNING'").fetchall()
+        for row in running:
+            task = self._row_to_dict(row)
             if not task["started_at"]:
                 continue
             try:
@@ -319,16 +322,36 @@ class TaskScheduler:
         return self.transition(task_id, TaskState.CANCELLED, reason="Cancelada por el usuario.")
 
     def cancel_all_active(self) -> int:
-        active = self.list_tasks(limit=500)
-        cancelled = 0
-        for t in active:
-            if t["state"] in ("PENDING", "READY", "WAITING_APPROVAL", "PAUSED", "RETRYING", "RUNNING"):
-                try:
-                    self.transition(t["id"], TaskState.CANCELLED, reason="Parada de emergencia total.")
-                    cancelled += 1
-                except ValueError:
-                    pass
-        return cancelled
+        now = utc_now_iso()
+        with self.store._lock, self.store.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            rows = conn.execute(
+                "SELECT id,state FROM auto_tasks WHERE state IN "
+                "('PENDING','READY','WAITING_APPROVAL','PAUSED','RETRYING','RUNNING')"
+            ).fetchall()
+            for row in rows:
+                self._record_history(conn, row["id"], row["state"], "CANCELLED", "Parada de emergencia total.")
+            conn.executemany("UPDATE auto_tasks SET state='CANCELLED', updated_at=?, completed_at=? WHERE id=?",
+                             ((now, now, row["id"]) for row in rows))
+            conn.commit()
+            return len(rows)
+
+    def claim_ready(self):
+        """Serialize the selection and state change across workers sharing this queue."""
+        with self.store._lock:
+            task = self.next_ready_task()
+            if not task:
+                return None
+            with self.store.connect() as conn:
+                now = utc_now_iso()
+                claimed = conn.execute(
+                    "UPDATE auto_tasks SET state='RUNNING', attempts=attempts+1, started_at=?, updated_at=? "
+                    "WHERE id=? AND state='READY'", (now, now, task["id"]))
+                if not claimed.rowcount:
+                    return None
+                self._record_history(conn, task["id"], "READY", "RUNNING", "Asignada a " + task["assigned_agent"])
+                conn.commit()
+                return self._row_to_dict(conn.execute("SELECT * FROM auto_tasks WHERE id=?", (task["id"],)).fetchone())
 
     def next_ready_task(self) -> Optional[Dict[str, Any]]:
         self.promote_ready_tasks()
@@ -353,6 +376,24 @@ class TaskScheduler:
                     (task_id,),
                 ).fetchall()
         return [dict(r) for r in rows]
+
+    def counts_by_state(self, goal_id: Optional[str] = None) -> Dict[str, int]:
+        """Count every task without materializing a paginated result set."""
+        sql = "SELECT state, COUNT(*) FROM auto_tasks"
+        params = ()
+        if goal_id is not None:
+            sql += " WHERE goal_id = ?"
+            params = (goal_id,)
+        with self.store._lock, self.store.connect() as conn:
+            return {row[0]: row[1] for row in conn.execute(sql + " GROUP BY state", params)}
+
+    def goal_progress(self, goal_id: str) -> Dict[str, Any]:
+        counts = self.counts_by_state(goal_id)
+        total = sum(counts.values())
+        done = counts.get("COMPLETED", 0)
+        # Goal review treats 100% as final even if the last task is still pending.
+        pct = round(100.0 * done / total, 1) if total else 0.0
+        return {"completed": done, "total": total, "progress_pct": min(pct, 99.9) if done < total else pct}
 
     def list_tasks(
         self,

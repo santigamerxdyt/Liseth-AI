@@ -5,7 +5,7 @@ allowing the user to approve or reject actions safely.
 """
 import logging
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.services.audit_manager import audit_manager

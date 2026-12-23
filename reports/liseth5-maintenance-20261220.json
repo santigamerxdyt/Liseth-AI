@@ -1,0 +1,47 @@
+{
+  "version": "5.0.0",
+  "channel": "beta",
+  "system": {
+    "os": "11",
+    "python": "3.14.5",
+    "cpu": 8,
+    "ram_mib": 12033,
+    "free_mib": 35685
+  },
+  "clean_install": true,
+  "sha256": "15cf20a86c47e513e89f364fab4929e5197d8a1bd4cec4c574ec95d2421a05bb",
+  "tested_at": "2026-12-20T23:45:02.647407+00:00",
+  "first_run": true,
+  "offline_chat_stop_restart_and_exclusive_lock": true,
+  "encrypted_full_incremental_selective_restore": true,
+  "diagnostics": {
+    "core": "ok",
+    "models": "ok",
+    "voice": "not_configured",
+    "audio": "unverified",
+    "memory": "ok",
+    "agents": "ok",
+    "skills": "ok",
+    "database": "ok",
+    "nfc": "warning",
+    "payments": "not_configured",
+    "files": "ok",
+    "automation": "not_configured",
+    "services": "unverified",
+    "connections": "unverified",
+    "updates": "warning",
+    "resources": "ok"
+  },
+  "maintenance": {
+    "checked": 125,
+    "missing": 0,
+    "incompatible": 0,
+    "unverified": 0,
+    "affected": []
+  },
+  "full_restore_new_installation_history_api_task_memory": true,
+  "ephemeral_signature_tamper_rejection_update_rollback": true,
+  "retire_preserves_data": true,
+  "scope": "Ensayo temporal de las correcciones del código fuente. No sustituye al ZIP en prueba de 24 h.",
+  "distributed": false
+}

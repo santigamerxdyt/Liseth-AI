@@ -8,9 +8,7 @@ Implements Kaplan & Norton 4 Perspectives and Doerr OKR Methodology:
 """
 import json
 import os
-import uuid
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 DATA_FILE = os.path.join("data", "corporate_okrs.json")
 

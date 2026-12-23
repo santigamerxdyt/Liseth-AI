@@ -15,14 +15,12 @@ import hashlib
 import json
 import logging
 import math
-import os
 import re
 import shutil
 import struct
-import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("jarvis.reverse_engineering")
 
@@ -420,7 +418,7 @@ class ReverseEngineeringService:
             return f"❌ **Error en Inspección**: {data['error']}"
 
         lines = [
-            f"### 🛡️ Reporte de Ingeniería Inversa y Análisis de Binario",
+            "### 🛡️ Reporte de Ingeniería Inversa y Análisis de Binario",
             f"**Archivo**: `{data['file_name']}` ({data['file_size_human']})",
             f"**Formato Identificado**: `{data['file_type']}`",
             f"**Entropía de Shannon**: `{data['shannon_entropy']} / 8.0` — *{data['packing_assessment']}*",
@@ -458,7 +456,7 @@ class ReverseEngineeringService:
             lines.extend([
                 "#### 📦 Paquete Electron ASAR",
                 f"- **Archivos contenidos**: {asar.get('total_files')}",
-                f"- **Muestra del árbol de archivos**:",
+                "- **Muestra del árbol de archivos**:",
             ])
             for f in asar.get("file_tree_sample", [])[:10]:
                 lines.append(f"  - `{f}`")
@@ -466,25 +464,19 @@ class ReverseEngineeringService:
 
         # Indicators
         ind = data.get("indicators", {})
-        has_indicators = False
         if any(ind.values()):
             lines.append("#### 🔍 Indicadores y Cadenas Extraídas")
             if ind.get("suspicious_apis"):
-                has_indicators = True
                 lines.append(f"- **APIs Críticas Detectadas**: `{', '.join(ind['suspicious_apis'])}`")
             if ind.get("urls"):
-                has_indicators = True
                 lines.append(f"- **Direcciones URL ({len(ind['urls'])} detectadas)**:")
                 for u in ind["urls"][:6]:
                     lines.append(f"  - `{u}`")
             if ind.get("ips"):
-                has_indicators = True
                 lines.append(f"- **Direcciones IP**: `{', '.join(ind['ips'][:6])}`")
             if ind.get("registry_keys"):
-                has_indicators = True
                 lines.append(f"- **Claves de Registro**: `{', '.join(ind['registry_keys'][:5])}`")
             if ind.get("api_keys"):
-                has_indicators = True
                 lines.append(f"- **Claves de API Detectadas**: `{', '.join(ind['api_keys'][:3])}`")
             lines.append("")
 

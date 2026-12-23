@@ -13,16 +13,12 @@ import json
 import logging
 import os
 import re
-import shutil
-import subprocess
-import sys
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-import psutil
 
 from app.autonomous.security import sanitize_untrusted_content
 from app.autonomous.store import AutonomousStore, utc_now_iso

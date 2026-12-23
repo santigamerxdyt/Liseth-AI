@@ -16,7 +16,8 @@ ported from Mark-XXXIX:
 import asyncio
 import json
 import logging
-from typing import Any, Dict, List, Optional
+from app.services.capabilities import track_tool
+from typing import Any, Dict, List
 
 logger = logging.getLogger("jarvis.action_dispatcher")
 
@@ -662,7 +663,7 @@ SYSTEM_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     },
     {
         "name": "nfc_contactless",
-        "description": "Ecosistema NFC, Pagos por Contacto y Facturación Electrónica (Contactless, Beam & Invoicing): genera cobros tokenizados por proximidad (Bre-B Interoperable Colombia, Nequi, Daviplata, tarjetas contactless y cripto), emite facturas electrónicas pro-forma DIAN con hash CUFE y desglose de IVA/Retefuente, convierte divisas (COP, USD, EUR, USDT, BTC, ETH), transmite tarjetas de contacto digital vCard 3.0, valida llaves de seguridad NFC para desbloqueo por proximidad y consulta el libro contable de transacciones.",
+        "description": "Prepara vCards y borradores locales, consulta lecturas NDEF y convierte importes con tasas de referencia fijas. Usa el panel para leer o escribir una etiqueta. No procesa pagos, emite facturas fiscales ni concede acceso mediante UID.",
         "parameters": {
             "type": "OBJECT",
             "properties": {
@@ -675,7 +676,7 @@ SYSTEM_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
                 "concept": {"type": "STRING", "description": "Concepto o descripción del cobro, factura o servicio"},
                 "recipient": {"type": "STRING", "description": "Nombre del destinatario, cliente o comercio"},
                 "client_id": {"type": "STRING", "description": "Documento o NIT del cliente para facturación"},
-                "method": {"type": "STRING", "description": "bre_b | nequi | daviplata | card | crypto"},
+                "method": {"type": "STRING", "description": "Referencia informativa del borrador, sin cobro"},
                 "from_currency": {"type": "STRING", "description": "Moneda de origen para conversión (ej: USD)"},
                 "to_currency": {"type": "STRING", "description": "Moneda de destino para conversión (ej: COP)"},
                 "name": {"type": "STRING", "description": "Nombre completo para la tarjeta digital vCard"},
@@ -705,15 +706,14 @@ SYSTEM_TOOL_DECLARATIONS: List[Dict[str, Any]] = [
     },
     {
         "name": "stark_vault",
-        "description": "Bóveda Stark de Ciberseguridad: genera contraseñas de alta entropía, frases de paso memorables (Diceware) y tokens PIN, evalúa la entropía de Shannon y resistencia a ataques de fuerza bruta en segundos/años, y empaqueta credenciales seguras para transmisión por NFC.",
+        "description": "Bóveda Stark de Ciberseguridad: genera contraseñas de alta entropía, frases de paso memorables (Diceware) y tokens PIN, evalúa la entropía de Shannon y resistencia a ataques de fuerza bruta en segundos/años.",
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "action": {"type": "STRING", "description": "generate | audit | package_nfc"},
+                "action": {"type": "STRING", "description": "generate | audit"},
                 "length": {"type": "INTEGER", "description": "Longitud de la contraseña a generar (ej: 18)"},
                 "mode": {"type": "STRING", "description": "complex | passphrase | pin"},
-                "password": {"type": "STRING", "description": "Contraseña a auditar y calcular entropía"},
-                "secret": {"type": "STRING", "description": "Texto o secreto a empaquetar para NFC"}
+                "password": {"type": "STRING", "description": "Contraseña a auditar y calcular entropía"}
             },
             "required": []
         }
@@ -1578,6 +1578,7 @@ class ActionDispatcher:
                 raise RuntimeError(result)
         return result
 
+    @track_tool
     async def execute_tool(self, name: str, args: Dict[str, Any]) -> str:
         """Executes a requested system tool asynchronously on the host PC."""
         logger.info("[ACTION] Ejecutando herramienta %s", name)
@@ -1587,12 +1588,12 @@ class ActionDispatcher:
             if name == "open_app":
                 from app.actions.open_app import open_app
                 res = await loop.run_in_executor(None, lambda: open_app(parameters=args))
-                return res or f"Aplicación {args.get('app_name')} iniciada exitosamente."
+                return res
 
             elif name == "computer_settings":
                 from app.actions.computer_settings import computer_settings
                 res = await loop.run_in_executor(None, lambda: computer_settings(parameters=args))
-                return res or "Ajuste de sistema completado."
+                return res
 
             elif name == "stop_speaking":
                 try:
@@ -1605,22 +1606,22 @@ class ActionDispatcher:
             elif name == "computer_control":
                 from app.actions.computer_control import computer_control
                 res = await loop.run_in_executor(None, lambda: computer_control(parameters=args))
-                return res or "Acción de control completada."
+                return res
 
             elif name == "desktop_control":
                 from app.actions.desktop import desktop_control
                 res = await loop.run_in_executor(None, lambda: desktop_control(parameters=args))
-                return res or "Acción en el escritorio completada."
+                return res
 
             elif name == "file_controller":
                 from app.actions.file_controller import file_controller
                 res = await loop.run_in_executor(None, lambda: file_controller(parameters=args))
-                return res or "Operación de archivos realizada con éxito."
+                return res
 
             elif name == "file_processor":
                 from app.actions.file_processor import file_processor
                 res = await loop.run_in_executor(None, lambda: file_processor(parameters=args))
-                return res or "Archivo procesado."
+                return res
 
             elif name == "screen_process":
                 import inspect
@@ -1629,22 +1630,22 @@ class ActionDispatcher:
                     res = await screen_process(parameters=args)
                 else:
                     res = await loop.run_in_executor(None, lambda: screen_process(parameters=args))
-                return res or "Pantalla capturada y analizada."
+                return res
 
             elif name == "web_search":
                 from app.actions.web_search import web_search
                 res = await loop.run_in_executor(None, lambda: web_search(parameters=args))
-                return res or "Búsqueda web completada."
+                return res
 
             elif name == "youtube_video":
                 from app.actions.youtube_video import youtube_video
                 res = await loop.run_in_executor(None, lambda: youtube_video(parameters=args))
-                return res or "Video solicitado en YouTube."
+                return res
 
             elif name == "video_player":
                 from app.actions.video_player import video_player
                 res = await loop.run_in_executor(None, lambda: video_player(parameters=args))
-                return res or "Reproduciendo video en pantalla."
+                return res
 
             elif name == "system_monitor":
                 def _get_telemetry():
@@ -1680,7 +1681,7 @@ class ActionDispatcher:
             elif name == "reminder":
                 from app.actions.reminder import reminder
                 res = await loop.run_in_executor(None, lambda: reminder(parameters=args))
-                return res or "Recordatorio programado."
+                return res
 
             elif name == "background_monitor":
                 from app.actions.background_monitor import add_monitor, remove_monitor, list_monitors
@@ -1699,7 +1700,7 @@ class ActionDispatcher:
             elif name == "weather_report":
                 from app.actions.weather_report import weather_action
                 res = await loop.run_in_executor(None, lambda: weather_action(parameters=args))
-                return res or "Reporte del clima obtenido."
+                return res
 
             elif name == "manage_commitments":
                 from app.services.commitment_service import commitment_service
@@ -1770,7 +1771,7 @@ class ActionDispatcher:
             elif name == "screen_process":
                 from app.actions.screen_processor import screen_process
                 res = await screen_process(parameters=args)
-                return res or "Análisis visual de pantalla completado."
+                return res
 
             elif name == "deep_work":
                 from app.actions.deep_work import deep_work_action
@@ -1780,7 +1781,7 @@ class ActionDispatcher:
             elif name == "smart_clipboard":
                 from app.actions.clipboard_helper import smart_clipboard_action
                 res = await smart_clipboard_action(parameters=args)
-                return res or "Análisis del portapapeles completado."
+                return res
 
             elif name == "gmail_summary":
                 from app.connectors.google_workspace import google_connector

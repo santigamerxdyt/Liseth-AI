@@ -1,0 +1,71 @@
+{
+  "status": "passed",
+  "startedUtc": "2026-12-19T19:23:10.287381+00:00",
+  "snapshotSha256": "18f6b6c2b163d33e2261545ed76a0716cc1010d874cdd6e110ad84bc6f9bb551",
+  "source": "Windows SAPI",
+  "output": "SDL dummy",
+  "microphone": "simulated",
+  "provider": "https://www.google.com/speech-api/v2/recognize",
+  "speechRecognition": "3.18.0+liseth.1",
+  "voskInstalled": false,
+  "language": "es-CO",
+  "transcriptions": [
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame un cuento corto sobre un gato en dos frases",
+      "seconds": 1.262
+    },
+    {
+      "duringPlayback": true,
+      "text": "Lizeth silencio",
+      "seconds": 0.845
+    },
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame otra historia sobre un gato en tres frases",
+      "seconds": 1.027
+    },
+    {
+      "duringPlayback": true,
+      "text": "Basta ya",
+      "seconds": 0.583
+    },
+    {
+      "duringPlayback": false,
+      "text": "Cuál es la capital de Francia responde sólo con el nombre",
+      "seconds": 1.055
+    }
+  ],
+  "interruptions": [
+    {
+      "command": "Liseth, silencio.",
+      "plannedSeconds": 4.65,
+      "playedSeconds": 3.435,
+      "lastVoicedFrameToStopMs": 1040,
+      "stateAfterStop": "LISTENING",
+      "mixerStopped": true
+    },
+    {
+      "command": "Basta ya.",
+      "plannedSeconds": 11.044,
+      "playedSeconds": 2.665,
+      "lastVoicedFrameToStopMs": 1108,
+      "stateAfterStop": "LISTENING",
+      "mixerStopped": true
+    }
+  ],
+  "responseTokens": [
+    26,
+    59,
+    2
+  ],
+  "brain": "qwen-local",
+  "finalAnswer": "Paris",
+  "finalPlaybackCompleted": true,
+  "turns": 3,
+  "microphoneClosed": true,
+  "remoteAllowedAfterClose": false,
+  "aifcLoaded": false,
+  "voskLoaded": false,
+  "finishedUtc": "2026-12-19T19:23:47.357207+00:00"
+}

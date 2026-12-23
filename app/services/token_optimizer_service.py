@@ -8,7 +8,6 @@ and real-time token budgeting with quality preservation.
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
 import re
 import time

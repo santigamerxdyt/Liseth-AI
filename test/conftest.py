@@ -58,3 +58,13 @@ def signed_webhook(monkeypatch):
             "Content-Type": "application/json", "Stripe-Signature": f"t={stamp},v1={digest}",
         })
     return send
+
+@pytest.fixture
+def offline_accounting(monkeypatch):
+    """Legacy plan, loyalty and ledger scenarios start AFTER external settlement.
+    A test-only boundary. These assertions do not verify a payment provider.
+    """
+    import importlib
+    billing = importlib.import_module("app.services.saas_service")
+    monkeypatch.setattr(billing, "_require_receipt", lambda *a, **kw: None)
+    monkeypatch.setattr(billing, "_checkout_event", lambda event: event["data"]["object"])

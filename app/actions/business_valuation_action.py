@@ -25,7 +25,7 @@ def business_valuation_action(parameters: Dict[str, Any]) -> Dict[str, Any]:
             currency=curr
         )
         md = [
-            f"# 💎 VALUACIÓN POR MÚLTIPLOS COMPARABLES DE MERCADO",
+            "# 💎 VALUACIÓN POR MÚLTIPLOS COMPARABLES DE MERCADO",
             f"- **Sector**: `{res['industry']}`",
             f"- **EBITDA Base**: `${res['ebitda']:,.2f} {curr}` | **Ingresos**: `${res['annual_revenue']:,.2f} {curr}`",
             f"- **Múltiplo EV/EBITDA Aplicado**: `{res['multiples_used']['ev_ebitda_base']}x`",

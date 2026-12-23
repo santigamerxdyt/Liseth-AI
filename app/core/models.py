@@ -2,7 +2,6 @@
 SQLAlchemy ORM models for JARVIS / Liseth SQLite database.
 """
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
 from sqlalchemy import (
     Boolean,
     Column,
@@ -118,7 +117,7 @@ class NfcTransaction(Base):
     recipient = Column(String(200), nullable=True)
     sender = Column(String(200), nullable=True)
     concept = Column(String(255), nullable=True)
-    status = Column(String(30), default="completed")  # 'completed', 'pending', 'simulated'
+    status = Column(String(30), default="pending")
     payload = Column(JSON, default=dict)
 
 
@@ -328,11 +327,11 @@ class SaasPayment(Base):
     plan_code = Column(String(30), nullable=False)
     amount_usd = Column(Float, nullable=False)
     currency = Column(String(10), default="USD")
-    status = Column(String(30), default="succeeded", index=True)  # succeeded, pending, failed, refunded
+    status = Column(String(30), default="pending", index=True)  # succeeded, pending, failed, refunded
     provider = Column(String(30), default="stripe")  # stripe, manual, promo
     external_tx_id = Column(String(150), unique=True, index=True, nullable=False)
-    payment_method_brand = Column(String(50), default="visa")
-    payment_method_last4 = Column(String(4), default="4242")
+    payment_method_brand = Column(String(50), default="")
+    payment_method_last4 = Column(String(4), default="")
     failure_reason = Column(String(255), nullable=True)
     refunded_amount_usd = Column(Float, default=0.0)
     refund_reason = Column(String(255), nullable=True)
@@ -355,7 +354,7 @@ class SaasInvoice(Base):
     tax_usd = Column(Float, default=0.0)
     total_usd = Column(Float, default=0.0)
     currency = Column(String(10), default="USD")
-    status = Column(String(30), default="paid")  # paid, open, void, refunded, uncollectible
+    status = Column(String(30), default="open")  # paid, open, void, refunded, uncollectible
     line_items = Column(JSON, default=list)
     issued_at = Column(DateTime, default=utcnow)
     paid_at = Column(DateTime, nullable=True)

@@ -185,7 +185,7 @@ def test_multitenant_file_isolation_bola_protection():
             leaked.unlink(missing_ok=True)
 
 
-def test_credit_ledger_topup_and_creator_business_intelligence():
+def test_credit_ledger_topup_and_creator_business_intelligence(offline_accounting):
     """
     Verifies:
     1. Immutable Credit Ledger entries across registration, email verification, plan checkout,
@@ -291,7 +291,7 @@ def test_credit_ledger_topup_and_creator_business_intelligence():
     assert len(bi["alerts"]) >= 1
 
 
-def test_mandatory_onboarding_gate_and_firebase_owner_lock():
+def test_mandatory_onboarding_gate_and_firebase_owner_lock(offline_accounting):
     """
     Verifies:
     1. A user cannot unlock `can_close_plans_tab` / `can_use_project` until they have:

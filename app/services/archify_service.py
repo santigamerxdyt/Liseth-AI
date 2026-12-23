@@ -5,7 +5,6 @@ Inspects codebase components and dynamically synthesizes interactive
 Mermaid architecture diagrams and system topology maps.
 """
 import logging
-from typing import Any, Dict, List
 
 logger = logging.getLogger("jarvis.archify")
 

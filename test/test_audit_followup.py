@@ -151,7 +151,9 @@ def test_registry_and_catalog_are_resolvable():
     names = [tool["name"] for tool in SYSTEM_TOOL_DECLARATIONS]
     assert len(names) == len(set(names))
     srv = (settings.BASE_DIR / "app/services/action_dispatcher.py").read_text(encoding="utf8")
-    handled = {n.value for n in ast.walk(ast.parse(srv)) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    dispatcher = next(node for node in ast.walk(ast.parse(srv))
+                      if isinstance(node, ast.AsyncFunctionDef) and node.name == "execute_tool")
+    handled = {n.value for n in ast.walk(dispatcher) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     assert set(names) <= _SYNC_TOOL_REGISTRY.keys() | handled
     for mod, fn in set(_SYNC_TOOL_REGISTRY.values()):
         tree = ast.parse((settings.BASE_DIR / (mod.replace(".", "/") + ".py")).read_text(encoding="utf-8-sig"))

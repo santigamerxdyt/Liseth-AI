@@ -11,7 +11,6 @@ from pathlib import Path
 import numpy as np
 import pygame
 import sounddevice as sd
-import speech_recognition as sr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app.services.speech_input import transcribe
@@ -64,7 +63,7 @@ def capture():
 def phrase_words(samples):
     if not samples.size or not np.any(samples):
         return []
-    text = transcribe(sr.AudioData(samples.tobytes(), RATE, 2), allow_remote=False)
+    text = transcribe(samples.tobytes(), allow_remote=False, sample_rate=RATE)
     return list(dict.fromkeys(word for word in text.casefold().split() if word in {"naranja", "planeta", "ventana"}))
 
 

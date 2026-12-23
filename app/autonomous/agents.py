@@ -10,7 +10,7 @@ import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 import psutil
 
@@ -188,6 +188,9 @@ class AgentRegistry:
             return {"ok": False, "error": f"Ciclo o exceso de delegación bloqueado ({chain} -> {agent_id}).", "tokens_used": 0}
 
         action = str(task.get("action_type", "diagnostics_check"))
+        if action not in spec.allowed_tools:
+            return {"ok": False, "denied": True, "error": "Herramienta fuera del contrato del agente.",
+                    "tokens_used": 0}
         params = dict(task.get("params") or {})
         perm = self._required_permission(action)
         perm_check = self.security.check(
@@ -280,7 +283,8 @@ class AgentRegistry:
             clean = proc.returncode == 0
             out = (proc.stdout or proc.stderr or "").strip()[:400]
             return {
-                "ok": True,
+                "ok": clean,
+                "error": "" if clean else "pip check informó conflictos de dependencias.",
                 "summary": "Dependencias íntegras (pip check OK)." if clean else f"Conflictos detectados: {out}",
                 "evidence": {"returncode": proc.returncode, "output": out},
                 "tools_used": ["pip check"],
@@ -324,11 +328,11 @@ class AgentRegistry:
 
         if action == "scan_errors":
             errs = diagnostics_service.get_recent_errors(limit=20)
-            failed = self.scheduler.list_tasks(state="FAILED", limit=20)
+            failed = self.scheduler.counts_by_state().get("FAILED", 0)
             return {
                 "ok": True,
-                "summary": f"{len(errs)} error(es) en buffer y {len(failed)} tarea(s) fallida(s).",
-                "evidence": {"recent_errors": len(errs), "failed_tasks": len(failed)},
+                "summary": f"{len(errs)} error(es) recientes y {failed} tarea(s) fallida(s).",
+                "evidence": {"recent_errors": len(errs), "failed_tasks": failed},
                 "tools_used": ["diagnostics_service.get_recent_errors"],
                 "tokens_used": 0,
                 "verified": True,
@@ -431,15 +435,16 @@ class AgentRegistry:
 
         if action in ("evaluate_goal_progress", "summarize_goal"):
             goal = self.goals.get_goal(goal_id) if goal_id else None
-            tasks = self.scheduler.list_tasks(goal_id=goal_id, limit=100) if goal_id else []
-            done = sum(1 for t in tasks if t["state"] == "COMPLETED")
-            pct = round((done / len(tasks)) * 100.0, 1) if tasks else 0.0
-            if goal:
+            if not goal:
+                return {"ok": False, "verified": False, "summary": "No se encontró el objetivo solicitado."}
+            progress = self.scheduler.goal_progress(goal_id)
+            done, total, pct = progress["completed"], progress["total"], progress["progress_pct"]
+            if total:
                 self.goals.update_goal(goal_id, {"progress": pct})
             return {
                 "ok": True,
-                "summary": f"Progreso objetivo '{goal['title'] if goal else goal_id}': {done}/{len(tasks)} tareas ({pct}%).",
-                "evidence": {"completed": done, "total": len(tasks), "progress_pct": pct},
+                "summary": f"Objetivo '{goal['title']}' con {done}/{total} tareas completas ({pct}%).",
+                "evidence": progress,
                 "tools_used": ["goal_manager", "task_scheduler"],
                 "tokens_used": 0,
                 "verified": True,

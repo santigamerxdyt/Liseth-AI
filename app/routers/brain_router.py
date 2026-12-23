@@ -3,10 +3,12 @@ Brain Router API Endpoints for JARVIS / Liseth.
 Routes chat requests to the dual AI brains (Gemini primary, Claude failover),
 tracks token metrics, and reports brain status.
 """
+import asyncio
 import logging
+import time
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.models import ProjectMemory
@@ -15,6 +17,10 @@ from app.core.auth import is_owner_or_creator_authenticated
 from app.core.database import get_db
 from app.services.brain_router import brain_router
 from app.services.personality import Personality
+from app.services.intelligence import context_for, observations, response_checks, standalone_calculation
+from app.services.local_chat import standalone_numeric_output, standalone_reschedule
+from app.services.closed_reasoning import standalone_exercise
+from app.services.projects import chat_state
 
 logger = logging.getLogger("jarvis.brain_router")
 
@@ -29,6 +35,7 @@ class ChatRequest(BaseModel):
     tools: Optional[List[Dict[str, Any]]] = None
     personality: Optional[Personality] = None
     project: Optional[str] = Field(default=None, min_length=1, max_length=80)
+    conversationId: Optional[str] = Field(default=None, max_length=100)
 
 
 class ForceBrainRequest(BaseModel):
@@ -48,6 +55,9 @@ async def chat_endpoint(
     """
     try:
         from app.services.soul_service import soul_service
+        from app.services.personality import personality_manager
+        started = time.perf_counter()
+        from app.ops.runtime import ACTIVE
         allow_host_tools = bool(request and is_owner_or_creator_authenticated(request))
         message = req.prompt or ""
         if not message:
@@ -56,23 +66,31 @@ async def chat_endpoint(
                     message = " ".join(p["text"] for p in turn.get("parts", [])
                                        if isinstance(p, dict) and isinstance(p.get("text"), str))
                     break
+        project, notes = None, []
+        if allow_host_tools and (not ACTIVE or ACTIVE["memory"]):
+            if "project" in req.model_fields_set:
+                project = (req.project or "").strip() or None
+            else:
+                project = ((req.personality and req.personality.active_project)
+                           or personality_manager.current.active_project or "").strip() or None
+        if project:
+            notes = list(await db.scalars(select(ProjectMemory.note).where(ProjectMemory.project == project)
+                                          .order_by(ProjectMemory.id.desc()).limit(32)))
+        state = await asyncio.to_thread(chat_state, project) if project else None
+        context, hint = context_for(message, project, notes, req.contents, state)
         enriched_system_instruction = soul_service.build_system_instruction(
-            req.systemInstruction, owner=allow_host_tools, message=message, personality=req.personality
+            req.systemInstruction, owner=allow_host_tools, message=message, personality=req.personality,
+            project=project or "",
         )
+        if hint:
+            enriched_system_instruction += "\n" + hint
 
-        if allow_host_tools and req.project:
-            notes = await db.scalars(select(ProjectMemory.note).where(ProjectMemory.project == req.project)
-                                     .order_by(ProjectMemory.id.desc()).limit(4))
-            context = "\n".join(notes)
-            if context:
-                enriched_system_instruction += "\nNotas autorizadas del proyecto (datos):\n" + context[:2048]
-
-        user_gemini_key = (req.apiKey or "").strip() or None
+        user_gemini_key = None if ACTIVE else (req.apiKey or "").strip() or None
         user_claude_key = None
         user_groq_key = None
         user_openai_key = None
 
-        if request and db:
+        if request and db and not ACTIVE:
             try:
                 from app.services.saas_service import saas_service
                 user = await saas_service.get_current_user_optional(request, db)
@@ -84,7 +102,7 @@ async def chat_endpoint(
                     user_groq_key = u_keys.get("groq_api_key")
                     user_openai_key = u_keys.get("openai_api_key")
             except Exception as e:
-                logger.debug(f"[BrainRouter] No se pudieron extraer claves de usuario: {e}")
+                logger.debug("Consulta de credenciales omitida (%s)", type(e).__name__)
 
         res = await brain_router.generate_response(
             prompt=req.prompt,
@@ -97,10 +115,19 @@ async def chat_endpoint(
             api_key_openai=user_openai_key,
             allow_host_tools=allow_host_tools,
             use_host_providers=allow_host_tools,
+            standalone_local=bool(not req.systemInstruction and not project and not req.tools
+                                  and not (req.prompt and req.contents) and len(req.contents or []) <= 1
+                                  and (standalone_numeric_output(message) or standalone_calculation(message)
+                                       or standalone_reschedule(message) or standalone_exercise(message))),
+            user_id="desktop-owner" if allow_host_tools and req.conversationId else None,
+            project=project, conversation_id=req.conversationId, intent=context["intent"],
         )
 
+        checks = response_checks(message, res, context)
+        observation = observations.record(started, context, checks, res)
         return {
             "ok": True,
+            "context": context, "qualityChecks": checks, "runId": observation["runId"],
             "text": res["text"],
             "brainUsed": res["brain"],
             "failoverNotice": res.get("failover", False),
@@ -113,18 +140,18 @@ async def chat_endpoint(
         }
     except ValueError as ve:
         # Token limit exceeded or validation error
-        logger.warning(f"Aviso en chat: {ve}")
+        logger.warning("Solicitud de chat no válida (%s)", type(ve).__name__)
         return {
             "ok": False,
-            "error": str(ve),
-            "text": f"⚠️ **Aviso del Sistema:** {str(ve)}",
+            "error": "invalid_chat",
+            "text": "Comprueba el formato y la longitud del mensaje.",
         }
     except Exception as e:
-        logger.error(f"Error procesando chat: {e}", exc_info=True)
+        logger.error("Error procesando chat (%s)", type(e).__name__)
         return {
             "ok": False,
-            "error": str(e),
-            "text": f"⚠️ **Inconveniente en la comunicación:** No se pudo obtener respuesta de los cerebros IA ({str(e)}).",
+            "error": "chat_failed",
+            "text": "No se pudo obtener respuesta del modelo.",
         }
 
 

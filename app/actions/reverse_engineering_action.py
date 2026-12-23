@@ -4,8 +4,6 @@ Exposes binary inspection, entropy verification, string extraction, and REA comm
 to the action dispatcher and brain router.
 """
 import os
-import asyncio
-from pathlib import Path
 from typing import Any, Dict, Optional
 from app.services.reverse_engineering_service import reverse_engineering_service
 

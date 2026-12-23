@@ -52,24 +52,24 @@ def delegate_task(parameters: Optional[Dict[str, Any]] = None) -> str:
             return f"Pendiente registrado: {record['id']}"
 
         task = background_worker.submit_task(
-            title=title,
+            title=f"Registrar pendiente «{title}»",
             func=_job_runner,
             description=details,
             notify_user=True,
             metadata={"source": "user_delegation"}
         )
         return (
-            f"Entendido, señor Santiago. He delegado la tarea **'{task.title}'** "
-            f"(ID: `{task.task_id}`) a mi cola de trabajo en segundo plano. "
-            f"La resolveré en silencio y le notificaré tan pronto concluya para no interrumpir su trabajo."
+            f"He delegado el registro de **{title}** como pendiente para seguimiento "
+            f"(`{task.task_id}`). La tarea descrita queda por hacer."
         )
 
     elif action == "cancel":
         if not task_id:
-            # Cancel most recent running or queued task if any
-            tasks = background_worker.list_tasks(status="running") or background_worker.list_tasks(status="queued")
+            tasks = background_worker.list_tasks(status="queued")
             if tasks:
                 task_id = tasks[0].task_id
+            elif background_worker.list_tasks(status="running"):
+                return "El trabajo ya está en ejecución. Solo puedo cancelar tareas en espera."
             else:
                 return "No hay tareas activas en segundo plano para cancelar, señor Santiago."
 

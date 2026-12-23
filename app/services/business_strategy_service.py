@@ -8,7 +8,7 @@ Specially customized for Santiago's Business Administration university studies a
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger("jarvis.business_strategy")
 
@@ -59,7 +59,7 @@ class BusinessStrategyService:
         org_title = organization.strip() or "Organización en Estudio"
         lines = [
             f"### 🎯 Matriz FODA y Estrategia Cruzada: *{org_title}*",
-            f"**Diagnóstico Estratégico para**: Señor Santiago | **Área**: Dirección y Administración Empresarial\n",
+            "**Diagnóstico Estratégico para**: Señor Santiago | **Área**: Dirección y Administración Empresarial\n",
             "#### 1. Cuadrantes de Diagnóstico",
             "| Factores Internos | Factores Externos |",
             "| :--- | :--- |",
@@ -87,7 +87,7 @@ class BusinessStrategyService:
         ind_title = industry.strip() or "Sector Empresarial"
         lines = [
             f"### 🛡️ Análisis de las 5 Fuerzas de Michael Porter: *{ind_title}*",
-            f"**Evaluación de Atractivo de la Industria y Poder de Negociación**\n",
+            "**Evaluación de Atractivo de la Industria y Poder de Negociación**\n",
             "#### 1. Diagnóstico de Fuerzas Competitivas",
             "| Fuerza Competitiva | Nivel de Presión | Diagnóstico y Factores Clave |",
             "| :--- | :---: | :--- |",
@@ -109,7 +109,7 @@ class BusinessStrategyService:
         target = topic_or_industry.strip() or "Sector Empresarial"
         lines = [
             f"### 🌐 Análisis PESTEL del Macroentorno: *{target}*",
-            f"**Diagnóstico Estratégico de Variables Externas para**: Señor Santiago\n",
+            "**Diagnóstico Estratégico de Variables Externas para**: Señor Santiago\n",
             "#### 1. Dimensiones del Entorno",
             "| Dimensión | Tendencia e Impacto | Variables Críticas |",
             "| :--- | :---: | :--- |",
@@ -132,7 +132,7 @@ class BusinessStrategyService:
         bm_title = business_model.strip() or "Modelo de Negocio"
         lines = [
             f"### 📋 Business Model Canvas (Osterwalder): *{bm_title}*",
-            f"**Arquitectura de Generación y Captura de Valor Comercial**\n",
+            "**Arquitectura de Generación y Captura de Valor Comercial**\n",
             "| 1. Socios Clave | 2. Actividades Clave | 3. Propuesta de Valor | 4. Relación con Clientes | 5. Segmentos de Clientes |",
             "| :--- | :--- | :--- | :--- | :--- |",
             "| • Proveedores de tecnología<br>• Distribuidores logísticos<br>• Aliados estratégicos de pago | • Desarrollo y soporte del producto<br>• Gestión de ventas y marketing<br>• Control de calidad | • **Solución integral de alta velocidad**<br>• Reducción de costos para el cliente<br>• Experiencia de usuario simplificada | • Autoservicio guiado y soporte ágil<br>• Comunidad y seguimiento personalizado<br>• Confianza y transparencia | • Clientes corporativos (B2B)<br>• Consumidores finales digitales (B2C)<br>• Usuarios de alta recurrencia |",
@@ -170,7 +170,7 @@ class BusinessStrategyService:
         capex_rate = float(capex_pct)
 
         lines = [
-            f"### 📈 Proyección Financiera y Flujo de Caja Libre (FCF)",
+            "### 📈 Proyección Financiera y Flujo de Caja Libre (FCF)",
             f"- **Ingreso Base (Año 1)**: `${rev:,.2f}`",
             f"- **Tasa de Crecimiento Anual**: `{growth * 100:.1f}%`",
             f"- **Margen Operativo (EBIT)**: `{margin * 100:.1f}%`",

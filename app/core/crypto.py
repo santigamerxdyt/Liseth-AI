@@ -66,7 +66,7 @@ def decrypt(cipher_text: str, secret: Optional[str] = None) -> Optional[str]:
         # AESGCM in cryptography expects ciphertext + tag combined
         decrypted_bytes = aesgcm.decrypt(iv, ciphertext + tag, None)
         return decrypted_bytes.decode("utf-8")
-    except Exception as e:
+    except Exception:
         # Cryptographic failure or tampering
         return None
 

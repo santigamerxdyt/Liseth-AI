@@ -71,6 +71,8 @@ class BackgroundWorkerService:
         self._futures: Dict[str, concurrent.futures.Future] = {}
         self._lock = threading.RLock()
         self._store_path = store_path or (settings.DATA_DIR / "background_tasks.json")
+        self.persistence_error = None
+        self._unreadable_store = False
         self._executor = concurrent.futures.ThreadPoolExecutor(
             max_workers=self._max_workers,
             thread_name_prefix="LisethWorker"
@@ -85,11 +87,12 @@ class BackgroundWorkerService:
                 return
             raw = json.loads(self._store_path.read_text(encoding="utf-8"))
             if not isinstance(raw, list):
-                return
+                raise ValueError("Formato de cola inválido")
             changed = False
-            for item in raw[-100:]:
-                if not isinstance(item, dict) or not item.get("task_id"):
-                    continue
+            for item in raw:
+                if (not isinstance(item, dict) or not isinstance(item.get("task_id"), str)
+                        or not item["task_id"] or item["task_id"] in self._tasks):
+                    raise ValueError("Registro sin identificador válido o duplicado")
                 status_val = item.get("status", "failed")
                 try:
                     status_enum = TaskStatus(status_val)
@@ -116,23 +119,35 @@ class BackgroundWorkerService:
                     notify_user=bool(item.get("notify_user", True)),
                     metadata=item.get("metadata") or {},
                 )
+            # Persisted rows are newest first. Evict old completed jobs first on reuse.
+            self._tasks = dict(sorted(self._tasks.items(), key=lambda pair: pair[1].created_at))
             if changed:
                 self._save_persisted_tasks()
         except Exception as exc:
-            logger.debug(f"[BACKGROUND_WORKER] No se pudieron restaurar tareas previas: {exc}")
+            self._tasks.clear()
+            self._unreadable_store = True
+            self.persistence_error = type(exc).__name__
+            logger.error("[BACKGROUND_WORKER] Historial ilegible, se conserva el archivo (%s).", self.persistence_error)
 
     def _save_persisted_tasks(self) -> None:
+        if self._unreadable_store:
+            return
         try:
             self._store_path.parent.mkdir(parents=True, exist_ok=True)
-            tasks_sorted = sorted(self._tasks.values(), key=lambda t: t.created_at, reverse=True)[:100]
+            ordered = sorted(self._tasks.values(), key=lambda t: t.created_at, reverse=True)
+            tasks_sorted = [t for i, t in enumerate(ordered)
+                            if i < 100 or t.status in (TaskStatus.QUEUED, TaskStatus.RUNNING)
+                            or (t.error or "").startswith("Interrumpida por cierre")]
             tmp = self._store_path.with_suffix(".tmp")
             tmp.write_text(
                 json.dumps([t.to_dict() for t in tasks_sorted], indent=2, ensure_ascii=False),
                 encoding="utf-8",
             )
             tmp.replace(self._store_path)
+            self.persistence_error = None
         except Exception as exc:
-            logger.debug(f"[BACKGROUND_WORKER] Error persistiendo tareas: {exc}")
+            self.persistence_error = type(exc).__name__
+            logger.error("[BACKGROUND_WORKER] Error de persistencia (%s).", self.persistence_error)
 
     def register_completion_hook(self, callback: Callable[[AutonomousTask], None]) -> None:
         """Adds a callback to be triggered when any background task finishes."""
@@ -148,7 +163,7 @@ class BackgroundWorkerService:
     def shutdown(self):
         with self._lock:
             executor, self._executor = self._executor, None
-            for key, future in self._futures.items():
+            for key, future in list(self._futures.items()):
                 if future.cancel():
                     self._tasks[key].status = TaskStatus.CANCELLED
                     self._tasks[key].completed_at = datetime.datetime.now().isoformat()
@@ -180,17 +195,6 @@ class BackgroundWorkerService:
             metadata=metadata or {},
         )
 
-        with self._lock:
-            if len(self._tasks) >= 256:
-                completed = next((key for key, old in self._tasks.items()
-                                  if old.status not in (TaskStatus.QUEUED, TaskStatus.RUNNING)), None)
-                if completed is None:
-                    raise ValueError("La cola de tareas está llena.")
-                self._tasks.pop(completed)
-                self._futures.pop(completed, None)
-            self._tasks[task_id] = task
-            self._save_persisted_tasks()
-
         def _runner():
             with self._lock:
                 if task.status == TaskStatus.CANCELLED:
@@ -199,6 +203,11 @@ class BackgroundWorkerService:
                 task.started_at = datetime.datetime.now().isoformat()
                 task.progress = 10.0
                 self._save_persisted_tasks()
+                if self.persistence_error:
+                    task.status = TaskStatus.FAILED
+                    task.completed_at = datetime.datetime.now().isoformat()
+                    task.error = "No se pudo guardar el inicio. Operación cancelada."
+                    return
 
             try:
                 logger.info(f"[BACKGROUND_WORKER] Iniciando tarea '{title}' ({task_id})")
@@ -225,11 +234,32 @@ class BackgroundWorkerService:
                 except Exception as cb_err:
                     logger.warning(f"[BACKGROUND_WORKER] Error en hook de finalización: {cb_err}")
 
+        def _release_future(future):
+            with self._lock:
+                if self._futures.get(task_id) is future:
+                    self._futures.pop(task_id, None)
+
         with self._lock:
+            if self._unreadable_store:
+                raise RuntimeError("No se puede leer la cola. Se conservó el historial original.")
+            completed = None
+            if len(self._tasks) >= 256:
+                completed = next((key for key, old in self._tasks.items()
+                                  if old.status not in (TaskStatus.QUEUED, TaskStatus.RUNNING)), None)
+                if completed is None:
+                    raise ValueError("La cola de tareas está llena.")
+            self._tasks[task_id] = task
+            self._save_persisted_tasks()
+            if self.persistence_error:
+                self._tasks.pop(task_id)
+                raise RuntimeError("No se pudo guardar la tarea. No se inició su ejecución.")
             try:
                 if self._executor is None:
                     self.start()  # Standalone callers also start a new worker lifecycle.
                 self._futures[task_id] = self._executor.submit(_runner)
+                self._futures[task_id].add_done_callback(_release_future)
+                if completed is not None:
+                    self._tasks.pop(completed)
             except RuntimeError:
                 self._tasks.pop(task_id, None)
                 self._save_persisted_tasks()
@@ -262,7 +292,7 @@ class BackgroundWorkerService:
             if not task:
                 return False
             future = self._futures.get(task_id)
-            if future and future.cancel():
+            if task.status == TaskStatus.QUEUED and future and future.cancel():
                 task.status = TaskStatus.CANCELLED
                 task.completed_at = datetime.datetime.now().isoformat()
                 self._save_persisted_tasks()
@@ -271,7 +301,9 @@ class BackgroundWorkerService:
 
     def get_summary(self) -> str:
         """Returns a concise executive natural language summary of background jobs."""
-        tasks = self.list_tasks(limit=10)
+        tasks = self.list_tasks(limit=256)
+        if self.persistence_error:
+            return "La cola en segundo plano tiene un error de almacenamiento. Revisa el diagnóstico de tareas."
         if not tasks:
             return "No hay tareas en segundo plano registradas en este momento, señor Santiago."
 
@@ -280,14 +312,14 @@ class BackgroundWorkerService:
         completed = [t for t in tasks if t.status == TaskStatus.COMPLETED]
         failed = [t for t in tasks if t.status == TaskStatus.FAILED]
 
-        lines = [f"📋 **Estado de Tareas en Segundo Plano** ({len(tasks)} recientes):"]
+        lines = [f"📋 **Estado de Tareas en Segundo Plano** ({len(tasks)} registradas)"]
         if running:
             lines.append(f"• **En Ejecución ({len(running)}):**")
-            for t in running:
+            for t in running[:5]:
                 lines.append(f"  - {t.title} [{t.task_id}] ({t.progress:.0f}%)")
         if queued:
             lines.append(f"• **En Cola ({len(queued)}):**")
-            for t in queued:
+            for t in queued[:5]:
                 lines.append(f"  - {t.title} [{t.task_id}]")
         if completed:
             lines.append(f"• **Completadas ({len(completed)}):**")
@@ -297,6 +329,9 @@ class BackgroundWorkerService:
             lines.append(f"• **Con Fallo ({len(failed)}):**")
             for t in failed[:2]:
                 lines.append(f"  - {t.title} [{t.task_id}] ⚠️ ({t.error})")
+        cancelled = sum(t.status == TaskStatus.CANCELLED for t in tasks)
+        if cancelled:
+            lines.append(f"• **Canceladas ({cancelled})**")
 
         return "\n".join(lines)
 

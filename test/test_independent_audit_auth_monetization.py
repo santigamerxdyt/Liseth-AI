@@ -37,7 +37,7 @@ class TestIndependentAuditScenarios:
     # --------------------------------------------------------------------------
     # SCENARIO A: NUEVO USUARIO (NEW USER ONBOARDING)
     # --------------------------------------------------------------------------
-    def test_scenario_a_new_user_registration_and_persistent_gate(self):
+    def test_scenario_a_new_user_registration_and_persistent_gate(self, offline_accounting):
         new_email = _unique_email("new_user")
         new_pw = "NewUserPass2026!"
         personal_launch_code = "PIN_NEW_7722"
@@ -290,7 +290,7 @@ class TestIndependentAuditScenarios:
     # --------------------------------------------------------------------------
     # SCENARIO D: USUARIO PREMIUM Y MONETIZACIÓN EN SANDBOX (PAYMENTS & PLANS)
     # --------------------------------------------------------------------------
-    def test_scenario_d_premium_subscription_and_sandbox_checkout(self, signed_webhook):
+    def test_scenario_d_premium_subscription_and_sandbox_checkout(self, signed_webhook, offline_accounting):
         buyer_email = _unique_email("premium_buyer")
         buyer_pw = "PremiumPass2026!"
         personal_code = "PIN_PREM_3311"

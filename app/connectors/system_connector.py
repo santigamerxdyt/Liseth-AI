@@ -17,7 +17,6 @@ import getpass
 import logging
 import os
 import platform
-import shutil
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -255,7 +254,7 @@ class SystemConnector(BaseConnector):
             try:
                 os.startfile(app_name)
                 return {"ok": True, "action": "open_url", "target": app_name}
-            except Exception as e:
+            except Exception:
                 # Fallback to start command via powershell without raw shell string
                 await asyncio.create_subprocess_exec(
                     "powershell.exe", "-NoProfile", "-NonInteractive", "Start-Process", app_name

@@ -11,10 +11,9 @@ AI writing pattern detector, copy humanizer, and anti-slop editor:
 from __future__ import annotations
 
 import logging
-import os
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("jarvis.slopmonster")
 
@@ -321,7 +320,7 @@ class SlopMonsterService:
         status_badge = "🟢 TEXTO HUMANO AUTÉNTICO" if score >= 4.5 else ("🟡 TEXTO CON HUELLAS DE IA" if score >= 3.0 else "🔴 TEXTO ALTAMENTE ROBÓTICO (SLOP)")
 
         lines = [
-            f"### 🧽 Análisis Anti-Slop de Redacción AI (SlopMonster)",
+            "### 🧽 Análisis Anti-Slop de Redacción AI (SlopMonster)",
             f"- **Objetivo Evaluado**: `{target}`",
             f"- **Puntuación de Humanidad**: **{score:.1f} / 5.0** (`{pct}%`)",
             f"- **Diagnóstico**: **{status_badge}**",
@@ -347,7 +346,7 @@ class SlopMonsterService:
     def format_humanize_report(self, res: Dict[str, Any]) -> str:
         """Formats the humanized rewrite output."""
         lines = [
-            f"### ✨ Texto Humanizado (De-slopped por SlopMonster)",
+            "### ✨ Texto Humanizado (De-slopped por SlopMonster)",
             f"- **Nueva Calificación Humana**: `{res.get('new_human_score')}`",
             f"- **Ajustes Realizados**: `{res.get('changes_made')}` mejoras editoriales",
             "",

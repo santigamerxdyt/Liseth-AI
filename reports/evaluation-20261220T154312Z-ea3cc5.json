@@ -1,0 +1,622 @@
+{
+  "snapshot": "101484baa3c691d6c0c78d51d19dec9dcae74700beaaadaf871f297ddd600282",
+  "agents": {
+    "suite": "2026.12.19-1",
+    "runId": "68ff0ed9ec064944a0b13f1e0316bfa9",
+    "agents": [
+      {
+        "agent": "Main Assistant",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "context_for"
+        ],
+        "score": 100,
+        "ms": 1.592,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Coding Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "code_analyzer"
+        ],
+        "score": 100,
+        "ms": 5.568,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Research Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "format_apa_citation"
+        ],
+        "score": 100,
+        "ms": 0.023,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Voice Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "is_stop_command"
+        ],
+        "score": 100,
+        "ms": 0.304,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Business Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "generate_foda"
+        ],
+        "score": 100,
+        "ms": 0.019,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Data Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "linear_regression"
+        ],
+        "score": 100,
+        "ms": 0.049,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Media Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "playback_pcm16"
+        ],
+        "score": 100,
+        "ms": 0.097,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "Documentation Agent",
+        "attempted": 2,
+        "completed": 2,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "route",
+          "context_for"
+        ],
+        "score": 100,
+        "ms": 0.247,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/supervisor",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.01,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/developer",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.007,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/research",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.004,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/file",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.004,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/auditor",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/optimizer",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/memory",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/system_monitor",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/task_manager",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.003,
+        "providerCostUsd": 0
+      },
+      {
+        "agent": "autonomous/skills_manager",
+        "attempted": 3,
+        "completed": 3,
+        "failed": 0,
+        "errors": [],
+        "checks": [
+          "delegation",
+          "cycle",
+          "scope"
+        ],
+        "score": 100,
+        "ms": 0.002,
+        "providerCostUsd": 0
+      }
+    ],
+    "failed": 0
+  },
+  "models": {
+    "suite": "reasoning-es-1/unseen",
+    "runId": "e4a77415a8eb441c8860223c041a2ac8",
+    "casesSha256": "da776f4adfa81eee9a1788b26e5307b2556dfdfa26d04dc980df9939c28430d4",
+    "models": [
+      {
+        "provider": "qwen-local",
+        "task": "cadena_altura",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 1979.26,
+        "inferenceCalls": 1,
+        "attempts": [
+          {
+            "text": "Diana",
+            "finish": "stop",
+            "input": 63,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 63,
+          "output": 3
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "puestos",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 756.78,
+        "inferenceCalls": 1,
+        "attempts": [
+          {
+            "text": "Pablo",
+            "finish": "stop",
+            "input": 36,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 36,
+          "output": 3
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "inclusion",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 891.49,
+        "inferenceCalls": 1,
+        "attempts": [
+          {
+            "text": "S\u00ed.",
+            "finish": "stop",
+            "input": 51,
+            "output": 4
+          }
+        ],
+        "usage": {
+          "input": 51,
+          "output": 4
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "incompatibilidad",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 875.48,
+        "inferenceCalls": 1,
+        "attempts": [
+          {
+            "text": "No.",
+            "finish": "stop",
+            "input": 52,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 52,
+          "output": 3
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "balance",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 975.23,
+        "inferenceCalls": 2,
+        "attempts": [
+          {
+            "text": "23",
+            "finish": "stop",
+            "input": 27,
+            "output": 3
+          },
+          {
+            "text": "31",
+            "finish": "stop",
+            "input": 27,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 54,
+          "output": 6
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "devolucion",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 973.23,
+        "inferenceCalls": 2,
+        "attempts": [
+          {
+            "text": "30",
+            "finish": "stop",
+            "input": 26,
+            "output": 3
+          },
+          {
+            "text": "30",
+            "finish": "stop",
+            "input": 28,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 54,
+          "output": 6
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "oferta",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 1081.39,
+        "inferenceCalls": 2,
+        "attempts": [
+          {
+            "text": "19",
+            "finish": "stop",
+            "input": 29,
+            "output": 3
+          },
+          {
+            "text": "171",
+            "finish": "stop",
+            "input": 29,
+            "output": 4
+          }
+        ],
+        "usage": {
+          "input": 58,
+          "output": 7
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "division",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 727.01,
+        "inferenceCalls": 1,
+        "attempts": [
+          {
+            "text": "2",
+            "finish": "stop",
+            "input": 27,
+            "output": 2
+          }
+        ],
+        "usage": {
+          "input": 27,
+          "output": 2
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "intervalo",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 2154.33,
+        "inferenceCalls": 5,
+        "attempts": [
+          {
+            "text": "3",
+            "finish": "stop",
+            "input": 28,
+            "output": 2
+          },
+          {
+            "text": "180",
+            "finish": "stop",
+            "input": 27,
+            "output": 4
+          },
+          {
+            "text": "192",
+            "finish": "stop",
+            "input": 29,
+            "output": 4
+          },
+          {
+            "text": "139",
+            "finish": "stop",
+            "input": 29,
+            "output": 4
+          },
+          {
+            "text": "140",
+            "finish": "stop",
+            "input": 33,
+            "output": 4
+          }
+        ],
+        "usage": {
+          "input": 146,
+          "output": 18
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "expresion",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 983.98,
+        "inferenceCalls": 2,
+        "attempts": [
+          {
+            "text": "12",
+            "finish": "stop",
+            "input": 26,
+            "output": 3
+          },
+          {
+            "text": "60",
+            "finish": "stop",
+            "input": 27,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 53,
+          "output": 6
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "salida_python",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 988.7,
+        "inferenceCalls": 2,
+        "attempts": [
+          {
+            "text": "81",
+            "finish": "stop",
+            "input": 26,
+            "output": 3
+          },
+          {
+            "text": "78",
+            "finish": "stop",
+            "input": 27,
+            "output": 3
+          }
+        ],
+        "usage": {
+          "input": 53,
+          "output": 6
+        },
+        "verified": true
+      },
+      {
+        "provider": "qwen-local",
+        "task": "revision",
+        "inputMode": "prompt",
+        "passed": true,
+        "brain": "qwen-local",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "ms": 904.88,
+        "inferenceCalls": 1,
+        "attempts": [
+          {
+            "text": "Viernes.",
+            "finish": "stop",
+            "input": 54,
+            "output": 4
+          }
+        ],
+        "usage": {
+          "input": 54,
+          "output": 4
+        },
+        "verified": true
+      }
+    ],
+    "qwen": {
+      "passed": 12,
+      "required": 12,
+      "complete": true,
+      "missingOrFailed": []
+    },
+    "qwenUsage": {
+      "calls": 21,
+      "input": 701,
+      "output": 68,
+      "tokens": 769,
+      "ms": 13291.76
+    }
+  }
+}

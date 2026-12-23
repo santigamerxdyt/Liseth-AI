@@ -10,11 +10,12 @@ import json
 import logging
 import re
 import threading
+import tempfile
 import unicodedata
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.config import settings
 
@@ -149,6 +150,9 @@ class Personality(BaseModel):
     creativity: CreativityType = "media"
     formality: FormalityType = "neutra"
     detail: DetailType = "normal"
+    closeness: Literal["neutral", "cercana", "reservada"] = "neutral"
+    humor: Literal["auto", "ninguno", "ligero"] = "auto"
+    technical: Literal["auto", "inicial", "avanzado"] = "auto"
     auto_adapt: bool = True
     active_project: Optional[str] = None
 
@@ -237,6 +241,17 @@ class Personality(BaseModel):
         ]
         if self.active_project:
             lines.append(f"Contexto de proyecto activo: '{self.active_project}'. No mezcles datos de otros proyectos.")
+        if self.closeness != "neutral":
+            lines.append("Usa un trato cordial y cercano." if self.closeness == "cercana" else
+                         "Mantén distancia profesional y evita apelativos cariñosos.")
+        if self.humor == "ninguno":
+            lines.append("Evita bromas y juegos de palabras incluso en perfiles informales.")
+        elif self.humor == "ligero":
+            lines.append("Puedes usar humor ligero si encaja. Evítalo ante errores, urgencias o malestar.")
+        if self.technical != "auto":
+            lines.append("Explica los términos técnicos con un ejemplo sencillo." if self.technical == "inicial" else
+                         "Usa terminología técnica precisa y omite fundamentos salvo petición.")
+        lines.append("No finjas experiencias ni emociones. Evita repetir el saludo y la apertura del turno anterior.")
         if avoid_repetition_topics:
             recent = ", ".join(str(t) for t in avoid_repetition_topics[:5])
             lines.append(f"No repitas explicaciones básicas ya cubiertas recientemente ({recent}).")
@@ -261,15 +276,15 @@ class PersonalityManager:
             logger.warning(f"[PERSONALITY] No se pudo cargar configuración previa, usando predeterminada: {exc}")
         return Personality()
 
-    def _save(self) -> None:
+    def _save(self, value: Personality) -> None:
+        self._config_path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(dir=self._config_path.parent, delete=False) as out:
+            pending = Path(out.name)
         try:
-            self._config_path.parent.mkdir(parents=True, exist_ok=True)
-            self._config_path.write_text(
-                self.current.model_dump_json(indent=2),
-                encoding="utf-8",
-            )
-        except Exception as exc:
-            logger.error(f"[PERSONALITY] Error guardando configuración: {exc}")
+            pending.write_text(value.model_dump_json(indent=2), encoding="utf-8")
+            pending.replace(self._config_path)
+        finally:
+            pending.unlink(missing_ok=True)
 
     def get_config(self) -> Dict[str, Any]:
         with self._lock:
@@ -284,12 +299,13 @@ class PersonalityManager:
     def update_config(self, updates: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
             merged = self.current.model_dump()
-            for key in ("profile", "tone", "creativity", "formality", "detail", "auto_adapt", "active_project"):
+            for key in Personality.model_fields:
                 if key in updates and updates[key] is not None:
                     merged[key] = updates[key]
             # Validate cleanly through Pydantic
-            self.current = Personality(**merged)
-            self._save()
+            value = Personality(**merged)
+            self._save(value)
+            self.current = value
         return self.get_config()
 
     def build_instruction(

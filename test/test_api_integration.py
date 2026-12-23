@@ -1,8 +1,8 @@
 """
 Integration tests for FastAPI application endpoints, auth middleware, and static serving.
 """
-import pytest
 from fastapi.testclient import TestClient
+from app import __version__
 from app.config import settings
 from app.main import app
 
@@ -14,7 +14,7 @@ def test_health_endpoint():
     assert response.status_code == 200
     data = response.json()
     assert data["status"] == "online"
-    assert data["version"] == "2.0.0"
+    assert data["version"] == __version__
 
 
 def test_serve_frontend_index_and_static():
@@ -48,15 +48,16 @@ def test_auth_middleware_blocks_unauthorized_api():
 
 
 def test_login_flow_and_authenticated_access():
+    session = TestClient(app)
     correct_pin = settings.JARVIS_ACCESS_PIN
 
     # 1. Failed login with wrong PIN
-    res_bad = client.post("/api/auth/login", json={"pin": "wrong_pin_9999"})
+    res_bad = session.post("/api/auth/login", json={"pin": "wrong_pin_9999"})
     assert res_bad.status_code == 401
     assert res_bad.json()["ok"] is False
 
     # 2. Successful login with configured PIN
-    res_login = client.post("/api/auth/login", json={"pin": correct_pin})
+    res_login = session.post("/api/auth/login", json={"pin": correct_pin})
     assert res_login.status_code == 200
     data = res_login.json()
     assert data["ok"] is True
@@ -64,14 +65,15 @@ def test_login_flow_and_authenticated_access():
     token = data["token"]
 
     # Cookie liseth_session should be set in response
-    assert "liseth_session" in res_login.cookies
+    assert res_login.cookies["liseth_session"] == session.cookies["liseth_session"] == token
 
     # 3. Access protected endpoint with cookie
-    res_files = client.get("/api/files", cookies={"liseth_session": token})
+    res_files = session.get("/api/files")
     assert res_files.status_code == 200
     assert "files" in res_files.json()
 
     # 4. Access protected endpoint with Bearer header
+    assert "liseth_session" not in client.cookies
     res_files_header = client.get(
         "/api/files",
         headers={"Authorization": f"Bearer {token}"}
@@ -80,11 +82,14 @@ def test_login_flow_and_authenticated_access():
     assert "files" in res_files_header.json()
 
     # 5. Check auth status
-    res_status = client.get("/api/auth/status", cookies={"liseth_session": token})
+    res_status = session.get("/api/auth/status")
     assert res_status.status_code == 200
     assert res_status.json()["authenticated"] is True
 
     # 6. Logout
-    res_logout = client.post("/api/auth/logout")
+    res_logout = session.post("/api/auth/logout")
     assert res_logout.status_code == 200
     assert res_logout.json()["authenticated"] is False
+    assert "liseth_session" not in session.cookies
+    assert session.get("/api/files").status_code == 401
+    session.close()

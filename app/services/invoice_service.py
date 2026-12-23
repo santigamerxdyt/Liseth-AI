@@ -1,15 +1,9 @@
-"""
-Digital Invoice & Electronic Receipt Service for JARVIS / Liseth.
-Generates commercial receipts and DIAN-style pro-forma digital invoices with CUFE SHA-384 hash,
-tax breakdown (IVA 19%, Retefuente, ICA), QR payloads, and direct linkage to NFC Contactless transactions.
-"""
+"""Local pro-forma calculations. No fiscal submission or payment processing."""
 
 from __future__ import annotations
 
 import hashlib
-import json
 import logging
-import time
 import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -30,7 +24,7 @@ class InvoiceService:
     def get_status(self) -> Dict[str, Any]:
         return {
             "engine": "Liseth Digital Invoicing & Commercial Receipt Engine (v1.0)",
-            "standards": ["DIAN Factura Electrónica Pro-Forma", "CUFE SHA-384", "ISO 4217 (COP/USD)", "Estatuto Tributario Colombia"],
+            "standards": ["DIAN Factura Electrónica Pro-Forma", "Identificador local SHA-384", "ISO 4217 (COP/USD)", "Estatuto Tributario Colombia"],
             "supported_taxes": [
                 "IVA Régimen Común (19%)",
                 "IVA Reducido (5%)",
@@ -38,8 +32,8 @@ class InvoiceService:
                 "Retención en la Fuente (Servicios 4% / Compras 2.5%)",
                 "Retención ICA (IndyCom 9.66‰)"
             ],
-            "nfc_linkage": "Vinculación Automática con Transacciones Contactless (NFC Pay)",
-            "total_invoices_issued": len(self._memory_invoices),
+            "nfc_linkage": False, "fiscal_submission": False,
+            "draft_count": len(self._memory_invoices),
             "status": "ONLINE"
         }
 
@@ -49,11 +43,11 @@ class InvoiceService:
         client_id: str = "222222222222",
         items: Optional[List[Dict[str, Any]]] = None,
         issuer_name: str = "Santiago Huerfano Lopez",
-        issuer_nit: str = "1000000000-1",
+        issuer_nit: str = "sin verificar",
         tax_rate: float = 0.19,
         retefuente_rate: float = 0.0,
         currency: str = "COP",
-        payment_method: str = "Bre-B Contactless",
+        payment_method: str = "Sin confirmar",
         nfc_tx_id: Optional[str] = None,
         notes: Optional[str] = None
     ) -> Dict[str, Any]:
@@ -68,9 +62,8 @@ class InvoiceService:
         # Serial generation: e.g. FAC-2026-XXXX
         invoice_id = f"FAC-{now.year}-{uuid.uuid4().hex[:6].upper()}"
 
-        # Default item if empty
         if not items:
-            items = [{"description": "Servicios de Consultoría y Asesoría Empresarial", "quantity": 1, "unit_price": 50000.0}]
+            raise ValueError("Faltan los conceptos del borrador.")
 
         # Calculate line item subtotals
         subtotal = 0.0
@@ -93,16 +86,8 @@ class InvoiceService:
         retefuente = round(subtotal * retefuente_rate, 2)
         total = round(subtotal + iva - retefuente, 2)
 
-        # Technical seed for CUFE SHA-384 calculation
-        technical_key = "LISETH_CLAVE_TECNICA_2026"
-        cufe_raw = f"{invoice_id}{date_str}{time_str}{subtotal:.2f}01{iva:.2f}{total:.2f}{issuer_nit}{client_id}{technical_key}"
-        cufe_hash = hashlib.sha384(cufe_raw.encode("utf-8")).hexdigest()
-
-        # DIAN verification QR URL standard simulation
-        dian_qr = (
-            f"https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey={cufe_hash}"
-            f"&NumFac={invoice_id}&FecFac={date_str}&ValFac={subtotal:.2f}&ValIva={iva:.2f}&ValTot={total:.2f}"
-        )
+        # Local document identifier. No fiscal submission or payment takes place.
+        document_hash = hashlib.sha384(f"{invoice_id}|{date_str}|{total:.2f}|{currency}".encode()).hexdigest()
 
         invoice_data = {
             "id": invoice_id,
@@ -128,11 +113,11 @@ class InvoiceService:
             "retefuente_rate_pct": retefuente_rate * 100,
             "total": total,
             "payment_method": payment_method,
-            "cufe_hash": cufe_hash,
-            "dian_qr": dian_qr,
+            "document_hash": document_hash, "cufe_hash": None,
+            "dian_qr": None,
             "nfc_tx_id": nfc_tx_id,
             "notes": notes or "Factura pro-forma electrónica generada autónomamente por Liseth AI 2.0",
-            "status": "issued"
+            "status": "draft"
         }
 
         self._record_invoice(invoice_data)
@@ -169,8 +154,7 @@ class InvoiceService:
         lines.extend([
             f"- **TOTAL A PAGAR**: **${inv.get('total', 0):,.2f} {curr}**",
             "",
-            f"**CUFE (Código Único de Facturación)**:\n`{inv.get('cufe_hash')}`",
-            f"**Enlace de Validación DIAN**:\n[Verificar en Catálogo DIAN]({inv.get('dian_qr')})"
+            f"Documento local sin CUFE ni validación DIAN. No acredita un pago. {inv.get('document_hash')}"
         ])
 
         if inv.get("nfc_tx_id"):

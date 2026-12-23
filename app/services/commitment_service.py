@@ -8,8 +8,7 @@ import json
 import logging
 import threading
 import uuid
-from datetime import datetime, timezone
-from pathlib import Path
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from app.config import settings

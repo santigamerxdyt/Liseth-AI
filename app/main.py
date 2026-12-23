@@ -4,15 +4,16 @@ Provides secure API endpoints, authentication middleware, CORS protection, and s
 """
 import logging
 from contextlib import asynccontextmanager
-from pathlib import Path
 from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings, BASE_DIR
+from app import __version__
+from app.ops import runtime
 from app.core.auth import is_authenticated, is_owner_or_creator_authenticated
-from app.core.database import engine, init_db
+from app.core.database import engine
 from app.core.migrator import run_migration_if_needed
 from app.routers.auth_router import router as auth_router
 from app.routers.files_router import router as files_router
@@ -31,6 +32,9 @@ from app.routers.saas_router import router as saas_router
 from app.routers.memory_router import router as memory_router
 from app.routers.code_router import router as code_router
 from app.routers.autonomous_router import router as autonomous_router
+from app.routers.network_router import router as network_router
+from app.routers.knowledge_router import router as knowledge_router
+from app.routers.projects import public as project_reports_router, router as projects_router
 
 
 # Setup logger with automatic secret/token redaction filter (CWE-532 protection)
@@ -93,8 +97,10 @@ async def lifespan(app: FastAPI):
     from app.services.diagnostics_service import diagnostics_service
     diagnostics_service.attach_logger("jarvis")
     try:
-        settings.validate_security(strict=False)
+        settings.validate_security(strict=bool(runtime.ACTIVE) or settings.ENV == "production")
     except Exception as e:
+        if runtime.ACTIVE or settings.ENV == "production":
+            raise
         logger.warning(f"Aviso de seguridad en configuración: {e}")
 
     app.state.storage_ready = False
@@ -104,11 +110,13 @@ async def lifespan(app: FastAPI):
         app.state.storage_ready = True
         logger.info(f"Base de datos SQLite inicializada. Migración: {migration_stats}")
         from app.services.saas_service import saas_service
-        if not settings.FREE_ACCESS:
+        if not settings.FREE_ACCESS and not runtime.ACTIVE:
             await saas_service.ensure_seeded()
-        logger.info("Plataforma SaaS Multiusuario (Planes, Catálogo IA y Cuenta CREATOR) inicializada.")
+            logger.info("Plataforma SaaS inicializada.")
     except Exception as e:
         logger.error(f"Error inicializando base de datos / migración: {e}", exc_info=True)
+        if runtime.ACTIVE or settings.ENV == "production":
+            raise
 
     # 3. Configure native voice engine loop
     import asyncio
@@ -128,7 +136,7 @@ async def lifespan(app: FastAPI):
     # 5. Start Bidirectional Telegram Polling Bot if configured
     try:
         from app.services.telegram_service import telegram_service
-        if settings.BACKGROUND_ENABLED:
+        if settings.BACKGROUND_ENABLED and (not runtime.ACTIVE or runtime.ACTIVE["notifications"]):
             telegram_service.start()
     except Exception as e:
         logger.error(f"Error iniciando bot bidireccional de Telegram: {e}", exc_info=True)
@@ -136,23 +144,40 @@ async def lifespan(app: FastAPI):
     # 6. Initialize LISETH 3.0 Autonomous Core (always recover persisted tasks; loop only when BACKGROUND_ENABLED)
     try:
         from app.autonomous.core import autonomous_core
-        if settings.BACKGROUND_ENABLED:
+        if settings.BACKGROUND_ENABLED and (not runtime.ACTIVE or (
+                runtime.ACTIVE["autonomy"] == 2 and runtime.ACTIVE["agents"] == ["local"])):
             autonomous_core.start()
+        elif runtime.ACTIVE:
+            from app.ops.recovery import recover_tasks
+            recover_tasks(BASE_DIR, autonomous_core.scheduler)
         else:
             autonomous_core.scheduler.recover_after_restart()
     except Exception as e:
         logger.error(f"Error iniciando Autonomous Core: {e}", exc_info=True)
 
+    supervisor = None
+    if runtime.ACTIVE:
+        from app.ops.lifecycle import supervise
+        stopping = asyncio.Event()
+        supervisor = asyncio.create_task(supervise(BASE_DIR, stopping, background_worker, engine))
     try:
         yield
     finally:
         app.state.storage_ready = False
+        if supervisor:
+            stopping.set()
+            await supervisor
         background_worker.shutdown()
         # Shutdown
         logger.info("Cerrando motor de voz, centinela autónomo y conexiones...")
         try:
             from app.autonomous.core import autonomous_core
             autonomous_core.stop()
+        except Exception:
+            pass
+        try:
+            from app.network.hub import intelligence_network
+            await intelligence_network.shutdown()
         except Exception:
             pass
         try:
@@ -191,7 +216,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="Liseth - AI Personal Assistant",
     description="Sistema de asistencia personal con doble cerebro (Gemini/Claude) y herramientas avanzadas.",
-    version="2.0.0",
+    version=__version__,
     lifespan=lifespan,
 )
 
@@ -215,8 +240,11 @@ async def local_only_guard_middleware(request: Request, call_next):
     Enforces strict local machine access. Rejects any connection from external LAN or remote IPs.
     """
     if settings.LOCAL_ONLY or settings.FREE_ACCESS:
+        import os as _os
+        peer_route = request.url.path.startswith("/api/network/peer/")
+        allow_peers = _os.getenv("LISETH_NETWORK_ACCEPT_PEERS", "false").lower() in ("true", "1", "yes")
         client_host = request.client.host if request.client else None
-        if client_host not in LOCAL_IPS:
+        if client_host not in LOCAL_IPS and not (peer_route and allow_peers):
             logger.warning(f"Acceso externo no autorizado bloqueado desde IP: {client_host}")
             return JSONResponse(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -229,8 +257,9 @@ async def local_only_guard_middleware(request: Request, call_next):
 
 
 # Security Authentication Middleware for /api/* routes
-# Only auth discovery and liveness checks are exempt; all operational endpoints require valid PIN session
+# The exact v1 report path enforces its own scoped API key, even in free mode.
 EXEMPT_API_PATHS = {
+    "/api/v1/project-report",
     "/api/status",
     "/api/system/status",
     "/api/auth/login",
@@ -250,6 +279,7 @@ EXEMPT_API_PATHS = {
     "/api/saas/billing/gateways",
     "/api/saas/billing/quote",
     "/api/saas/billing/webhook",
+    "/api/nfc/payments/webhook",
     "/api/saas/startup-sequence",
 }
 
@@ -263,8 +293,12 @@ HOST_ONLY_PREFIXES = (
     "/api/notifications", "/api/credentials", "/api/nfc", "/api/suite",
     "/api/config", "/api/history", "/api/brain/soul", "/api/brain/memories",
     "/api/memory", "/api/personality", "/api/code", "/api/autonomous",
+    "/api/network", "/api/knowledge",
 )
-HOST_OWNER_ONLY_API_PATHS = {"/api/brain/switch", "/api/brain/force", "/api/brain/test-models"}
+HOST_OWNER_ONLY_API_PATHS = {
+    "/api/brain/switch", "/api/brain/force", "/api/brain/test-models", "/api/brain/chat",
+    "/api/brain/status", "/api/brain/stats", "/api/brain/skills",
+}
 
 
 @app.middleware("http")
@@ -275,12 +309,18 @@ async def api_auth_middleware(request: Request, call_next):
     """
     path = request.url.path
     clean_path = path.rstrip("/") or "/"
+    blocked = runtime.restricted(clean_path, request.method)
+    if blocked:
+        return JSONResponse(status_code=403, content={"ok": False, "error": "profile_restriction", "detail": blocked})
 
     if settings.LOCAL_ONLY or settings.FREE_ACCESS:
+        import os as _os
+        peer_route = clean_path.startswith("/api/network/peer/")
+        allow_peers = _os.getenv("LISETH_NETWORK_ACCEPT_PEERS", "false").lower() in ("true", "1", "yes")
         allowed_hosts = {"127.0.0.1", "localhost", "::1"}
         if request.client and request.client.host == "testclient":
             allowed_hosts.add("testserver")
-        if request.url.hostname not in allowed_hosts:
+        if request.url.hostname not in allowed_hosts and not (peer_route and allow_peers):
             return JSONResponse(status_code=403, content={"error": "Servidor local. Host no autorizado."})
     origin = request.headers.get("origin")
     if path.startswith("/api/") and origin and origin not in settings.ALLOWED_ORIGINS:
@@ -291,7 +331,8 @@ async def api_auth_middleware(request: Request, call_next):
 
     # Check if request targets an API route that is not exempt
     public_link = request.method == "GET" and clean_path.startswith(("/api/nfc/l/", "/api/nfc/files/download/"))
-    if path.startswith("/api") and not public_link and path not in EXEMPT_API_PATHS and clean_path not in EXEMPT_API_PATHS:
+    peer_signed_route = clean_path.startswith("/api/network/peer/")
+    if path.startswith("/api") and not public_link and not peer_signed_route and path not in EXEMPT_API_PATHS and clean_path not in EXEMPT_API_PATHS:
         # Preflight OPTIONS requests are handled by CORS middleware
         if request.method != "OPTIONS":
             if not is_authenticated(request):
@@ -317,11 +358,17 @@ async def api_auth_middleware(request: Request, call_next):
 
     # Add security headers to response
     response: Response = await call_next(request)
+    if runtime.ACTIVE and runtime.ACTIVE["profile"] == "offline":
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self' data: blob:; connect-src 'self'; script-src 'self' 'unsafe-inline' blob:; "
+            "style-src 'self' 'unsafe-inline'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'")
+        response.headers["X-DNS-Prefetch-Control"] = "off"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["X-XSS-Protection"] = "1; mode=block"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(self), geolocation=()"
+    mic = "()" if runtime.ACTIVE and runtime.ACTIVE["voice"] == "off" else "(self)"
+    response.headers["Permissions-Policy"] = f"camera=(), microphone={mic}, geolocation=()"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin-allow-popups"
     return response
 
@@ -344,6 +391,10 @@ app.include_router(saas_router)
 app.include_router(memory_router)
 app.include_router(code_router)
 app.include_router(autonomous_router)
+app.include_router(network_router)
+app.include_router(knowledge_router)
+app.include_router(projects_router)
+app.include_router(project_reports_router)
 
 
 
@@ -369,9 +420,21 @@ async def health_check():
     return {
         "status": "online",
         "system": "JARVIS / Liseth",
-        "version": "2.0.0",
+        "version": __version__,
+        "instance": getattr(app.state, "instance", None),
         "database": "sqlite",
     }
+
+
+@app.get("/api/system/installation", tags=["system"])
+def installation_info():
+    return {"version": __version__, **runtime.public_status()}
+
+
+@app.get("/api/system/capabilities", tags=["system"])
+def capabilities_catalog():
+    from app.services.capabilities import registry
+    return registry()
 
 
 @app.get("/api/system/diagnostics", tags=["system"])
@@ -409,6 +472,9 @@ async def runtime_diagnostics():
     jobs = background_worker.list_tasks(limit=256)
     now = time.monotonic()
     issues = []
+    if background_worker.persistence_error:
+        issues.append({"module": "tareas", "severity": "alta", "evidence": "persistence_error",
+                       "action": "Revisa la copia de seguridad, los permisos y el espacio antes de reanudar la cola."})
     if not ready:
         issues.append({"module": "sqlite", "severity": "alta", "evidence": "storage=false",
                        "action": "Comprueba permisos de la carpeta data y espacio libre."})
@@ -426,8 +492,13 @@ async def runtime_diagnostics():
     from app.services.diagnostics_service import diagnostics_service
     subsystems = diagnostics_service.collect_subsystem_health(storage_ready=ready)
     structured_reports = diagnostics_service.build_structured_reports(subsystems)
+    from app.services.intelligence import observations
+    from app.services.projects import activity
     return {
-        "status": "ready" if ready else "degraded", "storage": ready,
+        "intelligence": observations.summary(), "workflows": await asyncio.to_thread(activity),
+        "diskFreeGiB": round(psutil.disk_usage(str(settings.DATA_DIR)).free / 1073741824, 1),
+        "processCount": len(psutil.pids()),
+        "status": "ready" if ready and not background_worker.persistence_error else "degraded", "storage": ready,
         "issues": issues, "storageProbeMs": round((now - probe_start) * 1000, 1),
         "uptimeSeconds": round(now - getattr(app.state, "started_at", now)),
         "processRssMiB": round(psutil.Process().memory_info().rss / 1048576, 1),
@@ -458,7 +529,10 @@ async def serve_index():
             status_code=500,
             content={"error": "Frontend static file index.html not found"}
         )
-    response = FileResponse(index_file)
+    if runtime.ACTIVE:
+        response = Response(runtime.managed_index(index_file.read_text("utf-8")), media_type="text/html")
+    else:
+        response = FileResponse(index_file)
     response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
     response.headers["Pragma"] = "no-cache"
     response.headers["Expires"] = "0"

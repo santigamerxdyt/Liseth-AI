@@ -2,7 +2,7 @@ import subprocess
 import sys
 import json
 import re
-import time
+from io import BytesIO
 from pathlib import Path
 
 
@@ -101,22 +101,16 @@ def _has_error(output: str) -> bool:
     return any(s in output.lower() for s in error_signals)
 
 
-def _take_screenshot() -> Path | None:
+def _take_screenshot() -> bytes | None:
+    """Encode once in memory so a failed request cannot leave a desktop copy."""
     try:
         import pyautogui
-        screenshot_path = Path.home() / "Desktop" / f"jarvis_debug_{int(time.time())}.png"
-        screenshot = pyautogui.screenshot()
-        screenshot.save(str(screenshot_path))
-        print(f"[Code] 📸 Screenshot: {screenshot_path}")
-        return screenshot_path
+        with pyautogui.screenshot() as screenshot, BytesIO() as buffer:
+            screenshot.save(buffer, format="PNG")
+            return buffer.getvalue()
     except Exception as e:
         print(f"[Code] ⚠️ Screenshot failed: {e}")
         return None
-
-
-def _image_to_base64(path: Path) -> str:
-    import base64
-    return base64.b64encode(path.read_bytes()).decode("utf-8")
 
 
 _VALID_INTENTS = {"write", "edit", "explain", "run", "build", "screen_debug", "optimize"}
@@ -453,8 +447,8 @@ def _screen_debug_action(description, file_path, player, speak=None) -> str:
     print("[Code] 📸 Capturing screen for debug...")
 
 
-    screenshot_path = _take_screenshot()
-    if not screenshot_path:
+    image_bytes = _take_screenshot()
+    if not image_bytes:
         return "Could not take screenshot, sir. Please make sure PyAutoGUI is installed."
 
 
@@ -466,9 +460,6 @@ def _screen_debug_action(description, file_path, player, speak=None) -> str:
 
     try:
         from google.genai import types
-
-        image_bytes  = screenshot_path.read_bytes()
-        image_base64 = _image_to_base64(screenshot_path)
 
         user_question = description or "What error or problem do you see on the screen? How can it be fixed?"
 
@@ -498,12 +489,7 @@ Be specific and actionable. If you see an error message, quote it exactly."""
             return "Sir, I couldn't reach Gemini to analyse that screenshot."
 
         analysis = (response.text or "").strip()
-        print(f"[Code] ✅ Screen analysis complete")
-
-        try:
-            screenshot_path.unlink()
-        except Exception:
-            pass
+        print("[Code] ✅ Screen analysis complete")
 
         if file_path and file_content:
 
@@ -518,11 +504,6 @@ Be specific and actionable. If you see an error message, quote it exactly."""
         return analysis
 
     except Exception as e:
-
-        try:
-            screenshot_path.unlink()
-        except Exception:
-            pass
         return f"Screen analysis failed: {e}"
 
 

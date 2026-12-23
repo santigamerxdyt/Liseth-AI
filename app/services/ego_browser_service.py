@@ -22,7 +22,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Union
 
 logger = logging.getLogger("jarvis.ego_browser")
 
@@ -350,7 +350,7 @@ class EgoBrowserService:
                 try:
                     await page.get_by_placeholder(target_str).first.fill(value, timeout=4000)
                 except Exception:
-                    await page.locator(f"input[type='text'], input[type='search'], textarea").first.fill(value)
+                    await page.locator("input[type='text'], input[type='search'], textarea").first.fill(value)
 
         snap = await self._snapshot_async(space_name)
         return {
@@ -554,7 +554,7 @@ class EgoBrowserService:
         snapshot_body = snap.get("snapshot") or snap.get("annotated_snapshot") or "Árbol vacío"
 
         lines = [
-            f"### 🌐 Navegador Ego Lite — Snapshot Semántico",
+            "### 🌐 Navegador Ego Lite — Snapshot Semántico",
             f"- **Espacio de Tarea (`taskSpace`)**: `{space}`",
             f"- **Título**: {title}",
             f"- **URL Activa**: `{url}`",
@@ -576,7 +576,7 @@ class EgoBrowserService:
             return f"Señor Santiago, no se obtuvieron resultados orgánicos para la consulta: `{query}`."
 
         lines = [
-            f"### 🔎 Resultados de Google con Ego Lite (Extracción Limpia)",
+            "### 🔎 Resultados de Google con Ego Lite (Extracción Limpia)",
             f"- **Consulta**: `{query}`",
             f"- **Resultados Extraídos**: `{len(results)}`",
             ""

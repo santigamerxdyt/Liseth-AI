@@ -1,0 +1,95 @@
+{
+  "status": "passed",
+  "startedUtc": "2026-12-19T19:38:28.271943+00:00",
+  "snapshotSha256": "e721b7fd45ee991ef4689b2c36b407c0a64fc9f70a646e84c316b552932c59f8",
+  "source": "Windows SAPI",
+  "output": "SDL dummy",
+  "microphone": "simulated",
+  "provider": "https://www.google.com/speech-api/v2/recognize",
+  "speechRecognition": "3.18.0+liseth.1",
+  "voskInstalled": false,
+  "language": "es-CO",
+  "transcriptions": [
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame un cuento corto sobre un gato en dos frases",
+      "seconds": 1.146
+    },
+    {
+      "duringPlayback": true,
+      "text": "Lizeth silencio",
+      "seconds": 0.875
+    },
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame otra historia sobre un gato en tres frases",
+      "seconds": 0.936
+    },
+    {
+      "duringPlayback": true,
+      "text": "Basta ya",
+      "seconds": 0.621
+    },
+    {
+      "duringPlayback": false,
+      "text": "Cuál es la capital de Francia responde sólo con el nombre",
+      "seconds": 1.138
+    }
+  ],
+  "interruptions": [
+    {
+      "command": "Liseth, silencio.",
+      "plannedSeconds": 12.515,
+      "playedSeconds": 3.47,
+      "lastVoicedFrameToStopMs": 1074,
+      "stateAfterStop": "LISTENING",
+      "mixerStopped": true
+    },
+    {
+      "command": "Basta ya.",
+      "plannedSeconds": 12.515,
+      "playedSeconds": 2.698,
+      "lastVoicedFrameToStopMs": 1140,
+      "stateAfterStop": "LISTENING",
+      "mixerStopped": true
+    }
+  ],
+  "voiceAttempts": [
+    [
+      {
+        "finish": "stop",
+        "tokens": 64,
+        "limit": 240
+      }
+    ],
+    [
+      {
+        "finish": "stop",
+        "tokens": 64,
+        "limit": 240
+      }
+    ],
+    [
+      {
+        "finish": "stop",
+        "tokens": 2,
+        "limit": 240
+      }
+    ]
+  ],
+  "forcedFirstTruncation": false,
+  "responseTokens": [
+    64,
+    64,
+    2
+  ],
+  "brain": "qwen-local",
+  "finalAnswer": "Paris",
+  "finalPlaybackCompleted": true,
+  "turns": 3,
+  "microphoneClosed": true,
+  "remoteAllowedAfterClose": false,
+  "aifcLoaded": false,
+  "voskLoaded": false,
+  "finishedUtc": "2026-12-19T19:39:04.862822+00:00"
+}

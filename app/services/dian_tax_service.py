@@ -6,8 +6,7 @@ Tailored for Colombian Business Administration and Commercial Law (UNAL Palmira)
 - Corporate & Individual Tax Due Dates by NIT / Cédula Digits
 - DIAN Electronic Invoicing & RADAN Event Requirements
 """
-from typing import Any, Dict, List, Optional
-from app.services.colombia_macro_service import colombia_macro_service
+from typing import Any, Dict
 
 # UVT 2026 Reference
 UVT_2026 = 49799.0

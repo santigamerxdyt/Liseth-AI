@@ -1,0 +1,7 @@
+# Migraciones del almacenamiento
+
+La revisión 001-liseth-local lleva SQLite de 0 a 1, sin dependencias anteriores. Se aplica al abrir una instalación gestionada y mediante migrate con el servicio detenido. La aplicación solo acepta data/jarvis.db en este flujo. El bloqueo de instancia impide dos servidores gestionados en la misma carpeta y el bloqueo de datos serializa las operaciones de esquema y respaldo.
+
+En una base existente se comprueban integridad, claves externas, versión, tablas y datos heredados. Antes de modificarla se crea un respaldo. La transacción crea tablas ORM ausentes e incorpora columnas opcionales de PIN y metadatos de historial. Comprueba las estructuras existentes de memoria, tareas, cuentas, agentes y habilidades. Se conserva el historial en liseth_schema_migrations y la versión en PRAGMA user_version. Una versión desconocida, estructura incompatible o validación fallida detiene el proceso.
+
+No hay conversión automática entre motores ni descenso de esquema. La importación heredada de JSON conserva su flujo existente. Los perfiles tienen validación separada. Los cambios futuros de estructura de perfiles, cuentas, suscripciones o habilidades necesitan una revisión específica con datos de ensayo y comprobaciones de lectura posterior. Ante fallo conserva todos los archivos, consulta incidencias y recupera la copia anterior en otra carpeta con la versión compatible.

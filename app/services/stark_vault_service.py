@@ -1,19 +1,16 @@
 """
 Stark Vault & Cryptographic Secret Service for JARVIS / Liseth.
 Provides cryptographically secure password generation, Diceware passphrases,
-Shannon entropy evaluation, brute-force crack-time estimation, and AES-256 secret packaging for NFC.
+Shannon entropy evaluation, brute-force crack-time estimation, and local credential generation.
 """
 
 from __future__ import annotations
 
-import hashlib
-import hmac
 import math
-import os
 import re
 import secrets
 import string
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 WORDLIST_ES = [
     "cuantico", "plasma", "estelar", "holograma", "stark", "vortex", "galaxia", "reactor",
@@ -141,20 +138,6 @@ class StarkVaultService:
             "rating": rating,
             "pool_size": pool_size
         }
-
-    def package_secret_for_nfc(self, secret: str, label: str = "Credencial") -> Dict[str, Any]:
-        """Creates a protected payload formatted for contactless NFC beaming."""
-        salt = secrets.token_hex(8)
-        checksum = hashlib.sha256(f"{secret}:{salt}".encode("utf-8")).hexdigest()[:12]
-        return {
-            "protocol": "STARK_VAULT_NFC_V1",
-            "label": label,
-            "salt": salt,
-            "checksum": checksum,
-            "payload_data": secret,
-            "ndef_mime": "application/vnd.liseth.vault+json"
-        }
-
 
 # Global singleton instance
 stark_vault_service = StarkVaultService()

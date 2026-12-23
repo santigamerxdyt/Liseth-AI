@@ -38,6 +38,59 @@ def _get_creator_headers() -> dict:
 
 
 class TestSaasAuthAndAccountLifecycle:
+    def test_meter_only_verified_calls(self, monkeypatch):
+        from app.services.saas_service import saas_service
+        from app.services.brain_router import brain_router
+        reg = client.post("/api/saas/auth/register", json={
+            "email": _unique_email(), "password": "TestUser088!", "full_name": "Cuenta temporal",
+        }).json()
+        hdr = _auth_headers(reg["token"])
+        cid = client.post("/api/saas/conversations", headers=hdr, json={}).json()["conversation"]["id"]
+        url = "/api/saas/conversations/" + cid + "/messages"
+
+        def send(**kw):
+            return client.post(url, headers=hdr, json={"content": "17 + 8", **kw})
+
+        def usage():
+            return client.get("/api/saas/usage", headers=hdr).json()["recent_requests"]
+
+        for route in ("stats", "status", "skills"):
+            assert client.get("/api/brain/" + route, headers=hdr).status_code == 403
+        assert client.post("/api/brain/chat", json={"prompt":"hola"}, headers=hdr).status_code == 403
+        assert send(model_id="inventado").status_code == 403
+        assert send(skill_code="inventada").status_code == 403
+        assert send(use_live_ai=True).status_code == 409
+        assert usage() == []
+        reply = send().json()
+        assert reply["assistant_message"]["content"] == "25"
+        assert reply["assistant_message"]["model_used"] == "liseth-rules-v1"
+        assert reply["quota"]["credits_charged"] == reply["quota"]["tokens_charged"] == 0
+        assert reply["token_optimization"]["tokens_saved"] == 0
+        before = usage()
+        assert len(before) == 1
+        monkeypatch.setattr(saas_service, "get_user_decrypted_api_keys", lambda _: {"gemini_api_key":"fixture"})
+        results = iter([None, {}, {"text":"", "usage":{"input":2,"output":2}},
+                        {"text":"25", "usage":{"input":3,"output":0}},
+                        {"text":"25", "usage":{"input":9,"output":2}}])
+
+        async def provider(**kw):
+            assert kw["tools"] is None and kw["api_key_override"] == "fixture"
+            result = next(results)
+            if result is None:
+                raise RuntimeError("sensible-secreto")
+            return dict(result, model=kw["tenant_model"])
+
+        monkeypatch.setattr(brain_router, "call_gemini", provider)
+        for _ in range(4):
+            err = send(use_live_ai=True)
+            assert err.status_code == 503 and "sensible-secreto" not in err.text
+            assert usage() == before
+        reply = send(use_live_ai=True).json()
+        assert reply["quota"]["tokens_charged"] == 11 and reply["quota"]["credits_charged"] == 1
+        assert reply["quota"]["daily_messages_used"] == 2 and len(usage()) == 2
+        conv = client.get("/api/saas/conversations/" + cid, headers=hdr).json()
+        assert conv["conversation"]["message_count"] == 4
+
     def test_register_login_verify_recover_edit_and_delete(self):
         email = _unique_email("lifecycle")
         pw = "SecurePass2026!"
@@ -311,6 +364,7 @@ class TestPlanHierarchyRbacAndAntiEscalation:
 
 
 class TestMonetizationBillingPromosReferralsAndWebhooks:
+    @pytest.mark.usefixtures("offline_accounting")
     def test_referrals_promo_checkout_idempotency_webhook_and_upgrade_unlocks(self, signed_webhook):
         # 1. Register Referrer User
         ref_owner = client.post(
@@ -512,6 +566,7 @@ class TestCreatorSuperadminControlCenter:
 
 
 class TestFirebaseStartupGateAndProjectLinking:
+    @pytest.mark.usefixtures("offline_accounting")
     def test_firebase_project_config_and_account_creation_with_plan_selection(self, monkeypatch):
         monkeypatch.setattr(settings, "FIREBASE_API_KEY", "qa-firebase-public-id")
         import json as _json
@@ -726,6 +781,7 @@ class TestFirebaseStartupGateAndProjectLinking:
         )
         assert creator_quote.status_code == 403
 
+    @pytest.mark.usefixtures("offline_accounting")
     def test_creator_payment_gateway_config_and_multi_gateway_checkout(self):
         cfg_file = settings.DATA_DIR / "payment_gateways_config.json"
         prior_bytes = cfg_file.read_bytes() if cfg_file.exists() else None
@@ -805,6 +861,7 @@ class TestFirebaseStartupGateAndProjectLinking:
 
 
 class TestProgressiveReferralRewardsAndLegalSystem:
+    @pytest.mark.usefixtures("offline_accounting")
     def test_complete_17_point_referral_rewards_antifraud_and_legal_suite(self):
         from datetime import datetime, timedelta, timezone
 

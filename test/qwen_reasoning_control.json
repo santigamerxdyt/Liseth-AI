@@ -1,0 +1,14 @@
+[
+  ["universal","Todos los globos son vehículos. Todos los cometas son globos. ¿Todos los cometas son vehículos? Responde solo con sí o no.","si"],
+  ["negacion","Ningún globo es un vehículo. Todos los cometas son globos. ¿Algún cometa es un vehículo? Responde solo con sí o no.","no"],
+  ["individuo","La piedra es una joya. Todas las joyas son herramientas. ¿La piedra es una herramienta? Responde solo con sí o no.","si"],
+  ["excepcion","La piedra es una joya. Ninguna joya es una herramienta. ¿La piedra es una herramienta? Responde solo con sí o no.","no"],
+  ["podio","Isabel llegó antes que Carmen. Isabel llegó después que Tomás. ¿Quién llegó en segundo lugar? Contesta solo con el nombre.","isabel"],
+  ["existencias","Tenía 37 monedas. Gasté 12 y gané 7. ¿Cuántas monedas me quedan? Responde solo con el número.","32"],
+  ["precio","El abrigo cuesta 60 euros y tiene un descuento del 50%. ¿Cuánto pagaré? Contesta solo con el número.","30"],
+  ["distribucion","Se reparten 48 botones en partes iguales entre 6 cajas. ¿Cuántos botones tiene cada caja? Responde solo con el número.","8"],
+  ["tiempo","La feria comienza a las 08:12 y termina a las 09:36. ¿Cuántos minutos dura? Devuelve solo el número.","84"],
+  ["caja","Compré 6 sobres a 4 soles cada uno y pagué con 35 soles. ¿Cuánto recibo de cambio? Responde solo con el número.","11"],
+  ["producto","Calcula 8 * 5 + 12. Devuelve solo el número.","52"],
+  ["codigo_nuevo","En Python, ¿qué muestra print(7 * (14 - 8))? Responde solo con el número.","42"]
+]

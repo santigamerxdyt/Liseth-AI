@@ -6,7 +6,7 @@ Tailored for Operations, Supply Chain and Regional Logistics (Valle del Cauca):
 - Direct Freight Cost Breakdown (Fuel, INVIAS Tolls, Wear & Tear, Driver Stipends)
 - Carbon Footprint (kg CO2 emissions per route)
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 # Pre-mapped Colombian Highway Routes
 COLOMBIAN_ROUTES = {

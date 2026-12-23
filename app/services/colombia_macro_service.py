@@ -6,7 +6,7 @@ Tailored for Colombian Business Administration (UNAL Palmira):
 - Art. 114-1 E.T. Parafiscal Exemption (SENA, ICBF, Salud patronal for workers < 10 SMLMV)
 - Statutory UVT Tax Threshold & Penalty Conversion
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 # Macroeconomic constants (Colombia 2026 Reference Baseline)
 MACRO_DEFAULTS = {

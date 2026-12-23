@@ -71,7 +71,6 @@ def _nvml_gpu() -> float:
 
 
 def _get_gpu_usage() -> float:
-    global _nvml_ok
     if _nvml_ok is False:
         return -1.0
     # pynvml — subprocess-free, works everywhere if installed

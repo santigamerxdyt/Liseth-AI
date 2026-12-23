@@ -11,8 +11,7 @@ import json
 import logging
 import threading
 import time
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
+from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from app.config import settings

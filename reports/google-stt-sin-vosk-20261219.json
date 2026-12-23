@@ -1,0 +1,23 @@
+{
+  "dateLocal": "2026-12-19",
+  "timezone": "UTC-05:00",
+  "command": "tools/verify_google_speech.py --online --python-no-vosk",
+  "strictWarnings": true,
+  "sha256": {
+    "verify_google_speech.py": "c4c6f8278703a0d6b3d5eaf50ef41be83a06a7253a954cee7eab1acbc8294230",
+    "speech_input.py": "d58cecd00c04db21feb0928442226b6663e2ec186d93596d6ca27781b5681d89",
+    "speechrecognition-3.18.0+liseth.1-py3-none-any.whl": "15c24d8e51fe15b432a4c6c444978543f4c8ea60fa92d3f1b7948a5ed82e8443"
+  },
+  "provider": "Google Speech",
+  "language": "es-CO",
+  "source": "Windows SAPI",
+  "sampleRate": 22050,
+  "durationSeconds": 2.93,
+  "seconds": 1.159,
+  "speechRecognition": "3.18.0+liseth.1",
+  "transcript": "naranja planeta y ventana",
+  "consentChecked": true,
+  "voskInstalled": false,
+  "aifcLoaded": false,
+  "matched": true
+}

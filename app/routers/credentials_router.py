@@ -17,8 +17,8 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
-from app.config import BASE_DIR, ENV_PATH, settings
-from app.core.auth import is_authenticated, is_owner_or_creator_authenticated
+from app.config import ENV_PATH, settings
+from app.core.auth import is_owner_or_creator_authenticated
 
 logger = logging.getLogger("jarvis.credentials_router")
 

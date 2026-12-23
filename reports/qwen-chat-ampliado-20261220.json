@@ -1,0 +1,316 @@
+{
+  "date": "2026-12-20",
+  "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+  "method": "FastAPI TestClient con Qwen local forzado en una copia temporal. El contador independiente observa solicitudes POST a /v1/chat/completions y verifica los tokens de cada respuesta. Cada ejercicio usa su propia conversación con datos sintéticos.",
+  "route": "/api/brain/chat",
+  "original": {
+    "suite": "2026.12.19-2",
+    "summary": {
+      "correct": 10,
+      "calls": 10,
+      "input": 858,
+      "output": 28,
+      "ms": 15824.04
+    },
+    "chat": [
+      {
+        "case": "instructions",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "25",
+        "passed": true,
+        "usage": {
+          "input": 77,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 3018.03
+      },
+      {
+        "case": "code",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "12",
+        "passed": true,
+        "usage": {
+          "input": 28,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 862.16
+      },
+      {
+        "case": "document",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "Lima",
+        "passed": true,
+        "usage": {
+          "input": 555,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 5917.22
+      },
+      {
+        "case": "reasoning",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "80",
+        "passed": true,
+        "usage": {
+          "input": 27,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 785.58
+      },
+      {
+        "case": "context_sum",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "12",
+        "passed": true,
+        "usage": {
+          "input": 28,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 879.66
+      },
+      {
+        "case": "context_other_sum",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "15",
+        "passed": true,
+        "usage": {
+          "input": 28,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 890.97
+      },
+      {
+        "case": "context_length",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "3",
+        "passed": true,
+        "usage": {
+          "input": 28,
+          "output": 2
+        },
+        "calls": 1,
+        "ms": 841.93
+      },
+      {
+        "case": "context_four_sum",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "10",
+        "passed": true,
+        "usage": {
+          "input": 30,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 890.71
+      },
+      {
+        "case": "context_max",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "7",
+        "passed": true,
+        "usage": {
+          "input": 29,
+          "output": 2
+        },
+        "calls": 1,
+        "ms": 848.36
+      },
+      {
+        "case": "context_spaces",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "12",
+        "passed": true,
+        "usage": {
+          "input": 28,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 889.42
+      }
+    ]
+  },
+  "extra": {
+    "suite": "es-2026.12.20-1",
+    "summary": {
+      "correct": 12,
+      "calls": 12,
+      "input": 1632,
+      "output": 34,
+      "ms": 30992.17
+    },
+    "chat": [
+      {
+        "case": "subtraction",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "24",
+        "passed": true,
+        "usage": {
+          "input": 77,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 2457.63
+      },
+      {
+        "case": "product",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "42",
+        "passed": true,
+        "usage": {
+          "input": 76,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 1226.6
+      },
+      {
+        "case": "distance",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "36",
+        "passed": true,
+        "usage": {
+          "input": 27,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 1416.46
+      },
+      {
+        "case": "rows",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "20",
+        "passed": true,
+        "usage": {
+          "input": 593,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 9300.84
+      },
+      {
+        "case": "destination",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "Quito",
+        "passed": true,
+        "usage": {
+          "input": 565,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 8224.81
+      },
+      {
+        "case": "rescheduled",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "Jueves",
+        "passed": true,
+        "usage": {
+          "input": 55,
+          "output": 4
+        },
+        "calls": 1,
+        "ms": 1454.03
+      },
+      {
+        "case": "context_zero",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "8",
+        "passed": true,
+        "usage": {
+          "input": 28,
+          "output": 2
+        },
+        "calls": 1,
+        "ms": 1117.15
+      },
+      {
+        "case": "context_tuple",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "18",
+        "passed": true,
+        "usage": {
+          "input": 32,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 1193.09
+      },
+      {
+        "case": "context_repeated",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "5",
+        "passed": true,
+        "usage": {
+          "input": 32,
+          "output": 2
+        },
+        "calls": 1,
+        "ms": 987.62
+      },
+      {
+        "case": "context_largest",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "11",
+        "passed": true,
+        "usage": {
+          "input": 30,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 968.09
+      },
+      {
+        "case": "context_smallest",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "3",
+        "passed": true,
+        "usage": {
+          "input": 33,
+          "output": 2
+        },
+        "calls": 1,
+        "ms": 992.11
+      },
+      {
+        "case": "context_absolute",
+        "status": 200,
+        "brain": "qwen-local",
+        "answer": "14",
+        "passed": true,
+        "usage": {
+          "input": 84,
+          "output": 3
+        },
+        "calls": 1,
+        "ms": 1653.74
+      }
+    ]
+  }
+}

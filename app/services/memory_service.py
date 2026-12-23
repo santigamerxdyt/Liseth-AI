@@ -21,8 +21,9 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import closing, contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from app.config import settings
 
@@ -76,11 +77,12 @@ class SmartMemoryService:
         self._db_path = db_path or (settings.DATA_DIR / "jarvis.db")
         self._ensure_schema()
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
         self._db_path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(str(self._db_path), timeout=15.0)
-        conn.row_factory = sqlite3.Row
-        return conn
+        with closing(sqlite3.connect(str(self._db_path), timeout=15.0)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            yield conn
 
     def _ensure_schema(self) -> None:
         with self._lock:

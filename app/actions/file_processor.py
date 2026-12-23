@@ -24,7 +24,6 @@ import subprocess
 import tempfile
 from itertools import islice
 from pathlib import Path
-from datetime import datetime
 
 def _gemini_client():
     """Open an explicitly configured provider only for actions that request AI."""
@@ -621,7 +620,6 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
 
     if action == "transcribe":
         try:
-            import speech_recognition as sr
             from app.services.speech_input import transcribe
             # Decode a bounded clip. Ask for a shorter input if it exceeds five minutes.
             decoded = subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-i", str(path),
@@ -629,7 +627,7 @@ def _process_audio(path: Path, action: str, params: dict, speak=None) -> str:
                 check=True, capture_output=True, timeout=60)
             if len(decoded.stdout) > 300 * 32000:
                 return "Divide la grabación en fragmentos de cinco minutos o menos."
-            result = transcribe(sr.AudioData(decoded.stdout, 16000, 2))
+            result = transcribe(decoded.stdout)
             if not result:
                 return "No se reconoció voz en la grabación."
             if params.get("save", True):
@@ -725,7 +723,7 @@ def _process_video(path: Path, action: str, params: dict, speak=None) -> str:
         end   = params.get("end",   "")
         if not _ffmpeg_available():
             return "ffmpeg not found."
-        out = _output_path(path, f"trim", path.suffix)
+        out = _output_path(path, "trim", path.suffix)
         try:
             cmd = ["-ss", str(start)]
             if end:
@@ -882,14 +880,7 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
     if path.suffix.lower() in {".xls", ".ppt", ".doc"}:
         return "Formato Office antiguo. Guarde una copia como XLSX, PPTX o DOCX."
     if file_type == "unknown":
-        try:
-            content = path.read_text(encoding="utf-8", errors="ignore")[:10000]
-            model   = _gemini_client()
-            prompt  = f"File: {path.name}\nContent preview:\n{content}\n\nTask: {action or instruction or 'Describe what this file contains and what can be done with it.'}"
-            response = model.generate_content(prompt)
-            return response.text.strip()
-        except Exception as e:
-            return f"Unknown file type ({path.suffix}). Could not process: {e}"
+        return "Formato desconocido. No se envió el contenido a ningún proveedor."
 
     dispatch = {
         "image":   _process_image,
@@ -915,7 +906,7 @@ def file_processor(parameters: dict, player=None, speak=None) -> str:
 
     try:
         result = handler(path, action, params, speak)
-        return result or "Done."
+        return result or "Error ejecutando el procesador. Sin resultado verificable."
     except Exception as e:
         import traceback
         traceback.print_exc()

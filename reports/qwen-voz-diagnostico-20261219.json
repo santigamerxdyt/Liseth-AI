@@ -1,0 +1,305 @@
+{
+  "createdUtc": "2026-12-19T19:39:11.572216+00:00",
+  "originalReport": "conversacion-google-20261219T191647Z-25f4c6.json",
+  "originalFinishReasonRecorded": false,
+  "originalSeedRecorded": false,
+  "syntheticTranscript": "Cuéntame un cuento corto sobre un gato en dos frases",
+  "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+  "baseline": "c68be92",
+  "testScope": "same synthetic transcript, new history per turn, isolated local server",
+  "seedsScreened": 142,
+  "firstLength": {
+    "seed": 142,
+    "limit": 240,
+    "temp": 0.35,
+    "tokens": 240,
+    "inputTokens": 351,
+    "finish": "length",
+    "empty": false,
+    "repeated4grams": 115,
+    "seconds": 7.549
+  },
+  "repeated4gramsDefinition": "case-folded whitespace-separated four-word sequences beyond their first occurrence",
+  "coldBefore": [
+    {
+      "seed": 142,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 23,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 3.693,
+      "brain": "qwen-local"
+    }
+  ],
+  "coldAfter": [
+    {
+      "seed": 142,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 22,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 3.69,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 42,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 27,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.94,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 62,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 34,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 1.206,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 72,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 24,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.682,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 127,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 23,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.685,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 1,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 46,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 1.521,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 2,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 31,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.871,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 3,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 40,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 1.169,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 4,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 17,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.526,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 5,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 20,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.584,
+      "brain": "qwen-local"
+    }
+  ],
+  "warmBefore": [
+    {
+      "seed": 106,
+      "penalty": null,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 32,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 5.241,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 142,
+      "penalty": null,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 240,
+      "inputTokens": 351,
+      "finish": "length",
+      "empty": false,
+      "repeated4grams": 115,
+      "seconds": 6.922,
+      "exception": "ValueError",
+      "brain": "embedded-cognitive"
+    }
+  ],
+  "warmAfter": [
+    {
+      "seed": 106,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 57,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 4.905,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 142,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 30,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.889,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 142,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 30,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.843,
+      "brain": "qwen-local"
+    },
+    {
+      "seed": 142,
+      "penalty": 1.1,
+      "limit": 240,
+      "temp": 0.35,
+      "tokens": 30,
+      "inputTokens": 351,
+      "finish": "stop",
+      "empty": false,
+      "repeated4grams": 0,
+      "seconds": 0.881,
+      "brain": "qwen-local"
+    }
+  ],
+  "syntheticConversations": [
+    {
+      "file": "conversacion-google-20261219T193653Z-ddbbaf.json",
+      "forcedTruncation": true,
+      "turns": 3,
+      "attempts": [
+        2,
+        1,
+        1
+      ],
+      "interruptionsMs": [
+        940,
+        1095
+      ]
+    },
+    {
+      "file": "conversacion-google-20261219T193737Z-72e625.json",
+      "forcedTruncation": false,
+      "turns": 3,
+      "attempts": [
+        1,
+        1,
+        1
+      ],
+      "interruptionsMs": [
+        889,
+        1112
+      ]
+    },
+    {
+      "file": "conversacion-google-20261219T193824Z-eb3e10.json",
+      "forcedTruncation": false,
+      "turns": 3,
+      "attempts": [
+        1,
+        1,
+        1
+      ],
+      "interruptionsMs": [
+        1074,
+        1140
+      ]
+    }
+  ],
+  "sourceSha256": {
+    "app/services/brain_router.py": "8d63e3f231993a1206c2d21f3656f457f6953209f2b838dd672b54c8906701b9",
+    "app/services/hermes_adapter.py": "0031e3df52d762f06510c8e82ef82c5b280faed25342cbbe5bdab03097877be7",
+    "app/services/local_chat.py": "4836b61ff94745c4d9a888cf0c221c57034fda1a2fe74d9e78fd960a1a309212",
+    "test/online_google_conversation.py": "4c57c905817c4e255b6b0a821a87bf0cb9cdb1c1f3697f7f2d7a7a74b7262ccd",
+    "test/test_runtime_local.py": "78459e16209852fb5cf4b6757234a059b7983b5ec24b001d032ba3e04341e0b9",
+    "test/test_local_chat_voice.py": "60704d28705b93671e121a203270afd08e7716b94f89920c3692c4a93cc78053",
+    "tools/verify_local.py": "451da27a66a1114370ff621717c2926378d3bf28703afcfde94ba944d02b9d39"
+  }
+}

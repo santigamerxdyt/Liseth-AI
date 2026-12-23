@@ -1,0 +1,10 @@
+# Observabilidad local
+
+En **Monitor 24/7** actualiza el diagnóstico. La consulta `GET /api/system/diagnostics` conserva estado del almacenamiento, cola de tareas, procesos, voz y modelos configurados. Añade espacio libre del volumen de datos, conteo de procesos, recuento de ejecuciones por estado y resumen del chat. El porcentaje de CPU corresponde al equipo, RSS a Liseth, y el primer muestreo de CPU puede ser cero. La configuración de un proveedor no demuestra conectividad. La GPU carece de una medición portátil validada.
+
+## Cómo interpretar los datos
+
+- `intelligence` comprende los últimos 256 turnos del chat de escritorio que alcanzaron las comprobaciones desde el inicio del proceso. Incluye identificador del último turno, latencia p95 por rango más próximo, tokens informados, registros incompletos y turnos con alguna comprobación fallida. Un aviso puede deberse al formato o al uso de reglas. Las excepciones previas quedan fuera del percentil.
+- `GET /api/suite/work` muestra hasta 40 observaciones con `runId`, intención, motor, modelo, duración y verificaciones. Los valores de uso se limitan a enteros de entrada y salida. El panel de proyectos muestra las cinco más recientes disponibles al cargar el catálogo. Reiniciar vacía esta muestra. Los costes externos desconocidos quedan sin valor.
+- `workflows` resume el registro SQLite. La ficha del proyecto permite seguir desde el identificador del evento hasta el plan y el resultado. Desde **Historial y rendimiento** se puede repetir la evaluación local de componentes. La telemetría de chat no se considera una evaluación de exactitud.
+- Las propuestas existentes de diagnóstico añaden beneficio, coste cualitativo, dificultad y plan de verificación. Siguen necesitando autorización. Revisar al preparar cada entrega junto con `tools/quality_gate.py` y la evaluación versionada. No se han programado nuevos procesos ni aplicado propuestas automáticamente. Los controles periódicos siguen dependiendo del watchdog y las revisiones solicitadas.

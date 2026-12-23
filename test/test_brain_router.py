@@ -16,6 +16,25 @@ def configured_providers(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_qwen_validation_failure_does_not_pause_subsequent_turns(monkeypatch):
+    from app.services.local_chat import IncompleteLocalResponse, local_chat
+    router = BrainRouter()
+    router.forced_brain = "qwen-local"
+    monkeypatch.setattr(local_chat, "installed", lambda: True)
+    error = IncompleteLocalResponse("unverified_step", [], calls=2, usage={"input":53, "output":4})
+    reply = {"text":"bien", "brain":"qwen-local", "model":"prueba", "usage":{"input":11, "output":1}}
+    provider = AsyncMock(side_effect=[error, error, reply])
+    monkeypatch.setattr(local_chat, "respond", provider)
+    with patch.object(router, "record_usage") as usage:
+        for prompt in ("Primera consulta", "Segunda consulta"):
+            assert (await router.generate_response(prompt))["brain"] != "qwen-local"
+        assert not router._provider_failures
+        assert (await router.generate_response("Tercera consulta"))["text"] == "bien"
+        assert usage.call_count == 3 and usage.call_args_list[0].args[1:3] == (53, 4)
+    assert provider.await_count == 3
+
+
+@pytest.mark.asyncio
 async def test_failed_provider_recovers_after_cooldown(monkeypatch):
     router = BrainRouter()
     router.forced_brain = "gemini"

@@ -1,0 +1,45 @@
+{
+  "version": "5.0.0",
+  "channel": "beta",
+  "system": {
+    "os": "11",
+    "python": "3.14.5",
+    "cpu": 8,
+    "ram_mib": 12033,
+    "free_mib": 35329
+  },
+  "clean_install": true,
+  "sha256": "439395b7e4af0f1587226e8cc49ee9a11136b4539ae25850a62b8a0a11a2cf2a",
+  "tested_at": "2026-12-20T23:27:43.097172+00:00",
+  "first_run": true,
+  "offline_chat_stop_restart_and_exclusive_lock": true,
+  "encrypted_full_incremental_selective_restore": true,
+  "diagnostics": {
+    "core": "ok",
+    "models": "unverified",
+    "voice": "not_configured",
+    "audio": "unverified",
+    "memory": "ok",
+    "agents": "ok",
+    "skills": "ok",
+    "database": "ok",
+    "nfc": "warning",
+    "payments": "not_configured",
+    "files": "ok",
+    "automation": "not_configured",
+    "services": "unverified",
+    "connections": "unverified",
+    "updates": "warning",
+    "resources": "ok"
+  },
+  "maintenance": {
+    "checked": 125,
+    "missing": 0,
+    "incompatible": 0,
+    "unverified": 0,
+    "affected": []
+  },
+  "full_restore_new_installation_history_api_task_memory": true,
+  "ephemeral_signature_tamper_rejection_update_rollback": true,
+  "retire_preserves_data": true
+}

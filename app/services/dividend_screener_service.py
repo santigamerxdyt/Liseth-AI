@@ -344,7 +344,6 @@ class DividendScreenerService:
         # Assumes dividend reinvestment at weighted yield + modest 3.5% capital appreciation
         drip_projections = []
         current_corpus = total_invested
-        annual_div_flow = total_annual_dividends
 
         years_to_simulate = min(max(projection_years, 1), 10)
         for yr in range(1, years_to_simulate + 1):

@@ -5,8 +5,14 @@ Smart Business Cards, dynamic links, P2P file exchange, contactless payment gene
 electronic invoices, AI triggers, merchant loyalty, and CREATOR NFC Management Center.
 """
 
+from typing import Literal
+from uuid import UUID
+from decimal import Decimal
+from starlette.concurrency import run_in_threadpool
+from app.services import nfc_hardware, terminal_payments
+from app.services.capabilities import observe
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Header, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 
 from app.core.auth import is_owner_or_creator_authenticated, verify_session_token
@@ -32,12 +38,50 @@ def _guard_nfc_creator_action(request: Request) -> None:
 
 
 class PaymentCreateRequest(BaseModel):
-    amount: float = Field(..., gt=0, description="Monto a cobrar")
-    currency: str = Field(default="COP", description="Moneda (COP, USD, EUR)")
-    concept: str = Field(default="Cobro por contacto", description="Concepto o descripción")
-    recipient: str = Field(default="Santiago", description="Destinatario del pago")
-    method: str = Field(default="bre_b", description="Método: bre_b, nequi, daviplata, card, crypto")
-    reference: Optional[str] = Field(default=None, description="Referencia única opcional")
+    model_config = {"extra": "forbid"}
+    amount: Decimal = Field(ge=Decimal("0.50"), le=Decimal("999999.99"), decimal_places=2)
+    currency: Literal["USD"]
+    method: Literal["stripe_terminal"]
+    reference: UUID
+
+
+class NativeVCard(BaseModel):
+    model_config = {"extra": "forbid"}
+    name: str = Field(min_length=1, max_length=100, pattern=r"^[^\r\n]+$")
+    role: str = Field(default="", max_length=100, pattern=r"^[^\r\n]*$")
+    organization: str = Field(default="", max_length=100, pattern=r"^[^\r\n]*$")
+    phone: str = Field(default="", max_length=32, pattern=r"^[0-9+ .()-]*$")
+    url: str = Field(default="", max_length=256, pattern=r"^(https://[^\s]+)?$")
+    confirm_overwrite: Literal[True]
+
+
+@router.get("/hardware")
+def get_hardware():
+    return {"pcsc": nfc_hardware.inventory(), "proximity": nfc_hardware.proximity(),
+            "terminal": terminal_payments.configuration()}
+
+
+@router.post("/windows/read")
+async def read_windows_tag(request: Request):
+    result = await _windows_exchange(request)
+    nfc_service.process_incoming_tap(None, result["records"])
+    return result
+
+
+@router.post("/windows/write")
+async def write_windows_tag(request: Request, card: NativeVCard):
+    payload = nfc_service.create_vcard_payload(**card.model_dump(exclude={"confirm_overwrite"}), email="", notes="")
+    return await _windows_exchange(request, payload["vcard_text"])
+
+
+async def _windows_exchange(request, vcard=None):
+    try:
+        result = await nfc_hardware.exchange(request.is_disconnected, vcard)
+        observe("nfc.windows", result["status"])
+        return result
+    except HTTPException as error:
+        observe("nfc.windows", f"HTTP_{error.status_code}")
+        raise
 
 
 class VCardCreateRequest(BaseModel):
@@ -108,7 +152,7 @@ class InvoiceCreateRequest(BaseModel):
     tax_rate: float = Field(default=0.19, description="Tasa de IVA (0.19 para 19%)")
     retefuente_rate: float = Field(default=0.0, description="Tasa de Retención en la Fuente")
     currency: str = Field(default="COP", description="Moneda de facturación")
-    payment_method: str = Field(default="Bre-B Contactless", description="Método de pago")
+    payment_method: str = Field(default="Sin confirmar", description="Método de pago")
     nfc_tx_id: Optional[str] = Field(default=None, description="ID de transacción NFC vinculada")
 
 
@@ -181,19 +225,22 @@ async def create_vcard_payload(req: VCardCreateRequest):
 @router.post("/links")
 async def create_dynamic_link_endpoint(req: DynamicLinkRequest):
     """Creates or updates a dynamic NFC short link manageable from backend."""
-    link = nfc_service.create_dynamic_link(
-        short_code=req.short_code,
-        title=req.title,
-        destination_url=req.destination_url,
-        destination_type=req.destination_type,
-        requires_auth=req.requires_auth,
-    )
+    try:
+        link = nfc_service.create_dynamic_link(
+            short_code=req.short_code, title=req.title, destination_url=req.destination_url,
+            destination_type=req.destination_type, requires_auth=req.requires_auth,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, "Código o destino HTTPS inválido.") from exc
     return {"ok": True, "link": link}
 
 
 @router.get("/l/{short_code}")
-async def resolve_dynamic_link_endpoint(short_code: str):
+async def resolve_dynamic_link_endpoint(short_code: str, request: Request):
     """Resolves dynamic link destination and increments tap counters."""
+    private = nfc_service._dynamic_links.get(short_code.lower(), {}).get("requires_auth")
+    if private and not is_owner_or_creator_authenticated(request):
+        raise HTTPException(403, "El enlace requiere autorización.")
     link = nfc_service.resolve_dynamic_link(short_code)
     if not link:
         raise HTTPException(status_code=404, detail="Enlace dinámico NFC no encontrado o inactivo.")
@@ -207,6 +254,13 @@ async def resolve_dynamic_link_endpoint(short_code: str):
 @router.post("/files/intent")
 async def create_file_transfer_intent_endpoint(req: FileTransferIntentRequest):
     """Prepares an NFC-initiated file exchange with a 15-minute expiring token."""
+    from pydantic import HttpUrl, ValidationError
+    try:
+        url = HttpUrl(req.file_url)
+    except ValidationError:
+        raise HTTPException(422, "Enlace inválido.")
+    if url.scheme != "https" or url.username or url.password or not 1 <= req.ttl_minutes <= 60:
+        raise HTTPException(422, "Requiere HTTPS sin credenciales y vigencia de 1 a 60 minutos.")
     res = nfc_service.create_file_transfer_intent(
         sender_user_id="santiago",
         file_name=req.file_name,
@@ -217,6 +271,15 @@ async def create_file_transfer_intent_endpoint(req: FileTransferIntentRequest):
         ttl_minutes=req.ttl_minutes,
     )
     return {"ok": True, "file_transfer": res}
+
+
+@router.post("/files/consent/{transfer_id}")
+async def grant_transfer(transfer_id: str):
+    for item in nfc_service._file_transfers.values():
+        if item["id"] == transfer_id:
+            item["consent_granted"] = True
+            return {"path": "/api/nfc/files/download/" + item["access_token"]}
+    raise HTTPException(404, "Referencia no encontrada.")
 
 
 @router.get("/files/download/{token}")
@@ -249,22 +312,49 @@ async def create_ai_trigger_endpoint(req: AITriggerRequest):
 # =============================================================================
 
 @router.post("/create-payment")
-async def create_payment_payload(req: PaymentCreateRequest):
-    """Generates an NDEF-ready contactless payment token."""
-    res = nfc_service.create_payment_payload(
-        amount=req.amount,
-        currency=req.currency,
-        concept=req.concept,
-        recipient=req.recipient,
-        method=req.method,
-        reference=req.reference,
-    )
-    return {"ok": True, "transaction": res}
+def create_payment_payload(req: PaymentCreateRequest):
+    return _terminal_call(terminal_payments.create, str(req.reference), int(req.amount * 100))
+
+
+def _terminal_call(handler, *args, **kwargs):
+    try:
+        tx = handler(*args, **kwargs)
+        observe("nfc.terminal", "RECONCILE" if tx.get("reconcile") else tx["status"])
+        return {"ok": True, "transaction": tx}
+    except HTTPException as error:
+        observe("nfc.terminal", f"HTTP_{error.status_code}")
+        raise
+
+
+@router.get("/payments")
+def terminal_history():
+    return {"transactions": terminal_payments.history()}
+
+
+@router.post("/payments/{op}/refresh")
+def terminal_refresh(op: UUID):
+    return _terminal_call(terminal_payments.reconcile, op.hex)
+
+
+@router.post("/payments/{op}/cancel")
+def terminal_cancel(op: UUID):
+    return _terminal_call(terminal_payments.reconcile, op.hex, cancel=True)
+
+
+@router.post("/payments/webhook")
+async def terminal_event(request: Request):
+    data = bytearray()
+    async for chunk in request.stream():
+        if len(data) + len(chunk) > 262144:
+            raise HTTPException(413, "Evento demasiado grande.")
+        data.extend(chunk)
+    return await run_in_threadpool(terminal_payments.webhook, bytes(data), request.headers.get("stripe-signature"))
 
 
 @router.post("/record-tap")
 async def record_nfc_tap(req: TapRecordRequest):
-    """Registers an incoming NFC tag read event (physical or simulated)."""
+    if req.simulated or not req.records or len(req.records) > 16:
+        raise HTTPException(422, "Se requieren de 1 a 16 registros NDEF.")
     res = nfc_service.process_incoming_tap(
         serial_number=req.serial_number,
         records=req.records,
@@ -294,14 +384,19 @@ async def clear_nfc_history(request: Request):
 # =============================================================================
 
 @router.get("/merchant/catalog")
-async def get_merchant_catalog_endpoint(store_id: str = Query("store_demo")):
+async def get_merchant_catalog_endpoint(store_id: str = Query("")):
     """Returns products, spec sheets, and promotions for store NFC tags."""
-    return {"ok": True, "store": nfc_service.get_merchant_catalog(store_id)}
+    merchant = nfc_service.get_merchant_catalog(store_id)
+    if not merchant:
+        raise HTTPException(404, "Comercio sin configurar.")
+    return {"ok": True, "store": merchant}
 
 
 @router.post("/merchant/checkin")
 async def merchant_checkin_endpoint(req: MerchantCheckinRequest):
     """Voluntary loyalty check-in via NFC tap."""
+    if not nfc_service.get_merchant_catalog(req.store_id):
+        raise HTTPException(404, "Comercio sin configurar.")
     return nfc_service.record_merchant_checkin(req.store_id, req.user_id)
 
 
@@ -320,7 +415,7 @@ async def verify_badge_endpoint(req: BadgeVerifyRequest):
 async def enroll_badge_endpoint(req: BadgeEnrollRequest):
     """Enrolls an NFC tag as an authorized proximity key."""
     res = nfc_service.enroll_security_badge(req.badge_uid, label=req.label, secret=req.secret)
-    return {"ok": True, "badge": res}
+    return {"ok": True, "badge": nfc_service.public_tag(res)}
 
 
 @router.post("/security/challenge")
@@ -348,7 +443,19 @@ async def verify_tag_challenge_endpoint(req: ChallengeVerifyRequest):
 
 @router.post("/invoice")
 async def create_invoice(req: InvoiceCreateRequest):
-    """Generates a pro-forma electronic invoice with CUFE hash."""
+    """Prepare a local draft without fiscal submission."""
+    if not req.items and (not req.amount or not 0 < req.amount < 1e12):
+        raise HTTPException(422, "Revisa los importes del borrador.")
+    if not 0 <= req.tax_rate <= 1 or not 0 <= req.retefuente_rate <= 1:
+        raise HTTPException(422, "Tasas fuera de rango.")
+    for item in req.items or []:
+        try:
+            qty = float(item.get("quantity", item.get("qty", 1)))
+            price = float(item.get("unit_price", item.get("price", 0)))
+            if not (0 < qty <= 1e6 and 0 <= price <= 1e12):
+                raise ValueError
+        except (ValueError, TypeError, OverflowError):
+            raise HTTPException(422, "Concepto con importe inválido.")
     items = req.items
     if not items and req.amount:
         items = [{
@@ -384,7 +491,10 @@ async def convert_currency_endpoint(
     to_curr: str = Query(default="COP"),
 ):
     """Converts amounts between COP, USD, EUR, USDT, BTC, and ETH."""
-    res = nfc_service.convert_currency(amount, from_curr=from_curr, to_curr=to_curr)
+    try:
+        res = nfc_service.convert_currency(amount, from_curr=from_curr, to_curr=to_curr)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     return {"ok": True, "conversion": res}
 
 

@@ -1,10 +1,4 @@
-"""
-NFC CORE ENGINE & Contactless Ecosystem Service for Liseth AI / JARVIS.
-Centralizes universal NFC capabilities, hardware & platform capability detection,
-NDEF read/write/validation, Smart Business Cards, dynamic links, P2P file exchange,
-contactless payments, commercial merchant tags, cryptographic challenge security,
-and AI NFC triggers with scoped contextual memory.
-"""
+"""NDEF records, session metadata and label recognition. Terminal operations are isolated."""
 
 from __future__ import annotations
 
@@ -12,32 +6,21 @@ import hashlib
 import hmac
 import json
 import logging
+import re
+from urllib.parse import urlsplit
 import secrets
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("jarvis.nfc_core_engine")
 
 
 class NFCCoreEngine:
-    """
-    NFC CORE ENGINE: Centralized Near Field Communication & Contactless Engine.
-    Provides hardware detection, NDEF parsing/generation, dynamic link redirection,
-    AI triggers, secure file transfer handshakes, and tokenized payments.
-    """
+    """Prepare inert records without authorizing actions."""
 
-    SUPPORTED_PROTOCOLS = [
-        "NFC Forum Type 2/4/5",
-        "NFC Forum Type 2 (NTAG213 / NTAG215 / NTAG216)",
-        "NFC Forum Type 4 (MIFARE DESFire / ISO 14443-A/B)",
-        "NFC Forum Type 5 (ICODE / ISO 15693)",
-        "MIFARE Classic 1K / 4K",
-        "NDEF (NFC Data Exchange Format)",
-        "W3C Web NFC API (NDEFReader / NDEFWriter)",
-        "EMV Contactless Tokenization (ISO/IEC 7816)",
-    ]
+    SUPPORTED_PROTOCOLS = ["NDEF", "Web NFC (NDEFReader)", "Windows Proximity", "PC/SC (inventario)"]
 
     RATES_TO_COP = {
         "COP": 1.0,
@@ -59,60 +42,11 @@ class NFCCoreEngine:
 
     def __init__(self):
         self._memory_ledger: List[Dict[str, Any]] = []
-        self._registered_tags: Dict[str, Dict[str, Any]] = {
-            "ntag_stark_01": {
-                "id": "ntag_stark_01",
-                "uid": "04:STARK:KEY:01",
-                "name": "Llave Maestra Stark (Santiago)",
-                "category": "security_key",
-                "action_type": "workspace_unlock",
-                "action_payload": {"permissions": ["unlock_liseth", "sign_payment", "elevate_admin"]},
-                "status": "active",
-                "tag_type": "NFC Forum Type 4 (DESFire)",
-                "memory_capacity_bytes": 4096,
-                "is_locked": True,
-                "secret_hash": hashlib.sha256(b"04:STARK:KEY:01:STARK_MASTER_2026").hexdigest(),
-                "tap_count": 0,
-                "last_tapped_at": None,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            }
-        }
-        self._dynamic_links: Dict[str, Dict[str, Any]] = {
-            "santiago-card": {
-                "id": "nlnk_card_01",
-                "short_code": "santiago-card",
-                "title": "Tarjeta Profesional Santiago Huérfano López",
-                "destination_url": "https://liseth.ai/profile/santiago",
-                "destination_type": "profile",
-                "clicks_count": 0,
-                "is_active": True,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            },
-            "checkout-starter": {
-                "id": "nlnk_chk_01",
-                "short_code": "checkout-starter",
-                "title": "Checkout Plan Starter Liseth AI",
-                "destination_url": "https://liseth.ai/checkout?plan=STARTER",
-                "destination_type": "checkout",
-                "clicks_count": 0,
-                "is_active": True,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            },
-        }
-        self._file_transfers: Dict[str, Dict[str, Any]] = {}
-        self._merchant_catalogs: Dict[str, Dict[str, Any]] = {
-            "store_demo": {
-                "business_name": "Liseth Tech Store & AI Lab",
-                "category": "tecnologia",
-                "catalog": [
-                    {"id": "prod_1", "name": "Tarjeta NFC Inteligente Liseth (Física)", "price_cop": 45000, "in_stock": True},
-                    {"id": "prod_2", "name": "Llavero NFC de Acceso Criptográfico", "price_cop": 35000, "in_stock": True},
-                    {"id": "prod_3", "name": "Suscripción Nivel 1 Starter (Anual)", "price_cop": 399000, "in_stock": True},
-                ],
-                "loyalty_program": {"points_per_1k_cop": 1, "reward_threshold": 100},
-                "coupons": [{"code": "NFCTAP10", "discount_pct": 10.0}],
-            }
-        }
+        self._registered_tags = {}
+        self._dynamic_links = {}
+        self._file_transfers = {}
+        self._merchant_catalogs = {}
+        self._visits = {}
         self._audit_logs: List[Dict[str, Any]] = []
 
     # =========================================================================
@@ -135,64 +69,13 @@ class NFCCoreEngine:
         is_android = "android" in ua or "android" in plat
         is_ios = any(i in ua for i in ["iphone", "ipad", "ipod"]) or "ios" in plat
         is_desktop = not is_android and not is_ios
-        is_chrome_or_edge = any(b in ua for b in ["chrome", "crios", "edg", "edge"])
-
-        # Determine Web NFC support (available natively in Chrome for Android 89+)
-        web_nfc_available = bool(has_web_nfc) if has_web_nfc is not None else (is_android and is_chrome_or_edge)
-
-        # Operational Matrix
-        can_read_ndef = web_nfc_available or is_android
-        can_write_ndef = web_nfc_available
-        can_tap_to_pay_browser = True  # via payment deep links or W3C Payment Request
-        can_emv_pos_tap = False  # requires certified PCI MPoC terminal or native SDK
-        can_holographic_sim = True  # available on desktop/iOS as fallback
-
-        # Platform limitations & fallback recommendations
-        fallbacks: List[Dict[str, str]] = []
-        limitations: List[str] = []
-
-        if is_ios:
-            limitations.append(
-                "iOS Safari bloquea la API Web NFC (W3C NDEFReader). Requiere app nativa con CoreNFC o lectura nativa de iOS en segundo plano."
-            )
-            fallbacks.append({
-                "channel": "dynamic_qr_code",
-                "title": "Código QR Holográfico Dinámico",
-                "description": "Permite escanear con la cámara de iOS para acceder al mismo enlace o vCard sin restricciones.",
-            })
-            fallbacks.append({
-                "channel": "universal_deep_link",
-                "title": "Enlace Universal HTTPS",
-                "description": "Apertura directa mediante Universal Links de Apple.",
-            })
-        elif is_desktop:
-            limitations.append(
-                "Navegadores de escritorio no tienen antena NFC integrada de forma predeterminada."
-            )
-            fallbacks.append({
-                "channel": "simulated_tap",
-                "title": "Simulador Holográfico NFC",
-                "description": "Emula el contacto y lectura de tags para pruebas y desarrollo de software.",
-            })
-            fallbacks.append({
-                "channel": "external_reader_pc_sc",
-                "title": "Lector USB/Bluetooth ACR122U",
-                "description": "Integración compatible con lectores de tarjetas PC/SC de escritorio.",
-            })
-            fallbacks.append({
-                "channel": "dynamic_qr_code",
-                "title": "Código QR de Transferencia",
-                "description": "Transmisión visual de datos hacia teléfonos móviles.",
-            })
-        else:
-            fallbacks.append({
-                "channel": "dynamic_qr_code",
-                "title": "Código QR de Respaldo",
-                "description": "Alternativa inmediata si el hardware NFC del usuario está desactivado.",
-            })
-
-        capability_score = 100 if web_nfc_available else (75 if is_ios else 80)
-
+        web_nfc_available = has_web_nfc is True
+        limitations = ["La presencia de la API no garantiza permiso, sensor activo ni compatibilidad con la etiqueta."]
+        fallbacks = [{"channel": "dynamic_qr_code", "title": "QR para enlaces"},
+                     {"channel": "universal_deep_link", "title": "Enlace HTTPS"}]
+        if is_desktop:
+            fallbacks.append({"channel": "windows_proximity", "title": "Comprobar sensor de Windows"})
+        from app.services.terminal_payments import configuration
         return {
             "ok": True,
             "engine": "NFC CORE ENGINE v2.0 (Liseth AI)",
@@ -204,18 +87,18 @@ class NFCCoreEngine:
             },
             "web_nfc_supported": web_nfc_available,
             "capabilities": {
-                "ndef_read": can_read_ndef,
-                "ndef_write": can_write_ndef,
-                "ndef_lock": web_nfc_available,
+                "ndef_read": web_nfc_available,
+                "ndef_write": web_nfc_available,
+                "ndef_lock": False,
                 "smart_business_cards": True,
                 "dynamic_links": True,
                 "file_exchange_handshake": True,
-                "contactless_checkout_links": can_tap_to_pay_browser,
-                "terminal_pos_hooks": True,
-                "simulated_holographic_tap": can_holographic_sim,
+                "contactless_checkout_links": False,
+                "terminal_pos_hooks": configuration() == "TEST_CONFIGURED",
+                "simulated_holographic_tap": False,
             },
             "supported_tag_types": self.SUPPORTED_PROTOCOLS,
-            "capability_score_pct": capability_score,
+            "web_nfc_api_reported": web_nfc_available,
             "limitations": limitations,
             "fallback_matrix": fallbacks,
             "timestamp": datetime.now(timezone.utc).isoformat(),
@@ -242,9 +125,25 @@ class NFCCoreEngine:
             }
 
         capacity = self.TAG_CAPACITIES.get(tag_type.upper(), self.TAG_CAPACITIES["DEFAULT"])
-        # Estimate NDEF payload size in bytes
-        raw_str = json.dumps(records, ensure_ascii=False)
-        estimated_bytes = len(raw_str.encode("utf-8"))
+        import ndef
+        try:
+            encoded = []
+            for entry in records:
+                kind, value = entry.get("recordType", entry.get("type")), entry["data"]
+                if kind == "text":
+                    encoded.append(ndef.TextRecord(value))
+                elif kind == "url":
+                    encoded.append(ndef.UriRecord(value))
+                elif kind == "mime":
+                    encoded.append(ndef.Record(entry["mediaType"], "", value.encode("utf-8")))
+                else:
+                    raise ValueError
+            if not encoded:
+                raise ValueError
+            size = len(b"".join(ndef.message_encoder(encoded)))
+            estimated_bytes = size + (5 if size >= 255 else 3) if tag_type.upper().startswith("NTAG") else size
+        except (KeyError, ValueError, TypeError, AttributeError, ndef.EncodeError):
+            return {"valid": False, "can_write": False, "error": "Registro NDEF no válido."}
 
         if estimated_bytes > capacity:
             return {
@@ -373,7 +272,7 @@ class NFCCoreEngine:
             "socials": socials,
             "commercial_info": commercial_info or {},
         }
-        self._record_in_memory(entry)
+        self._record_in_memory({k: entry[k] for k in ("id", "type", "created_at", "status")})
         return entry
 
     # =========================================================================
@@ -395,6 +294,10 @@ class NFCCoreEngine:
         Can be updated at any time without having to reflash physical hardware!
         """
         clean_code = short_code.strip().lower()
+        dest = urlsplit(destination_url)
+        if (not re.fullmatch(r"[a-z0-9_-]{1,64}", clean_code) or dest.scheme != "https" or not dest.hostname
+                or dest.username is not None or re.search(r"""[\s<>"']""", destination_url)):
+            raise ValueError("Enlace NFC no válido.")
         link_id = f"nlnk_{uuid.uuid4().hex[:10]}"
 
         link_entry = {
@@ -477,7 +380,7 @@ class NFCCoreEngine:
                 },
                 {
                     "recordType": "url",
-                    "data": f"https://liseth.ai/nfc/files/download/{access_token}",
+                    "data": f"/api/nfc/files/download/{access_token}",
                 },
             ],
         }
@@ -507,7 +410,9 @@ class NFCCoreEngine:
                 "message": "Se requiere confirmación explícita del propietario del archivo antes de transferirlo.",
             }
 
-        entry["status"] = "downloaded"
+        if entry["status"] == "redeemed":
+            return {"ok": False, "error": "Referencia ya utilizada."}
+        entry["status"] = "redeemed"
         return {
             "ok": True,
             "file_name": entry["file_name"],
@@ -550,8 +455,8 @@ class NFCCoreEngine:
                 "data": json.dumps(payload, ensure_ascii=False),
             },
             {
-                "recordType": "url",
-                "data": f"https://liseth.ai/ai/trigger?id={tx_id}&agent={agent_id}",
+                "recordType": "text",
+                "data": f"Referencia local {tx_id}",
             },
             {
                 "recordType": "text",
@@ -577,8 +482,10 @@ class NFCCoreEngine:
         """Converts between COP, USD, EUR, USDT, BTC, and ETH."""
         f = from_curr.upper().strip()
         t = to_curr.upper().strip()
-        f_rate = self.RATES_TO_COP.get(f, 1.0)
-        t_rate = self.RATES_TO_COP.get(t, 1.0)
+        if f not in self.RATES_TO_COP or t not in self.RATES_TO_COP:
+            raise ValueError("Divisa sin tasa de referencia.")
+        f_rate = self.RATES_TO_COP[f]
+        t_rate = self.RATES_TO_COP[t]
 
         amount_cop = amount * f_rate
         converted = amount_cop / t_rate
@@ -588,111 +495,26 @@ class NFCCoreEngine:
             "from_currency": f,
             "to_currency": t,
             "converted_amount": round(converted, 8 if t in ("BTC", "ETH") else 2),
+            "source": "static_reference", "live": False,
             "exchange_rate": round(f_rate / t_rate, 6),
             "timestamp": datetime.now(timezone.utc).isoformat(),
         }
 
-    def create_payment_payload(
-        self,
-        amount: float,
-        currency: str = "COP",
-        concept: str = "Pago de servicios",
-        recipient: str = "Santiago",
-        method: str = "bre_b",
-        reference: Optional[str] = None,
-    ) -> Dict[str, Any]:
-        """
-        Creates a tokenized, verifiable contactless payment payload formatted for NDEF transmission.
-        Strictly tokenized; never processes raw PAN or CVV card credentials.
-        """
-        tx_id = f"TX-NFC-{uuid.uuid4().hex[:8].upper()}"
-        timestamp_iso = datetime.now(timezone.utc).isoformat()
-        ref = reference or f"REF-{int(time.time())}"
-        curr = currency.upper().strip()
-        meth = method.lower().strip()
+    def get_merchant_catalog(self, store_id=""):
+        return self._merchant_catalogs.get(store_id)
 
-        sig_data = f"{tx_id}:{amount}:{curr}:{recipient}:{ref}"
-        signature = hashlib.sha256(sig_data.encode("utf-8")).hexdigest()[:16]
+    def record_merchant_checkin(self, store_id, user_id):
+        merchant = self.get_merchant_catalog(store_id)
+        if not merchant:
+            return {"ok": False, "error": "Comercio sin configurar."}
+        key = (store_id, user_id)
+        points = int(merchant.get("visit_points", 0))
+        self._visits[key] = self._visits.get(key, 0) + points
+        return {"ok": True, "points_earned": points, "session_points": self._visits[key]}
 
-        payment_data = {
-            "protocol": "LISETH_NFC_PAY_V1",
-            "tx_id": tx_id,
-            "timestamp": timestamp_iso,
-            "amount": float(amount),
-            "currency": curr,
-            "concept": concept,
-            "recipient": recipient,
-            "method": meth,
-            "reference": ref,
-            "signature": signature,
-        }
-
-        if meth in ("nequi", "nequi_pay"):
-            deep_link = f"https://recarga.nequi.com.co/billetera?monto={int(amount)}&ref={ref}"
-        elif meth in ("daviplata", "daviplata_pay"):
-            deep_link = f"daviplata://pago?valor={int(amount)}&destino={recipient}&ref={ref}"
-        elif meth in ("bre_b", "breb", "interoperable"):
-            deep_link = f"breb://pay?m={int(amount)}&c={curr}&to={recipient}&ref={ref}&sig={signature}"
-        elif meth in ("crypto", "usdt", "btc"):
-            deep_link = f"ethereum:0x71C.../transfer?address={recipient}&uint256={amount}"
-        else:
-            deep_link = f"lisethpay://tx/{tx_id}?amount={amount}&currency={curr}&ref={ref}"
-
-        ndef_records = [
-            {
-                "recordType": "mime",
-                "mediaType": "application/vnd.liseth.payment+json",
-                "data": json.dumps(payment_data, ensure_ascii=False),
-            },
-            {
-                "recordType": "url",
-                "data": deep_link,
-            },
-            {
-                "recordType": "text",
-                "data": f"Cobro Contactless Liseth: {curr} {amount:,.2f} - {concept} (Ref: {ref})",
-            },
-        ]
-
-        tx_entry = {
-            "id": tx_id,
-            "created_at": timestamp_iso,
-            "type": "payment",
-            "direction": "outgoing",
-            "amount": amount,
-            "currency": curr,
-            "recipient": recipient,
-            "sender": "Santiago",
-            "concept": concept,
-            "method": meth,
-            "status": "pending_tap",
-            "payload": payment_data,
-            "ndef_records": ndef_records,
-            "deep_link": deep_link,
-            "signature": signature,
-        }
-        self._record_in_memory(tx_entry)
-        return tx_entry
-
-    def get_merchant_catalog(self, store_id: str = "store_demo") -> Dict[str, Any]:
-        """Returns commercial catalog, promotions, and loyalty info for a store."""
-        return self._merchant_catalogs.get(store_id, self._merchant_catalogs["store_demo"])
-
-    def record_merchant_checkin(self, store_id: str, user_id: str) -> Dict[str, Any]:
-        """Voluntary loyalty visit check-in via NFC tap."""
-        now_iso = datetime.now(timezone.utc).isoformat()
-        return {
-            "ok": True,
-            "store_id": store_id,
-            "user_id": user_id,
-            "points_earned": 10,
-            "message": "¡Visita voluntaria registrada! Has sumado 10 puntos de fidelización.",
-            "timestamp": now_iso,
-        }
-
-    # =========================================================================
-    # 8. SECURITY KEYS, HARDWARE CHALLENGE & TAG LIFECYCLE
-    # =========================================================================
+    @staticmethod
+    def public_tag(tag):
+        return {k: tag[k] for k in ("id", "name", "status", "is_active", "tap_count") if k in tag}
 
     def enroll_security_badge(
         self,
@@ -700,9 +522,9 @@ class NFCCoreEngine:
         label: str = "Credencial de Santiago",
         secret: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Enrolls an NFC tag UID as an authorized hardware key for proximity unlock."""
+        """Register a label for this session. This does not grant permissions."""
         uid_clean = badge_uid.upper().strip()
-        secret_clean = secret or f"STARK-SEC-{uuid.uuid4().hex[:12]}"
+        secret_clean = secret or secrets.token_hex(32)
         shash = hashlib.sha256(f"{uid_clean}:{secret_clean}".encode("utf-8")).hexdigest()
 
         badge_entry = {
@@ -715,25 +537,15 @@ class NFCCoreEngine:
             "created_at": datetime.now(timezone.utc).isoformat(),
             "secret_hash": shash,
             "is_active": True,
-            "permissions": ["unlock_liseth", "sign_payment", "elevate_admin"],
+            "permissions": [],
         }
         self._registered_tags[uid_clean] = badge_entry
         return badge_entry
 
     def verify_security_badge(self, badge_uid: str) -> Dict[str, Any]:
-        """Verifies if an NFC tag UID is an enrolled security key."""
-        uid_clean = badge_uid.upper().strip()
-        for t in self._registered_tags.values():
-            if t.get("uid") == uid_clean and t.get("status") == "active":
-                return {
-                    "authorized": True,
-                    "badge": t,
-                    "message": f"Acceso concedido para {t.get('name', 'Santiago')}.",
-                }
-        return {
-            "authorized": False,
-            "message": f"Tag NFC {badge_uid} no está enrolado como llave de seguridad activa.",
-        }
+        tag = self._registered_tags.get(badge_uid.upper().strip())
+        label = tag["name"] if tag else "Etiqueta desconocida"
+        return {"authorized": False, "recognized": bool(tag), "message": f"{label}. El UID no autentica al usuario."}
 
     def generate_tag_challenge(self, tag_id: str) -> Dict[str, Any]:
         """Generates an anti-replay cryptographic challenge nonce for sensitive tag operations."""
@@ -746,6 +558,7 @@ class NFCCoreEngine:
 
         nonce = secrets.token_hex(16)
         tag["last_challenge"] = nonce
+        tag["deadline"] = time.monotonic() + 60
         return {
             "ok": True,
             "tag_id": tag["id"],
@@ -762,15 +575,14 @@ class NFCCoreEngine:
         if not tag:
             return {"ok": False, "error": "Tag no encontrado."}
 
-        nonce = tag.get("last_challenge")
-        if not nonce:
+        nonce = tag.pop("last_challenge", None)
+        if not nonce or time.monotonic() > tag.get("deadline", 0):
             return {"ok": False, "error": "No hay desafío activo para este tag."}
 
-        secret = tag.get("secret_hash") or "DEFAULT_STARK_SECRET"
+        secret = tag["secret_hash"]
         expected = hmac.new(secret.encode("utf-8"), nonce.encode("utf-8"), hashlib.sha256).hexdigest()
 
-        if hmac.compare_digest(expected, client_response_hmac):
-            tag["last_challenge"] = None  # Consume challenge to prevent replay
+        if client_response_hmac.isascii() and hmac.compare_digest(expected, client_response_hmac):
             tag["tap_count"] = tag.get("tap_count", 0) + 1
             tag["last_tapped_at"] = datetime.now(timezone.utc).isoformat()
             return {"ok": True, "authenticated": True, "message": "Verificación criptográfica exitosa."}
@@ -781,78 +593,15 @@ class NFCCoreEngine:
     # 9. INCOMING TAP PROCESSING & LEDGER
     # =========================================================================
 
-    def process_incoming_tap(
-        self,
-        serial_number: Optional[str] = None,
-        records: Optional[List[Dict[str, Any]]] = None,
-        raw_text: Optional[str] = None,
-        simulated: bool = False,
-    ) -> Dict[str, Any]:
-        """Processes an incoming physical or simulated NFC tap."""
-        tx_id = f"TAP-{uuid.uuid4().hex[:8].upper()}"
-        timestamp_iso = datetime.now(timezone.utc).isoformat()
-        records = records or []
-
-        parsed_type = "unknown"
-        extracted_data: Dict[str, Any] = {}
-        summary = "Etiqueta NFC leída correctamente."
-
-        for rec in records:
-            rtype = rec.get("recordType", "")
-            data = rec.get("data", "")
-            media_type = rec.get("mediaType", "")
-
-            if media_type == "application/vnd.liseth.payment+json" or (isinstance(data, str) and "LISETH_NFC_PAY" in data):
-                parsed_type = "payment"
-                try:
-                    pjson = json.loads(data) if isinstance(data, str) else data
-                    extracted_data["payment"] = pjson
-                    summary = f"Pago Contactless recibido: {pjson.get('currency', 'COP')} {pjson.get('amount', 0):,} ({pjson.get('concept', 'Sin concepto')})"
-                except Exception:
-                    pass
-
-            elif media_type == "text/vcard" or (isinstance(data, str) and "BEGIN:VCARD" in data):
-                parsed_type = "vcard"
-                extracted_data["vcard"] = data
-                summary = "Tarjeta de presentación digital (vCard) recibida."
-
-            elif media_type == "application/vnd.liseth.ai_trigger+json":
-                parsed_type = "ai_trigger"
-                try:
-                    pjson = json.loads(data) if isinstance(data, str) else data
-                    extracted_data["ai_trigger"] = pjson
-                    summary = f"Disparador IA detectado: Agente '{pjson.get('agent_id')}' con prompt '{pjson.get('prompt')}'"
-                except Exception:
-                    pass
-
-            elif rtype == "url":
-                if parsed_type == "unknown":
-                    parsed_type = "url"
-                extracted_data["url"] = data
-                summary = f"Enlace dinámico recibido por NFC: {data}"
-
-            elif rtype == "text":
-                if parsed_type == "unknown":
-                    parsed_type = "text"
-                extracted_data["text"] = data
-                summary = f"Texto recibido por NFC: {data[:60]}..."
-
-        if raw_text and not extracted_data:
-            parsed_type = "text"
-            extracted_data["text"] = raw_text
-            summary = f"Lectura NFC directa: {raw_text[:60]}"
-
-        entry = {
-            "id": tx_id,
-            "created_at": timestamp_iso,
-            "serial_number": serial_number or "NFC-TAG-SIMULATED",
-            "type": parsed_type,
-            "direction": "incoming",
-            "status": "completed" if not simulated else "simulated",
-            "summary": summary,
-            "extracted_data": extracted_data,
-            "records_count": len(records),
-        }
+    def process_incoming_tap(self, serial_number=None, records=None, raw_text=None, simulated=False):
+        if simulated or not records or len(records) > 16:
+            raise ValueError("Se requieren registros de una lectura NDEF.")
+        kind = "ndef"
+        if any(r.get("mediaType") == "application/vnd.liseth.payment+json" for r in records):
+            kind = "untrusted_payment_request"
+        entry = {"type": kind, "status": "READ", "payment_verified": False, "extracted_data": {},
+                 "summary": f"{len(records)} registros NDEF. Sin efecto financiero.",
+                 "id": uuid.uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat()}
         self._record_in_memory(entry)
         return entry
 
@@ -883,24 +632,11 @@ class NFCCoreEngine:
     def get_status(self) -> Dict[str, Any]:
         """Returns the operational status and capabilities of the NFC Core Engine."""
         return {
-            "engine": "Liseth NFC CORE ENGINE (v2.0 Universal)",
+            "engine": "Liseth NFC",
             "supported_protocols": self.SUPPORTED_PROTOCOLS,
-            "payment_methods": [
-                "Bre-B Interoperable (Colombia)",
-                "Nequi / Daviplata Contactless Token",
-                "Tokenized Card Tap (EMV / ISO 14443-A)",
-                "Wompi / PSE Deep Links",
-                "Crypto Contactless Beaming (USDT / BTC / ETH)",
-            ],
-            "beam_profiles": [
-                "Tarjeta de Contacto Personal (vCard 3.0 / 4.0)",
-                "Enlace Dinámico de Portafolio / Redes",
-                "Disparador de Agente IA (Smart AI Tag)",
-                "Intercambio Seguro de Archivos P2P",
-                "Cobro Directo Contactless",
-                "Llave Criptográfica de Acceso",
-            ],
-            "hardware_support": "Multiplataforma Universal: Web NFC nativo (Android), QR Dinámico & Universal Links (iOS), Lector PC/SC & Simulador Holográfico (Desktop)",
+            "payment_methods": [],
+            "beam_profiles": ["vCard", "Texto", "Enlaces"],
+            "hardware_support": "Consultar /api/nfc/hardware y permisos del navegador",
             "status": "ONLINE",
             "total_transactions": len(self._memory_ledger),
             "registered_tags_count": len(self._registered_tags),
@@ -918,7 +654,7 @@ class NFCCoreEngine:
             f"- **Etiquetas Registradas**: `{st.get('registered_tags_count')}` | **Enlaces Dinámicos**: `{st.get('dynamic_links_count')}`\n\n"
             f"**Métodos de Pago Contactless Habilitados**:\n{methods}\n\n"
             f"**Perfiles de Operación y Transmisión**:\n{profiles}\n\n"
-            "Listo para leer, escribir, emitir cobros, transferir tarjetas vCard o activar agentes de IA, señor Santiago."
+            "Servicio de etiquetas activo. La autorización de pagos se verifica por separado."
         )
 
     def get_creator_dashboard(self) -> Dict[str, Any]:
@@ -938,7 +674,7 @@ class NFCCoreEngine:
                 "file_transfers_active": len(self._file_transfers),
                 "merchants_enrolled": len(self._merchant_catalogs),
             },
-            "tags": list(self._registered_tags.values()),
+            "tags": [self.public_tag(t) for t in self._registered_tags.values()],
             "dynamic_links": list(self._dynamic_links.values()),
             "recent_ledger": self.get_ledger(limit=15),
             "timestamp": datetime.now(timezone.utc).isoformat(),

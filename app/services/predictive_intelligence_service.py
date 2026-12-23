@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import datetime
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger("jarvis.predictive_intelligence")
 
@@ -26,7 +26,6 @@ class PredictiveIntelligenceService:
         """
         now = datetime.datetime.now()
         hour = now.hour
-        weekday = now.weekday()  # 0=Monday, 6=Sunday
 
         # Determine circadian business phase
         if 5 <= hour < 12:

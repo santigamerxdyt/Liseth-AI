@@ -1,0 +1,23 @@
+{
+  "status": "failed",
+  "startedUtc": "2026-12-19T19:16:50.828688+00:00",
+  "snapshotSha256": "72af0f1f8d1f5405b00c153a64aca80f2f2bb5645c458ed8a35a00408111852d",
+  "source": "Windows SAPI",
+  "output": "SDL dummy",
+  "microphone": "simulated",
+  "provider": "https://www.google.com/speech-api/v2/recognize",
+  "speechRecognition": "3.18.0+liseth.1",
+  "voskInstalled": false,
+  "language": "es-CO",
+  "transcriptions": [
+    {
+      "duringPlayback": false,
+      "text": "Cuéntame un cuento corto sobre un gato en dos frases",
+      "seconds": 1.24
+    }
+  ],
+  "interruptions": [],
+  "aifcLoaded": false,
+  "voskLoaded": false,
+  "finishedUtc": "2026-12-19T19:17:08.249140+00:00"
+}

@@ -4,6 +4,7 @@ import importlib.metadata as metadata
 import importlib.util
 import json
 import platform
+import os
 import re
 import sys
 from collections import defaultdict
@@ -11,7 +12,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-LAYERS = ("actions", "services", "routers", "connectors", "core")
+LAYERS = ("actions", "services", "routers", "connectors", "core", "autonomous")
 
 
 def main():
@@ -31,7 +32,7 @@ def main():
     print("\n## Node\n")
     for group in ("dependencies", "optionalDependencies"):
         for name, requirement in package.get(group, {}).items():
-            installed = ROOT / "node_modules" / name / "package.json"
+            installed = Path(os.getenv("LISETH_NODE_MODULES") or ROOT / "node_modules") / name / "package.json"
             version = json.loads(installed.read_text(encoding="utf-8"))["version"] if installed.is_file() else "Ausente"
             print(f"- `{name}` {requirement} · {group} · {version}")
 

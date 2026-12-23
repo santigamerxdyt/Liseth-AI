@@ -1,0 +1,30 @@
+{
+  "diagnostic": [
+    ["altura","Nora es más alta que Iris. Eva es más alta que Nora. ¿Quién es la más alta? Responde solo con el nombre.","eva"],
+    ["edad","Luis es mayor que Teo. Teo es mayor que Raúl. ¿Quién es el más joven? Responde solo con el nombre.","raul"],
+    ["orden","Olga llegó antes que Sara. Julia llegó antes que Olga. ¿Quién llegó en segundo lugar? Responde solo con el nombre.","olga"],
+    ["logica","Todos los robles son árboles. Todos los árboles son plantas. ¿Todos los robles son plantas? Responde solo con sí o no.","si"],
+    ["exclusion","Ningún reptil es un ave. La iguana es un reptil. ¿La iguana es un ave? Responde solo con sí o no.","no"],
+    ["inventario","Tenía 28 fichas. Regalé 9 y luego recibí 6. ¿Cuántas fichas tengo ahora? Responde solo con el número.","25"],
+    ["cambio","Compro 3 libros a 7 pesos cada uno y pago con 50 pesos. ¿Cuánto cambio recibo? Responde solo con el número.","29"],
+    ["porcentaje","Una mochila cuesta 80 pesos y tiene un descuento del 25 %. ¿Cuánto pago? Responde solo con el número.","60"],
+    ["reparto","Se reparten 56 cartas por igual entre 8 personas. ¿Cuántas cartas recibe cada persona? Responde solo con el número.","7"],
+    ["minutos","Una clase empieza a las 09:45 y termina a las 11:10. ¿Cuántos minutos dura? Responde solo con el número.","85"],
+    ["prioridad","Calcula 9 + 4 * 6. Responde solo con el número.","33"],
+    ["python","En Python, ¿qué imprime print((17 - 5) * 3)? Responde solo con el número.","36"]
+  ],
+  "reserve": [
+    ["talla","Lía es más baja que Marta. Rita es más alta que Marta. ¿Quién es la más baja? Contesta solo con el nombre.","lia"],
+    ["antiguedad","Inés es menor que Vera. Alba es mayor que Vera. ¿Quién es la mayor? Responde solo con el nombre.","alba"],
+    ["carrera","Bruno llegó después que Hugo. Leo llegó antes que Hugo. ¿Quién llegó primero? Responde solo con el nombre.","leo"],
+    ["categorias","Todos los pinos son árboles. Ningún árbol es un insecto. ¿Algún pino es un insecto? Responde solo con sí o no.","no"],
+    ["pertenencia","Todos los mamíferos son animales. El delfín es un mamífero. ¿El delfín es un animal? Contesta solo con sí o no.","si"],
+    ["saldo","Tenía 16 canicas. Recibí 13 y después perdí 8. ¿Cuántas canicas tengo ahora? Responde solo con el número.","21"],
+    ["pago","Compro 4 lápices a 6 pesos cada uno y pago con 40 pesos. ¿Cuánto me devuelven? Contesta solo con el número.","16"],
+    ["rebaja","Un reloj cuesta 150 pesos y tiene un descuento del 20%. ¿Cuál es el precio final? Responde solo con el número.","120"],
+    ["grupos","Se distribuyen 63 semillas por igual entre 7 bolsas. ¿Cuántas semillas hay en cada bolsa? Contesta solo con el número.","9"],
+    ["duracion","Un viaje comienza a las 14:55 y acaba a las 16:03. ¿Cuántos minutos dura? Responde solo con el número.","68"],
+    ["operaciones","Calcula (22 + 8) * 2. Devuelve solo el número.","60"],
+    ["codigo","Python. ¿Qué muestra print(42 - 3 * 8)? Responde solo con el número.","18"]
+  ]
+}

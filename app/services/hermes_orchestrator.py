@@ -7,10 +7,9 @@ Central AI brain and multi-agent coordination hub that unifies:
 - Streaming responses and audio synthesis coordination.
 - Graceful error recovery and execution cancellation.
 """
-import asyncio
 import logging
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from app.services.hermes_adapter import hermes_adapter
 
 logger = logging.getLogger("jarvis.hermes_orchestrator")

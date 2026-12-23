@@ -121,7 +121,6 @@ def test_voice_router_rest_endpoints():
 
 
 def test_transcription_keeps_words_before_and_after_a_pause(tmp_path, monkeypatch):
-    import speech_recognition as sr
     import vosk
     from unittest.mock import Mock
     from app.services import speech_input
@@ -133,7 +132,7 @@ def test_transcription_keeps_words_before_and_after_a_pause(tmp_path, monkeypatc
     recognizer.Result.return_value = '{"text":"naranja"}'
     recognizer.FinalResult.return_value = '{"text":"planeta y ventana"}'
     monkeypatch.setattr(vosk, "KaldiRecognizer", lambda model, rate: recognizer)
-    assert speech_input.transcribe(sr.AudioData(bytes(16000), 16000, 2)) == "naranja planeta y ventana"
+    assert speech_input.transcribe(bytes(16000)) == "naranja planeta y ventana"
 
 
 @pytest.mark.parametrize("selected,fail_native,expected", [

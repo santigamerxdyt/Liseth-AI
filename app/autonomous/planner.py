@@ -10,7 +10,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-from app.autonomous.security import AutonomyLevel, Permission
+from app.autonomous.security import AutonomyLevel
 
 
 @dataclass

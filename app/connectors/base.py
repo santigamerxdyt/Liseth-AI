@@ -3,7 +3,7 @@ BaseConnector - Abstract interface for external service connectors in JARVIS / L
 Standardizes authenticate, list_actions, and execute_action.
 """
 from abc import ABC, abstractmethod
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 
 class BaseConnector(ABC):

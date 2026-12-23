@@ -37,11 +37,6 @@ class EmbeddedCognitiveEngine:
         tokens = set(clean.split())
 
         # 1. SALUDOS, IDENTIDAD Y BIENVENIDA
-        saludos = {
-            "hola", "buenas", "buenos", "dias", "tardes", "noches", "hey",
-            "liseth", "quien", "eres", "como", "estas", "presentate", "ayuda",
-            "comandos", "inicio", "start", "help"
-        }
         if not query or any(s in tokens for s in ["hola", "buenas", "hey"]) or (
             tokens.intersection({"quien", "eres"}) == {"quien", "eres"}
         ) or tokens.intersection({"como", "estas"}) == {"como", "estas"}:

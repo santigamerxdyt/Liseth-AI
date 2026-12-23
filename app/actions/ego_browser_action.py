@@ -7,7 +7,6 @@ element interactions, and site learnings to the action dispatcher and brain rout
 from __future__ import annotations
 
 import logging
-import os
 from typing import Any, Dict, Optional
 
 from app.services.ego_browser_service import ego_browser_service

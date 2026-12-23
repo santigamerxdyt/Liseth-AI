@@ -6,7 +6,7 @@ Prefixes:
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import List, Optional
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -38,6 +38,9 @@ class PersonalityUpdateRequest(BaseModel):
     creativity: Optional[str] = None
     formality: Optional[str] = None
     detail: Optional[str] = None
+    closeness: Optional[str] = None
+    humor: Optional[str] = None
+    technical: Optional[str] = None
     auto_adapt: Optional[bool] = None
     active_project: Optional[str] = None
 
@@ -122,5 +125,7 @@ async def update_personality_config(req: PersonalityUpdateRequest):
     try:
         cfg = personality_manager.update_config(req.model_dump(exclude_none=True))
         return {"ok": True, "personality": cfg}
-    except Exception as exc:
-        raise HTTPException(status_code=400, detail=f"Configuración de personalidad inválida: {exc}")
+    except OSError:
+        raise HTTPException(status_code=503, detail="No se pudo guardar el perfil.") from None
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Configuración de personalidad inválida.") from None

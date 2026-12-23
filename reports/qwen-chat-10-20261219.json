@@ -1,0 +1,155 @@
+{
+  "dateLocal": "2026-12-19",
+  "suite": "2026.12.19-2",
+  "source": "testclient /api/brain/chat · synthetic data, local model forced in temporary copy",
+  "initialContext": {
+    "passed": 8,
+    "rows": [
+      {
+        "task": "instructions",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "15",
+        "passed": false
+      },
+      {
+        "task": "code",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "12",
+        "passed": true
+      },
+      {
+        "task": "document",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "Lima",
+        "passed": true
+      },
+      {
+        "task": "reasoning",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "40",
+        "passed": false
+      },
+      {
+        "task": "context_sum",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "12",
+        "passed": true
+      },
+      {
+        "task": "context_other_sum",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "15",
+        "passed": true
+      },
+      {
+        "task": "context_length",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "3",
+        "passed": true
+      },
+      {
+        "task": "context_four_sum",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "10",
+        "passed": true
+      },
+      {
+        "task": "context_max",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "7",
+        "passed": true
+      },
+      {
+        "task": "context_spaces",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "12",
+        "passed": true
+      }
+    ]
+  },
+  "revisedContext": {
+    "passed": 10,
+    "rows": [
+      {
+        "task": "instructions",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "25",
+        "passed": true
+      },
+      {
+        "task": "code",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "12",
+        "passed": true
+      },
+      {
+        "task": "document",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "Lima",
+        "passed": true
+      },
+      {
+        "task": "reasoning",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "80",
+        "passed": true
+      },
+      {
+        "task": "context_sum",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "12",
+        "passed": true
+      },
+      {
+        "task": "context_other_sum",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "15",
+        "passed": true
+      },
+      {
+        "task": "context_length",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "3",
+        "passed": true
+      },
+      {
+        "task": "context_four_sum",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "10",
+        "passed": true
+      },
+      {
+        "task": "context_max",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "7",
+        "passed": true
+      },
+      {
+        "task": "context_spaces",
+        "status": 200,
+        "provider": "qwen-local",
+        "observed": "12",
+        "passed": true
+      }
+    ]
+  }
+}

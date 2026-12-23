@@ -8,7 +8,6 @@ Integrates Vercel Labs Agent Skills:
 
 from __future__ import annotations
 
-import io
 import json
 import logging
 import os
@@ -17,9 +16,8 @@ import shutil
 import subprocess
 import tarfile
 import time
-import urllib.request
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple
 
 logger = logging.getLogger("jarvis.vercel_skills")
 
@@ -593,7 +591,7 @@ class VercelSkillsService:
         if "results" in audit:
             # Multi-file directory summary
             lines = [
-                f"### ⚛️ Auditoría de React y Next.js (Vercel Engineering)",
+                "### ⚛️ Auditoría de React y Next.js (Vercel Engineering)",
                 f"- **Directorio Analizado**: `{audit.get('directory')}`",
                 f"- **Archivos con Hallazgos**: `{audit.get('files_audited')}`",
                 f"- **Puntuación Promedio de Rendimiento**: `{audit.get('average_score')} / 100`",
@@ -607,7 +605,7 @@ class VercelSkillsService:
 
         # Single file report
         lines = [
-            f"### ⚛️ Auditoría de Rendimiento React (Vercel Engineering)",
+            "### ⚛️ Auditoría de Rendimiento React (Vercel Engineering)",
             f"- **Componente**: `{audit.get('file')}`",
             f"- **Calificación**: `{audit.get('grade')}` (`{audit.get('score')} / 100`)",
             f"- **Total de Observaciones**: `{audit.get('total_findings')}`",
@@ -634,7 +632,7 @@ class VercelSkillsService:
     def format_design_audit_report(self, audit: Dict[str, Any]) -> str:
         """Formats Web Design & Interface Guidelines audit results."""
         lines = [
-            f"### 🎨 Auditoría de Interfaz Web y UX (Web Interface Guidelines)",
+            "### 🎨 Auditoría de Interfaz Web y UX (Web Interface Guidelines)",
             f"- **Archivo Evaluado**: `{audit.get('file')}`",
             f"- **Índice de Cumplimiento UX**: `{audit.get('compliance_score')} / 100`",
             f"- **Observaciones Detectadas**: `{audit.get('total_findings')}`",

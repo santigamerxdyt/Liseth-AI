@@ -6,14 +6,14 @@ personalization configuration synchronization, network interfaces, and persisten
 import logging
 import socket
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select, delete, update
+from sqlalchemy import select, delete
 
 from app.config import settings
 from app.connectors.system_connector import system_connector
 from app.core.database import AsyncSessionLocal
-from app.core.models import AppSetting, ChatMessage, UserProfile
+from app.core.models import ChatMessage, UserProfile
 from app.services.brain_router import brain_router
 from app.services.soul_service import soul_service
 
@@ -80,6 +80,7 @@ async def system_status():
 @router.get("/config")
 async def get_config():
     """Returns general configuration, personalization settings, and active brain metadata."""
+    from app.ops.runtime import ACTIVE
     personalization = {
         "userTitle": "Señor Santiago",
         "userName": "Santiago",
@@ -112,8 +113,8 @@ async def get_config():
         "activeModel": brain_router.active_model,
         "personalization": personalization,
         "voiceSettings": {
-            "enabled": True,
-            "provider": "edge",
+            "enabled": not ACTIVE or ACTIVE["voice"] != "off",
+            "provider": "edge" if not ACTIVE or ACTIVE["voice"] == "online" else ACTIVE["voice"],
             "voiceId": "es-CO-SalomeNeural",
             "pitch": "+20Hz",
             "rate": "+10%",

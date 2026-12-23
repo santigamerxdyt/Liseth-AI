@@ -45,12 +45,9 @@ def stark_vault_action(parameters: Optional[Dict[str, Any]] = None) -> str:
             )
 
         if action in ["package_nfc", "nfc_beam", "compartir_secreto"]:
-            secret = str(params.get("secret") or params.get("text") or "STARK-SECRET-2026")
-            label = str(params.get("label") or "Credencial Protegida")
-            pkg = stark_vault_service.package_secret_for_nfc(secret, label=label)
-            return f"✓ Secreto '{pkg['label']}' empaquetado y listo para transmisión NFC (Checksum: `{pkg['checksum']}`)."
+            return "No se admite la transmisión de contraseñas en etiquetas NFC."
 
-        return f"Acción Stark Vault '{action}' no reconocida. Opciones: 'generate', 'audit', 'package_nfc'."
+        return f"Acción Stark Vault '{action}' no reconocida. Opciones: 'generate', 'audit'."
 
     except Exception as e:
         logger.error(f"Error in stark_vault_action: {e}", exc_info=True)

@@ -11,8 +11,7 @@ import datetime
 import json
 import logging
 import threading
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 from app.config import settings
 

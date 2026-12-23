@@ -12,13 +12,10 @@ Enterprise-grade vulnerability assessment, security scanning, and threat modelin
 
 from __future__ import annotations
 
-import json
 import logging
-import os
 import re
-import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List
 
 logger = logging.getLogger("jarvis.security_audit")
 
@@ -221,7 +218,7 @@ class SecurityAuditService:
         }.get(risk, risk)
 
         lines = [
-            f"### 🛡️ Informe de Auditoría de Ciberseguridad (Security Audit)",
+            "### 🛡️ Informe de Auditoría de Ciberseguridad (Security Audit)",
             f"- **Objetivo Evaluado**: `{target}`",
             f"- **Nivel de Riesgo**: **{badge_risk}**",
             f"- **Puntuación de Seguridad**: `{score} / 100`",

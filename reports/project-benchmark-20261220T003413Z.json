@@ -1,0 +1,169 @@
+{
+  "scenario": "scan + report / 3 x 100 synthetic Python files",
+  "baseline": {
+    "at": "2026-12-20T00:33:49.589511+00:00",
+    "files": 100,
+    "samples": [
+      {
+        "mode": "full",
+        "ms": 595.95,
+        "read": 289000,
+        "reused": 0,
+        "cpuMs": 578.1,
+        "rssMiB": 44
+      },
+      {
+        "mode": "unchanged",
+        "ms": 289.04,
+        "read": 0,
+        "reused": 100,
+        "cpuMs": 281.2,
+        "rssMiB": 44
+      },
+      {
+        "mode": "one",
+        "ms": 269.09,
+        "read": 2898,
+        "reused": 99,
+        "cpuMs": 265.6,
+        "rssMiB": 44.3
+      },
+      {
+        "mode": "full",
+        "ms": 564.06,
+        "read": 289008,
+        "reused": 0,
+        "cpuMs": 562.5,
+        "rssMiB": 44.2
+      },
+      {
+        "mode": "unchanged",
+        "ms": 324.84,
+        "read": 0,
+        "reused": 100,
+        "cpuMs": 328.1,
+        "rssMiB": 44.2
+      },
+      {
+        "mode": "one",
+        "ms": 286.78,
+        "read": 2906,
+        "reused": 99,
+        "cpuMs": 281.2,
+        "rssMiB": 43.4
+      },
+      {
+        "mode": "full",
+        "ms": 576.25,
+        "read": 289016,
+        "reused": 0,
+        "cpuMs": 578.1,
+        "rssMiB": 44.1
+      },
+      {
+        "mode": "unchanged",
+        "ms": 285.05,
+        "read": 0,
+        "reused": 100,
+        "cpuMs": 281.2,
+        "rssMiB": 44.1
+      },
+      {
+        "mode": "one",
+        "ms": 281.43,
+        "read": 2914,
+        "reused": 99,
+        "cpuMs": 265.6,
+        "rssMiB": 43.7
+      }
+    ],
+    "medianMs": {
+      "full": 576.25,
+      "unchanged": 289.04,
+      "one": 281.43
+    }
+  },
+  "optimized": {
+    "at": "2026-12-20T00:34:13.896013+00:00",
+    "files": 100,
+    "samples": [
+      {
+        "mode": "full",
+        "ms": 407.74,
+        "read": 289000,
+        "reused": 0,
+        "cpuMs": 375,
+        "rssMiB": 43.7
+      },
+      {
+        "mode": "unchanged",
+        "ms": 97.32,
+        "read": 0,
+        "reused": 100,
+        "cpuMs": 93.8,
+        "rssMiB": 43.7
+      },
+      {
+        "mode": "one",
+        "ms": 97.09,
+        "read": 2898,
+        "reused": 99,
+        "cpuMs": 93.8,
+        "rssMiB": 44
+      },
+      {
+        "mode": "full",
+        "ms": 359.89,
+        "read": 289008,
+        "reused": 0,
+        "cpuMs": 359.4,
+        "rssMiB": 43
+      },
+      {
+        "mode": "unchanged",
+        "ms": 90.24,
+        "read": 0,
+        "reused": 100,
+        "cpuMs": 78.1,
+        "rssMiB": 43.1
+      },
+      {
+        "mode": "one",
+        "ms": 92.37,
+        "read": 2906,
+        "reused": 99,
+        "cpuMs": 93.8,
+        "rssMiB": 43.8
+      },
+      {
+        "mode": "full",
+        "ms": 368.96,
+        "read": 289016,
+        "reused": 0,
+        "cpuMs": 359.4,
+        "rssMiB": 44.1
+      },
+      {
+        "mode": "unchanged",
+        "ms": 92.89,
+        "read": 0,
+        "reused": 100,
+        "cpuMs": 93.8,
+        "rssMiB": 44.1
+      },
+      {
+        "mode": "one",
+        "ms": 92.77,
+        "read": 2914,
+        "reused": 99,
+        "cpuMs": 93.8,
+        "rssMiB": 43.2
+      }
+    ],
+    "medianMs": {
+      "full": 368.96,
+      "unchanged": 92.89,
+      "one": 92.77
+    }
+  }
+}

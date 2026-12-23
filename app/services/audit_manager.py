@@ -251,7 +251,7 @@ class AuditManager:
                 try:
                     logger.info(f"[AUDIT] Ejecutando acción aprobada: {action}...")
                     execution_result = await handler(pending["params"])
-                    if isinstance(execution_result, dict) and execution_result.get("executed") is False:
+                    if execution_result is None or (isinstance(execution_result, dict) and execution_result.get("executed") is False):
                         status_str = "approved"
                     else:
                         status_str = "executed"
@@ -260,7 +260,7 @@ class AuditManager:
                     error_message = str(ex)
                     status_str = "failed"
             else:
-                execution_result = {"simulated": True, "notice": "Acción aprobada por el usuario."}
+                execution_result = {"executed": False, "notice": "Aprobada sin ejecutar. Falta un controlador registrado."}
                 status_str = "approved"
         else:
             status_str = "rejected"

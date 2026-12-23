@@ -15,9 +15,8 @@ import logging
 import time
 from collections import defaultdict
 from typing import Dict, List, Optional, Tuple
-from fastapi import Cookie, Depends, HTTPException, Header, Request, Response, status
+from fastapi import HTTPException, Request, status
 from app.config import settings
-from app.core.crypto import hash_pin, verify_pin
 
 logger = logging.getLogger("jarvis.auth")
 

@@ -10,7 +10,7 @@ Monitors energy rhythms, cognitive stamina, and physiological balance for Señor
 import json
 import os
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 DATA_FILE = os.path.join("data", "biocognitive_habits.json")
 

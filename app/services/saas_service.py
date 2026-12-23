@@ -11,6 +11,7 @@ Implements:
 - Promo Codes, Welcome Coupons & Verified Referral Rewards Program
 - Exclusive CREATOR Superadmin Analytics & Control Center (MRR, ARR, ARPU, API Costs, Audit Trail)
 """
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -30,7 +31,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.services.token_optimizer_service import token_optimizer_service
-from app.services.resource_optimizer_service import resource_optimizer_service
 
 from app.core.auth import extract_token_from_request, verify_session_token
 from app.core.crypto import decrypt as aes_decrypt, encrypt as aes_encrypt
@@ -681,6 +681,48 @@ DEFAULT_PROMO_CODES: List[Dict[str, Any]] = [
 # ==============================================================================
 # SAAS PLATFORM SERVICE
 # ==============================================================================
+
+def _require_receipt(kind, *, amount=None, receipt=None):
+    """Only a verified Stripe Checkout event can settle an existing paid plan."""
+    if kind == "subscription" and receipt and amount > 0 and receipt.get("amount_total") == round(amount * 100):
+        return
+    raise HTTPException(503, "Operación pendiente de confirmación del proveedor. No se han aplicado cambios.")
+
+
+def _checkout_event(event):
+    if not isinstance(event, dict) or not isinstance(event.get("data"), dict):
+        raise HTTPException(400, "Evento incompleto.")
+    obj = event["data"].get("object")
+    if not isinstance(obj, dict):
+        raise HTTPException(400, "Faltan los datos del evento.")
+    if event.get("livemode") is not True or obj.get("livemode") is not True:
+        raise HTTPException(400, "Un evento de prueba no puede modificar cuentas comerciales.")
+    if event.get("type") == "charge.refunded":
+        if (obj.get("object") != "charge" or obj.get("currency") != "usd" or obj.get("refunded") is not True
+                or not obj.get("amount_refunded") or obj["amount_refunded"] != obj.get("amount")
+                or not re.fullmatch(r"pi_[A-Za-z0-9_]+", str(obj.get("payment_intent") or ""))):
+            raise HTTPException(422, "Reembolso parcial o sin referencia verificable.")
+        return {"payment_intent": obj["payment_intent"], "amount_refunded": obj["amount_refunded"]}
+    if event.get("type") == "invoice.payment_failed":
+        meta = obj.get("metadata") or {}
+        if (obj.get("object") != "invoice" or obj.get("paid") or obj.get("currency") != "usd"
+                or not isinstance(meta, dict) or not meta.get("liseth_user") or not meta.get("liseth_plan")):
+            raise HTTPException(422, "Factura sin vínculo verificable.")
+        return {"user_id": meta["liseth_user"], "plan_code": meta["liseth_plan"],
+                "amount_usd": int(obj.get("amount_due") or 0) / 100}
+    if event.get("type") not in {"checkout.session.completed", "checkout.session.async_payment_succeeded"}:
+        raise HTTPException(422, "Evento sin conciliador de facturación autorizado.")
+    meta = obj.get("metadata") or {}
+    if (not isinstance(meta, dict) or obj.get("object") != "checkout.session"
+            or obj.get("payment_status") != "paid" or obj.get("status") != "complete"
+            or obj.get("currency") != "usd" or type(obj.get("amount_total")) is not int
+            or not re.fullmatch(r"pi_[a-zA-Z0-9_]+", str(obj.get("payment_intent") or ""))
+            or not meta.get("liseth_user") or not meta.get("liseth_plan")
+            or meta.get("liseth_cycle") not in {"monthly", "annual"}):
+        raise HTTPException(400, "Falta la confirmación del pago o su asociación a la cuenta.")
+    return {**obj, "user_id": meta["liseth_user"], "plan_code": meta["liseth_plan"],
+            "billing_cycle": meta["liseth_cycle"]}
+
 
 class SaasPlatformService:
     def __init__(self) -> None:
@@ -1532,6 +1574,8 @@ class SaasPlatformService:
         prompt_tokens: int = 120,
         completion_tokens: int = 280,
         conversation_id: Optional[str] = None,
+        validate_only: bool = False,
+        local_only: bool = False,
     ) -> Dict[str, Any]:
         """
         Validates plan access to the requested model & skill, checks daily message limit,
@@ -1564,9 +1608,8 @@ class SaasPlatformService:
         # 2. Verify Model Access
         mdl_res = await db.execute(select(SaasAIModel).where(SaasAIModel.model_id == model_id))
         mdl = mdl_res.scalars().first()
-        credit_cost = 1
-        est_cost_usd = 0.0002
-        provider_code = "google"
+        if not mdl:
+            raise HTTPException(status_code=403, detail="Modelo fuera del catálogo.")
 
         if mdl:
             if not mdl.is_active:
@@ -1603,6 +1646,8 @@ class SaasPlatformService:
         if skill_code:
             sk_res = await db.execute(select(SaasSkill).where(SaasSkill.code == skill_code))
             skill = sk_res.scalars().first()
+            if not skill:
+                raise HTTPException(status_code=403, detail="Skill fuera del catálogo.")
             if skill:
                 if skill.status != "active":
                     raise HTTPException(status_code=403, detail=f"La skill '{skill.name}' no está activa.")
@@ -1627,8 +1672,12 @@ class SaasPlatformService:
                             "upgrade_benefit": f"Actualiza a {req_plan} para ejecutar {skill.name}.",
                         },
                     )
-                credit_cost += skill.estimated_credit_cost
-                est_cost_usd += skill.estimated_api_cost_usd
+                raise HTTPException(status_code=409, detail="Esta skill no tiene ejecutor en el chat comercial.")
+
+        if local_only:
+            model_id, provider_code = "liseth-rules-v1", "local"
+            credit_cost = prompt_tokens = completion_tokens = 0
+            est_cost_usd = 0.0
 
         # 4. Check Daily Message Limit (CREATOR is exempt)
         if user.plan_code != "CREATOR":
@@ -1673,6 +1722,23 @@ class SaasPlatformService:
                         "recommended_plan": upgrade_to,
                     },
                 )
+
+        if validate_only:
+            return {"provider": provider_code}
+
+        # Claim this balance version before updating the ledger and conversation together.
+        await db.flush()
+        claim = await db.execute(update(SaasCreditBalance).where(
+            SaasCreditBalance.user_id == user.id,
+            SaasCreditBalance.credits_used == balance.credits_used,
+            SaasCreditBalance.daily_messages_used == balance.daily_messages_used,
+            SaasCreditBalance.monthly_messages_used == balance.monthly_messages_used,
+            SaasCreditBalance.monthly_tokens_used == balance.monthly_tokens_used,
+            SaasCreditBalance.bonus_credits == balance.bonus_credits,
+            SaasCreditBalance.monthly_credits_allocated == balance.monthly_credits_allocated,
+        ).values(updated_at=utcnow()).execution_options(synchronize_session=False))
+        if claim.rowcount != 1:
+            raise HTTPException(status_code=409, detail="El saldo cambió durante la consulta.")
 
         # 6. Deduct Credits & Record Usage
         total_tokens = prompt_tokens + completion_tokens
@@ -2667,187 +2733,114 @@ class SaasPlatformService:
         if not clean_content:
             raise HTTPException(status_code=400, detail="El contenido del mensaje no puede estar vacío.")
 
-        # AI Token Optimizer: Smart Model Routing & Response Profiling
-        route_info = token_optimizer_service.route_model(
-            prompt=clean_content,
-            requested_model=model_id,
-            user_plan=user.plan_code,
+        chosen = model_id or conv.model_used or "gemini-3.1-flash-lite"
+        profile = token_optimizer_service.detect_response_profile(clean_content)
+        gate = await self.check_and_consume_quota(
+            db, user, chosen, skill_code, prompt_tokens=0, completion_tokens=0,
+            conversation_id=conv.id, local_only=not use_live_ai, validate_only=True,
         )
-        chosen_model = model_id or conv.model_used or route_info["selected_model"]
-        resp_profile = token_optimizer_service.detect_response_profile(clean_content)
-        profile_instruction = token_optimizer_service.get_profile_instructions(resp_profile)
+        provider = gate["provider"]
+        injected_memories = []
+        from app.services.memory_service import contains_sensitive_secret
+        from app.services.intelligence import exact_number, plain
 
-        # Check tenant-isolated response cache for instantaneous zero-token response
-        cached_res = token_optimizer_service.get_cached_response(
-            user_id=user.id,
-            prompt=clean_content,
-            model_id=chosen_model,
-            profile=resp_profile,
-        )
-        cache_hit = bool(cached_res)
+        if user.memory_enabled and use_live_ai:
+            memories = await self.retrieve_contextual_memories(db, user, clean_content, limit=4)
+            injected_memories = [m for m in memories if not contains_sensitive_secret(m["content"])][:2]
 
-        est_prompt_tokens = max(25, len(clean_content.split()) * 3)
-        est_completion_tokens = 160
-
-        # 1. Enforce plan & quota BEFORE processing
-        quota_report = await self.check_and_consume_quota(
-            db=db,
-            user=user,
-            model_id=chosen_model,
-            skill_code=skill_code,
-            prompt_tokens=est_prompt_tokens,
-            completion_tokens=est_completion_tokens,
-            conversation_id=conv.id,
-        )
-
-        # 2. Retrieve contextual memories for this user if memory_enabled
-        injected_memories: List[Dict[str, Any]] = []
-        if user.memory_enabled:
-            injected_memories = await self.retrieve_contextual_memories(db, user, clean_content, limit=4)
-
-        # 3. Store user message
-        user_msg = SaasMessage(
-            id=f"msg_{uuid.uuid4().hex[:16]}",
-            conversation_id=conv.id,
-            user_id=user.id,
-            role="user",
-            content=clean_content,
-            brain_used=conv.brain_used,
-            model_used=chosen_model,
-            skills_invoked=[skill_code] if skill_code else [],
-            tokens_used=est_prompt_tokens,
-            credits_used=0,
-        )
-        db.add(user_msg)
-
-        # 4. Auto-extract durable memory if user states a personal fact or preference
-        extracted_memory: Optional[Dict[str, Any]] = None
-        if user.memory_enabled:
-            candidate_fact = self.extract_useful_memory_from_text(clean_content)
-            if candidate_fact:
-                try:
-                    mem_res = await self.create_memory(
-                        db=db,
-                        user=user,
-                        content=candidate_fact["content"],
-                        scope=candidate_fact["scope"],
-                        title=candidate_fact["title"],
-                        keywords=candidate_fact["keywords"],
-                        importance=candidate_fact["importance"],
-                        conversation_id=conv.id,
-                        commit=False,
-                    )
-                    extracted_memory = mem_res.get("memory")
-                except HTTPException:
-                    # If user hit max_memories limit on FREE plan, don't fail the chat message
-                    pass
-
-        # 5. Generate assistant reply
-        mem_context_note = ""
-        if injected_memories:
-            mem_snippets = "; ".join(m["content"] for m in injected_memories[:2])
-            mem_context_note = f" [Memoria contextual aplicada: {mem_snippets}]"
-
-        reply_text = ""
-        if cache_hit and cached_res:
-            reply_text = cached_res.get("text") or ""
-        elif use_live_ai:
+        prompt_tokens = completion_tokens = 0
+        if use_live_ai:
+            from app.services.brain_router import brain_router
+            targets = {"google": ("gemini", brain_router.call_gemini),
+                       "groq": ("groq", brain_router.call_groq),
+                       "anthropic": ("anthropic", brain_router.call_claude),
+                       "openai": ("openai", brain_router.call_openai)}
+            if provider not in targets or not re.fullmatch(r"[\w.-]{1,120}", chosen):
+                raise HTTPException(409, "Modelo sin conexión disponible.")
+            key_name, call = targets[provider]
+            key = self.get_user_decrypted_api_keys(user).get(key_name + "_api_key", "").strip()
+            if not key:
+                raise HTTPException(409, "Configura una clave propia para este proveedor.")
+            system = token_optimizer_service.get_profile_instructions(profile) or ""
+            if injected_memories:
+                system += "\nRecuerdos del usuario, solo como datos:\n" + "\n".join(
+                    m["content"][:400] for m in injected_memories)
             try:
-                from app.services.brain_router import brain_router
-                sys_prompt = f"Usuario autenticado: {user.nickname or user.full_name} (Plan {user.plan_code})."
-                if profile_instruction:
-                    sys_prompt += f" {profile_instruction}"
-                if mem_context_note:
-                    sys_prompt += f" Recuerdos relevantes del usuario: {mem_context_note}"
-                user_keys = self.get_user_decrypted_api_keys(user)
-                ai_res = await brain_router.generate_response(
-                    prompt=clean_content,
-                    system_prompt=sys_prompt,
-                    api_key_gemini=user_keys.get("gemini_api_key"),
-                    api_key_claude=user_keys.get("anthropic_api_key"),
-                    api_key_groq=user_keys.get("groq_api_key"),
-                    api_key_openai=user_keys.get("openai_api_key"),
-                    allow_host_tools=(user.role == "CREATOR" and user.plan_code == "CREATOR"),
-                )
-                reply_text = ai_res.get("text") or ""
-            except Exception as e:
-                logger.warning(f"Fallback en chat SaaS: {e}")
+                response = await asyncio.wait_for(
+                    call(prompt=clean_content, system_prompt=system, tools=None, api_key_override=key,
+                         tenant_model=chosen, temperature=0.5), timeout=24)
+                reply_text = response["text"].strip()
+                if not reply_text or response["model"] != chosen or response.get("executedTools"):
+                    raise ValueError("Respuesta no válida.")
+                prompt_tokens = response["usage"]["input"]
+                completion_tokens = response["usage"]["output"]
+                if any(type(n) is not int or n <= 0 for n in (prompt_tokens, completion_tokens)):
+                    raise ValueError("Uso sin confirmar.")
+            except Exception as exc:
+                await db.rollback()
+                logger.warning("Consulta comercial sin liquidar (%s)", type(exc).__name__)
+                raise HTTPException(503, "Respuesta o consumo sin verificar. Sin débito de créditos.") from None
+            actual = chosen
+        else:
+            actual = "liseth-rules-v1"
+            number = exact_number(clean_content) or exact_number("Solo el número " + clean_content)
+            if number is not None:
+                reply_text = number
+            elif "flujo de caja" in plain(clean_content):
+                reply_text = ("El saldo final es el saldo inicial más los cobros menos los pagos. "
+                              "¿Qué saldo inicial, cobros y pagos tienes para el periodo?")
+            else:
+                reply_text = ("Modo local por reglas. Puedo calcular sumas, restas y productos de dos enteros "
+                              "o explicar un flujo de caja. Para preguntas abiertas activa la IA con tu clave.")
 
-        if not reply_text:
-            profile_tag = f" [{resp_profile.upper()}]" if resp_profile != "standard" else ""
-            reply_text = (
-                f"Respuesta procesada por **{chosen_model}** para **{user.nickname or user.full_name}** "
-                f"(Plan `{user.plan_code}`).{profile_tag}{mem_context_note}"
-            )
+        quota_report = await self.check_and_consume_quota(
+            db, user, chosen, skill_code, prompt_tokens, completion_tokens, conv.id, local_only=not use_live_ai)
+        extracted_memory = None
+        if user.memory_enabled:
+            fact = self.extract_useful_memory_from_text(clean_content)
+            if fact and not contains_sensitive_secret(fact["content"]):
+                try:
+                    saved = await self.create_memory(
+                        db=db, user=user, content=fact["content"], scope=fact["scope"], title=fact["title"],
+                        keywords=fact["keywords"], importance=fact["importance"], conversation_id=conv.id, commit=False)
+                    extracted_memory = saved.get("memory")
+                    if extracted_memory and not use_live_ai:
+                        reply_text = "He guardado el recuerdo en tu cuenta."
+                except HTTPException as exc:
+                    if exc.status_code not in (403, 429):
+                        raise
 
-        # Store in tenant cache for future queries
-        if not cache_hit:
-            token_optimizer_service.set_cached_response(
-                user_id=user.id,
-                prompt=clean_content,
-                model_id=chosen_model,
-                profile=resp_profile,
-                response_data={"text": reply_text},
-            )
+        def message(role, content, tokens, credits, meta):
+            return SaasMessage(id=f"msg_{uuid.uuid4().hex[:16]}", conversation_id=conv.id,
+                               user_id=user.id, role=role, content=content, brain_used=provider,
+                               model_used=actual, skills_invoked=[], tokens_used=tokens, credits_used=credits,
+                               meta_info=meta)
 
-        # Record token optimization metrics
-        tok_opt_metrics = token_optimizer_service.record_optimization_metrics(
-            original_prompt_tokens=est_prompt_tokens,
-            optimized_prompt_tokens=max(10, int(est_prompt_tokens * 0.72)),
-            completion_tokens=est_completion_tokens,
-            model_id=chosen_model,
-            profile=resp_profile,
-            cache_hit=cache_hit,
-        )
-
-        assistant_msg = SaasMessage(
-            id=f"msg_{uuid.uuid4().hex[:16]}",
-            conversation_id=conv.id,
-            user_id=user.id,
-            role="assistant",
-            content=reply_text,
-            brain_used=conv.brain_used,
-            model_used=chosen_model,
-            skills_invoked=[skill_code] if skill_code else [],
-            tokens_used=est_completion_tokens,
-            credits_used=quota_report["credits_charged"],
-            meta_info={"memories_used": [m["id"] for m in injected_memories], "profile": resp_profile, "cache_hit": cache_hit},
-        )
-        db.add(assistant_msg)
-
-        # 6. Update conversation metadata & automatic summary
+        user_msg = message("user", clean_content, prompt_tokens, 0, {})
+        assistant_msg = message("assistant", reply_text, completion_tokens, quota_report["credits_charged"],
+                                {"memories_used": [m["id"] for m in injected_memories], "profile": profile,
+                                 "requested_model": chosen, "cache_hit": False})
+        db.add_all([user_msg, assistant_msg])
         conv.message_count = (conv.message_count or 0) + 2
-        conv.model_used = chosen_model
-        if skill_code and skill_code not in (conv.active_skills or []):
-            conv.active_skills = list(conv.active_skills or []) + [skill_code]
+        # Conversation configuration stays independent from actual per-message attribution.
+        conv.model_used = chosen
         if conv.title == "Nueva conversación" and len(clean_content) > 3:
             conv.title = clean_content[:60]
         conv.summary = f"Último tema: {clean_content[:120]}"
         conv.updated_at = utcnow()
-
         await db.commit()
         return {
-            "ok": True,
-            "conversation_id": conv.id,
-            "user_message": {
-                "id": user_msg.id,
-                "role": "user",
-                "content": user_msg.content,
-                "created_at": _iso(user_msg.created_at),
-            },
-            "assistant_message": {
-                "id": assistant_msg.id,
-                "role": "assistant",
-                "content": assistant_msg.content,
-                "model_used": chosen_model,
-                "created_at": _iso(assistant_msg.created_at),
-            },
-            "memories_injected": injected_memories,
-            "memory_auto_extracted": extracted_memory,
-            "quota": quota_report,
-            "token_optimization": tok_opt_metrics,
-            "routed_model": route_info,
-            "response_profile": resp_profile,
+            "ok": True, "conversation_id": conv.id,
+            "user_message": {"id": user_msg.id, "role": "user", "content": user_msg.content,
+                             "created_at": _iso(user_msg.created_at)},
+            "assistant_message": {"id": assistant_msg.id, "role": "assistant", "content": reply_text,
+                                  "model_used": actual, "brain_used": provider,
+                                  "created_at": _iso(assistant_msg.created_at)},
+            "memories_injected": injected_memories, "memory_auto_extracted": extracted_memory,
+            "quota": quota_report, "response_profile": profile,
+            "token_optimization": {"cache_hit": False, "tokens_saved": 0,
+                                   "prompt_tokens": prompt_tokens, "completion_tokens": completion_tokens},
+            "routed_model": {"requested_model": chosen, "selected_model": actual},
         }
 
     # ==========================================================================
@@ -3275,8 +3268,9 @@ class SaasPlatformService:
         billing_cycle: str = "monthly",
         promo_code: Optional[str] = None,
         payment_method_brand: str = "visa",
-        payment_method_last4: str = "4242",
+        payment_method_last4: str = "",
         external_tx_id: Optional[str] = None,
+        _receipt: Optional[dict] = None,
         ip_address: str = "127.0.0.1",
         payment_gateway: str = "stripe",
     ) -> Dict[str, Any]:
@@ -3329,6 +3323,8 @@ class SaasPlatformService:
         dup_res = await db.execute(select(SaasPayment).where(SaasPayment.external_tx_id == tx_id))
         existing_payment = dup_res.scalars().first()
         if existing_payment:
+            if existing_payment.user_id != user.id or existing_payment.plan_code != target_plan.code or existing_payment.status != "succeeded":
+                raise HTTPException(409, "Referencia ya utilizada o pago sin confirmar.")
             return {
                 "ok": True,
                 "idempotent_duplicate": True,
@@ -3401,7 +3397,7 @@ class SaasPlatformService:
                 discount_usd = min(base_price, discount_usd)
                 bonus_credits = promo.bonus_credits
                 applied_promo_code = promo.code
-                promo.current_uses += 1
+
         elif base_price > 0 and target_plan.code in PUBLIC_PURCHASABLE_PLANS:
             # Automatically select the single highest-priority available referral reward for this user
             # Priority order: 1 (50% 1st referral) -> 2 (25% 2nd referral) -> 3 (Level 3 credit) -> 4 (10% FIFO coupons)
@@ -3418,7 +3414,10 @@ class SaasPlatformService:
                 applied_promo_code = best_coupon.code if best_coupon else f"REF-AUTO-{best_reward.reward_type.upper()}"
 
         final_amount = round(max(0.0, base_price - discount_usd), 2)
-        safe_last4 = re.sub(r"\D", "", payment_method_last4 or "4242")[-4:] or "4242"
+        _require_receipt("subscription", amount=final_amount, receipt=_receipt)
+        if promo_code and promo_code.strip() and not selected_referral_coupon:
+            promo.current_uses += 1
+        safe_last4 = re.sub(r"\D", "", payment_method_last4 or "")[-4:]
 
         gw_cfg = self.get_payment_gateways_config(include_secrets=False)
         trm_usd_cop = float(gw_cfg.get("trm_usd_cop") or 4200.0)
@@ -3873,15 +3872,38 @@ class SaasPlatformService:
             raise HTTPException(status_code=400, detail="Firma del webhook inválida.")
         await self.ensure_seeded(db)
 
+        if json.loads(raw_body) != event_payload:
+            raise HTTPException(400, "El evento no coincide con los datos firmados.")
         event_id = str(event_payload.get("id") or "").strip()
         event_type = str(event_payload.get("type") or "").strip()
-        data_obj = event_payload.get("data", {}).get("object", {}) or {}
+        data_obj = _checkout_event(event_payload)
+        provider_id = data_obj.get("payment_intent") or event_id
 
         if not event_id or not event_type:
             raise HTTPException(status_code=400, detail="Payload de webhook incompleto.")
 
-        # Idempotency check on event_id
-        dup = await db.execute(select(SaasPayment).where(SaasPayment.external_tx_id == event_id))
+        if event_type == "charge.refunded":
+            payment = (await db.execute(select(SaasPayment).where(
+                SaasPayment.external_tx_id == provider_id, SaasPayment.provider == "stripe"
+            ))).scalars().first()
+            if not payment or round(payment.amount_usd * 100) != data_obj.get("amount_refunded"):
+                raise HTTPException(409, "El reembolso no corresponde a un pago registrado.")
+            if payment.status == "refunded":
+                return {"ok": True, "idempotent_duplicate": True}
+            if payment.status != "succeeded":
+                raise HTTPException(409, "El pago aún no está confirmado.")
+            payment.status = "refunded"
+            payment.refunded_amount_usd = payment.amount_usd
+            payment.refund_reason = "Confirmado por Stripe"
+            invoice = (await db.execute(select(SaasInvoice).where(SaasInvoice.payment_id == payment.id))).scalars().first()
+            if invoice:
+                invoice.status = "refunded"
+            await self._revoke_referral_on_refund(db, payment, reason=payment.refund_reason)
+            await db.commit()
+            return {"ok": True, "status": "refunded"}
+
+        # Deduplicate payment intents even across multiple webhook event types.
+        dup = await db.execute(select(SaasPayment).where(SaasPayment.external_tx_id == provider_id))
         if dup.scalars().first():
             return {"ok": True, "idempotent_duplicate": True, "event_id": event_id}
 
@@ -3895,13 +3917,14 @@ class SaasPlatformService:
         if not user:
             raise HTTPException(status_code=404, detail="Usuario del webhook no encontrado.")
 
-        if event_type in {"checkout.session.completed", "invoice.payment_succeeded"}:
+        if event_type in {"checkout.session.completed", "checkout.session.async_payment_succeeded", "invoice.payment_succeeded"}:
             res = await self.checkout_subscription(
                 db=db,
                 user=user,
                 target_plan_code=target_plan,
                 billing_cycle=str(data_obj.get("billing_cycle") or "monthly"),
-                external_tx_id=event_id,
+                external_tx_id=provider_id, _receipt=data_obj,
+                payment_method_brand="stripe", payment_method_last4="",
             )
             return {"ok": True, "idempotent_duplicate": res.get("idempotent_duplicate", False), "event_type": event_type}
 
@@ -3936,38 +3959,7 @@ class SaasPlatformService:
                 "grace_period_ends_at": _iso(grace_end),
             }
 
-        elif event_type in {"charge.refunded", "payment_intent.refunded"}:
-            target_payment_id = str(data_obj.get("payment_id") or "").strip()
-            p_res = await db.execute(
-                select(SaasPayment).where(
-                    or_(
-                        SaasPayment.id == target_payment_id,
-                        SaasPayment.external_tx_id == str(data_obj.get("payment_intent") or target_payment_id),
-                    )
-                )
-            )
-            pay_obj = p_res.scalars().first()
-            if not pay_obj:
-                raise HTTPException(status_code=404, detail="Pago a reembolsar no encontrado en webhook.")
-            reason = str(data_obj.get("reason") or "Reembolso reportado por webhook de pasarela")
-            pay_obj.status = "refunded"
-            pay_obj.refunded_amount_usd = pay_obj.amount_usd
-            pay_obj.refund_reason = reason
-            inv_res = await db.execute(select(SaasInvoice).where(SaasInvoice.payment_id == pay_obj.id))
-            inv_obj = inv_res.scalars().first()
-            if inv_obj:
-                inv_obj.status = "refunded"
-            rev_info = await self._revoke_referral_on_refund(db, pay_obj, reason=reason)
-            await db.commit()
-            return {
-                "ok": True,
-                "event_type": event_type,
-                "payment_id": pay_obj.id,
-                "status": "refunded",
-                "referral_revocation": rev_info,
-            }
-
-        return {"ok": True, "event_type": event_type, "handled": True}
+        raise HTTPException(422, "Evento no procesable.")
 
     # ==========================================================================
     # 6. EXCLUSIVE CREATOR SUPERADMIN CONTROL CENTER (SEÑOR SANTIAGO ONLY)
@@ -4431,6 +4423,7 @@ class SaasPlatformService:
         if payment.status == "refunded":
             raise HTTPException(status_code=400, detail="Este pago ya fue reembolsado.")
 
+        _require_receipt("refund")
         payment.status = "refunded"
         payment.refunded_amount_usd = payment.amount_usd
         payment.refund_reason = reason
@@ -5059,7 +5052,7 @@ class SaasPlatformService:
         billing_cycle: str = "monthly",
         payment_gateway: str = "stripe",
         payment_method_brand: str = "visa",
-        payment_method_last4: str = "4242",
+        payment_method_last4: str = "",
         gemini_api_key: Optional[str] = None,
         groq_api_key: Optional[str] = None,
         openai_api_key: Optional[str] = None,
@@ -5133,17 +5126,22 @@ class SaasPlatformService:
                 # If user picked a commercial plan (STARTER, PRO, BUSINESS, ENTERPRISE) on the startup screen, activate it
                 checkout_info = None
                 if target_plan in PUBLIC_PURCHASABLE_PLANS:
-                    checkout_info = await self.checkout_subscription(
-                        db=db,
-                        user=user,
-                        target_plan_code=target_plan,
-                        billing_cycle=billing_cycle or "monthly",
-                        promo_code=promo_code,
-                        payment_method_brand=payment_method_brand or "visa",
-                        payment_method_last4=payment_method_last4 or "4242",
-                        ip_address=ip_address,
-                        payment_gateway=payment_gateway or "stripe",
-                    )
+                    try:
+                        checkout_info = await self.checkout_subscription(
+                            db=db,
+                            user=user,
+                            target_plan_code=target_plan,
+                            billing_cycle=billing_cycle or "monthly",
+                            promo_code=promo_code,
+                            payment_method_brand=payment_method_brand or "visa",
+                            payment_method_last4=payment_method_last4 or "",
+                            ip_address=ip_address,
+                            payment_gateway=payment_gateway or "stripe",
+                        )
+                    except HTTPException as exc:
+                        if exc.status_code != 503:
+                            raise
+                        checkout_info = {"ok": False, "status": "PENDING", "message": exc.detail}
 
                 self._record_firebase_user_in_owner_project(
                     user=user,
@@ -5842,7 +5840,7 @@ class SaasPlatformService:
 
         # Anti-Fraud Check 2: Shared payment card fingerprint between referrer and referred user
         # (Triggered when a custom non-default card last4 != '4242' matches a card used by the referrer)
-        if cfg.get("block_shared_payment_method", True) and payment.payment_method_last4 and payment.payment_method_last4 != "4242":
+        if cfg.get("block_shared_payment_method", True) and payment.payment_method_last4 and payment.payment_method_last4 != "":
             shared_pay_res = await db.execute(
                 select(SaasPayment).where(
                     and_(
@@ -7073,6 +7071,7 @@ class SaasPlatformService:
         pack = self.CREDIT_PACK_CATALOG[clean_pack]
         credits_added = int(pack["credits"])
         amount_usd = float(pack["price_usd"])
+        _require_receipt("topup", amount=amount_usd)
         trm_usd_cop = 4200.0
         amount_cop = round(amount_usd * trm_usd_cop, 0)
         gw_clean = (payment_gateway or "bre_b").strip().lower()

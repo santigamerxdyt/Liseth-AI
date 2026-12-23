@@ -7,7 +7,7 @@ Tailored for Señor Santiago (Business Administrator & Developer):
 All formulas are computed locally with 0ms latency and high mathematical precision.
 """
 import logging
-from typing import Any, Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional
 
 logger = logging.getLogger("jarvis.business_finance")
 

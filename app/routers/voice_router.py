@@ -11,12 +11,11 @@ import asyncio
 import io
 import json
 import logging
-from typing import Any, Dict, Optional
-from fastapi import APIRouter, Form, File, HTTPException, Request, Response, UploadFile
+from typing import Optional
+from fastapi import APIRouter, Form, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 
-from app.services.tts_service import synthesize_speech
 from app.services.audio_manager import audio_manager
 from app.services.microphone_manager import microphone_manager
 from app.services.voice_engine import voice_engine
@@ -32,6 +31,7 @@ router = APIRouter(prefix="/api/voice", tags=["voice"])
 
 class StateChangeRequest(BaseModel):
     state: str  # Any valid 16-state value e.g. "LISTENING", "PAUSED", "IDLE"
+    allow_remote: StrictBool = False
 
 
 class AudioProcessRequest(BaseModel):
@@ -60,6 +60,7 @@ def _voice_status():
         "ok": True,
         "state": voice_engine.state,
         "isRunning": voice_engine.is_running,
+        "remoteAllowed": voice_engine.remote_allowed,
         "isSpeaking": voice_engine.is_speaking or audio_manager.is_playing(),
         "isThinking": voice_engine.is_thinking,
     }
@@ -170,8 +171,10 @@ async def set_voice_state(req: StateChangeRequest):
     elif target == "PAUSED":
         await asyncio.to_thread(voice_engine.pause)
     elif target == "LISTENING":
-        if not await asyncio.to_thread(voice_engine.start):
+        if not await asyncio.to_thread(voice_engine.start, allow_remote=req.allow_remote):
             raise HTTPException(503, "Micrófono no disponible.")
+        if voice_engine.remote_allowed != req.allow_remote:
+            raise HTTPException(409, "Cierra la conversación activa antes de cambiar el permiso de Google.")
     else:
         raise HTTPException(400, "El motor administra las transiciones de procesamiento y reproducción.")
 
@@ -194,7 +197,6 @@ async def execute_voice_command(req: AudioProcessRequest):
 
 def _decode_wav(data: bytes, allow_remote: bool) -> str:
     import wave
-    import speech_recognition as sr
     from app.services.speech_input import transcribe
     try:
         with wave.open(io.BytesIO(data)) as wav:
@@ -202,10 +204,13 @@ def _decode_wav(data: bytes, allow_remote: bool) -> str:
                 raise ValueError("Se requiere WAV PCM, mono, de 16 bits.")
             if wav.getnframes() > 30 * wav.getframerate():
                 raise ValueError("La grabación supera 30 segundos.")
-            audio = sr.AudioData(wav.readframes(wav.getnframes()), wav.getframerate(), 2)
+            rate = wav.getframerate()
+            audio = wav.readframes(wav.getnframes())
+            if len(audio) != 2 * wav.getnframes():
+                raise ValueError("Grabación WAV incompleta.")
     except (EOFError, wave.Error) as exc:
         raise ValueError("WAV inválido.") from exc
-    return transcribe(audio, allow_remote=allow_remote)
+    return transcribe(audio, allow_remote=allow_remote, sample_rate=rate)
 
 
 @router.post("/transcribe")

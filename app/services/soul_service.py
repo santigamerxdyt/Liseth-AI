@@ -7,9 +7,8 @@ Inspired by the agentic architecture (Hermes Agent / Nino Director 9-step guide)
 - Injects full context dynamically into Gemini and Claude system prompts.
 """
 import logging
-import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Dict, List, Optional
 import yaml
 
 from app.services.personality import Personality
@@ -136,6 +135,7 @@ class SoulService:
 
     def build_system_instruction(self, custom_prompt: Optional[str] = None, *,
                                  owner: bool = True, message: str = "",
+                                 project: Optional[str] = None,
                                  personality: Optional[Personality] = None) -> str:
         """
         Builds the unified, rich system prompt combining:
@@ -145,6 +145,12 @@ class SoulService:
         4. Available Skills
         5. Any custom or incoming prompt
         """
+        from app.services.personality import personality_manager
+        profile = personality_manager.current if owner else Personality()
+        if personality:
+            profile = profile.model_copy(update=personality.model_dump(exclude_unset=True))
+        active_proj = (project if project is not None else profile.active_project) if owner else None
+        profile = profile.model_copy(update={"active_project": active_proj})
         sections = []
 
         # 1. SOUL
@@ -153,12 +159,14 @@ class SoulService:
             sections.append(f"### IDENTIDAD Y REGLAS DE LISETH (SOUL):\n{soul}")
 
         # 2. USER.md
-        user_mem = self.get_user_memory()[-2048:] if owner else ""
+        from app.ops.runtime import ACTIVE
+        with_memory = owner and (not ACTIVE or ACTIVE["memory"])
+        user_mem = self.get_user_memory()[-2048:] if with_memory else ""
         if user_mem:
             sections.append(f"### INFORMACIÓN SOBRE TU USUARIO (USER):\n{user_mem}")
 
         # 3. MEMORY.md
-        sys_mem = self.get_system_memory()[-2048:] if owner else ""
+        sys_mem = self.get_system_memory()[-2048:] if with_memory else ""
         if sys_mem:
             sections.append(f"### MEMORIA PERSISTENTE ACUMULADA:\n{sys_mem}")
 
@@ -171,11 +179,9 @@ class SoulService:
             sections.append("\n".join(skills_summary))
 
         # 5. Scoped Tiered Memory (selective & project-isolated)
-        if owner:
+        if with_memory:
             try:
                 from app.services.memory_service import memory_service
-                from app.services.personality import personality_manager
-                active_proj = personality_manager.current.active_project
                 smart_ctx = memory_service.build_prompt_context(
                     query=message or "",
                     project_id=active_proj,
@@ -202,11 +208,7 @@ class SoulService:
         if custom_prompt:
             sections.append(f"### INSTRUCCIONES ESPECÍFICAS DE LA CONSULTA:\n{custom_prompt}")
 
-        if personality is not None:
-            sections.append(personality.instruction(message))
-        else:
-            from app.services.personality import personality_manager
-            sections.append(personality_manager.build_instruction(message=message))
+        sections.append(profile.instruction(message))
         return "\n\n".join(sections)
 
 

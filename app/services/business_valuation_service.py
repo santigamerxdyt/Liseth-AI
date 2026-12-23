@@ -7,8 +7,7 @@ Tailored for Corporate Finance & Business Administration (UNAL Palmira):
 - Comparable Multiples Valuation (EV/EBITDA & EV/Sales by Industry)
 - Venture Capital Valuation Method (Pre-Money, Post-Money & Dilution)
 """
-import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 INDUSTRY_MULTIPLES = {
     "tech_saas": {

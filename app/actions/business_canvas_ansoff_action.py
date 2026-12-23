@@ -51,7 +51,7 @@ def business_canvas_ansoff_action(parameters: Dict[str, Any]) -> str:
         f"• **Industria / Sector:** {res['industry']}",
         f"• **Score de Coherencia Estratégica:** **{res['coherence_score']} / 100** ({res['coherence_status']})",
         f"• **Presupuesto de Expansión:** {currency} ${f['investment_budget']:,.2f}\n",
-        f"🧱 **LOS 9 BLOQUES DEL BUSINESS MODEL CANVAS:**",
+        "🧱 **LOS 9 BLOQUES DEL BUSINESS MODEL CANVAS:**",
         f"  1. **Propuesta de Valor:** {b['value_proposition']}",
         f"  2. **Segmentos de Clientes:** {b['customer_segments']}",
         f"  3. **Canales de Distribución:** {b['channels']}",
@@ -61,13 +61,13 @@ def business_canvas_ansoff_action(parameters: Dict[str, Any]) -> str:
         f"  7. **Actividades Clave:** {b['key_activities']}",
         f"  8. **Alianzas Clave:** {b['key_partners']}",
         f"  9. **Estructura de Costos:** {b['cost_structure']}\n",
-        f"🚀 **ESTRATEGIA DE CRECIMIENTO ANSOFF:**",
+        "🚀 **ESTRATEGIA DE CRECIMIENTO ANSOFF:**",
         f"• **Cuadrante Activo:** **{a['name']}**",
         f"• **Nivel de Riesgo Operativo:** {a['risk_level']}",
         f"• **Retorno Proyectado (ROI):** +{a['expected_roi_pct']}% (Ganancia neta esperada: {currency} ${f['net_profit_expansion']:,.2f})",
         f"• **Período de Retorno (Payback):** ~{a['payback_months']} meses",
         f"• **Enfoque Primario:** {a['primary_focus']}\n",
-        f"📌 **INICIATIVAS TÁCTICAS DEL CUADRANTE:**"
+        "📌 **INICIATIVAS TÁCTICAS DEL CUADRANTE:**"
     ]
 
     for init in a["strategic_initiatives"]:

@@ -38,31 +38,12 @@ def nfc_action(parameters: Optional[Dict[str, Any]] = None) -> str:
         if action in ["payment_request", "cobro", "pago", "pay", "crear_cobro"]:
             amount = float(params.get("amount") or 0.0)
             currency = str(params.get("currency") or "COP").upper()
-            concept = str(params.get("concept") or params.get("description") or "Cobro por contacto")
-            recipient = str(params.get("recipient") or "Santiago")
-            method = str(params.get("method") or "bre_b")
-
             if amount <= 0:
                 return "Señor Santiago, por favor especifique un monto mayor a cero para el cobro contactless."
 
-            res = nfc_service.create_payment_payload(
-                amount=amount,
-                currency=currency,
-                concept=concept,
-                recipient=recipient,
-                method=method
-            )
-            return (
-                f"### 💳 Solicitud de Cobro Contactless Generada\n"
-                f"- **ID de Transacción**: `{res['id']}`\n"
-                f"- **Monto**: `{res['currency']} ${res['amount']:,.2f}`\n"
-                f"- **Concepto**: {res['concept']}\n"
-                f"- **Destinatario**: {res['recipient']}\n"
-                f"- **Método**: `{res['method'].upper()}`\n"
-                f"- **Firma Criptográfica**: `{res['signature']}`\n"
-                f"- **Deep Link de Pago**: `{res['deep_link']}`\n\n"
-                f"Terminal de pago lista en pantalla. Acerque el teléfono o tarjeta NFC para completar la transacción."
-            )
+            return (f"Solicitud sin enviar por {currency} {amount:,.2f}. "
+                    "Usa el panel NFC para iniciar una operación en Stripe Terminal de pruebas. "
+                    "No hay pago confirmado.")
 
         if action in ["beam_vcard", "vcard", "tarjeta", "contacto", "compartir_contacto"]:
             name = str(params.get("name") or "Santiago")
@@ -86,13 +67,15 @@ def nfc_action(parameters: Optional[Dict[str, Any]] = None) -> str:
                 f"- **Cargo**: {role}\n"
                 f"- **Organización**: {org}\n"
                 f"- **Enlace de Contacto**: {url}\n\n"
-                f"Transmisor NFC activo. Acerque el dispositivo receptor para transferir su tarjeta al instante, señor Santiago."
+                f"Contacto preparado en memoria. Usa el panel NFC para revisar y confirmar la escritura."
             )
 
         if action in ["read_tag", "leer", "escanear", "tap", "simular_tap"]:
+            if not params.get("records") or params.get("simulated") or action == "simular_tap":
+                return "Inicia la lectura física desde el panel NFC."
             text = params.get("text") or params.get("raw_text")
             records = params.get("records")
-            simulated = bool(params.get("simulated", True))
+            simulated = bool(params.get("simulated", False))
 
             res = nfc_service.process_incoming_tap(
                 raw_text=text,
@@ -100,7 +83,7 @@ def nfc_action(parameters: Optional[Dict[str, Any]] = None) -> str:
                 simulated=simulated
             )
             return (
-                f"### 📶 Lectura de Contacto NFC Registrada\n"
+                f"### 📶 Registros NDEF proporcionados al asistente\n"
                 f"- **ID de Operación**: `{res['id']}`\n"
                 f"- **Tipo de Carga**: `{res['type'].upper()}`\n"
                 f"- **Resumen**: {res['summary']}\n"
@@ -128,11 +111,13 @@ def nfc_action(parameters: Optional[Dict[str, Any]] = None) -> str:
         if action in ["invoice", "factura", "facturar", "crear_factura", "recibo"]:
             client = str(params.get("client") or params.get("client_name") or "Cliente Particular")
             client_id = str(params.get("client_id") or "222222222222")
-            amount = float(params.get("amount") or 50000.0)
+            amount = float(params.get("amount") or 0)
+            if not 0 < amount < 1e12:
+                return "Especifica el importe del borrador."
             concept = str(params.get("concept") or params.get("description") or "Servicios Profesionales de Administración")
             tax_rate = float(params.get("tax_rate") if params.get("tax_rate") is not None else 0.19)
             currency = str(params.get("currency") or "COP").upper()
-            method = str(params.get("method") or "Bre-B Contactless")
+            method = str(params.get("method") or "Sin confirmar")
             nfc_tx = params.get("nfc_tx_id")
 
             items = [{
@@ -162,17 +147,19 @@ def nfc_action(parameters: Optional[Dict[str, Any]] = None) -> str:
                 f"### 💱 Conversión de Divisas & Criptoactivos\n"
                 f"- **Monto Original**: `{res['amount']:,.4f} {res['from_currency']}`\n"
                 f"- **Resultado Convertido**: **`{res['converted_amount']:,.4f} {res['to_currency']}`**\n"
-                f"- **Tasa de Cambio Base**: `1 {res['from_currency']} = {res['exchange_rate']:,.4f} {res['to_currency']}`\n"
+                f"- **Tasa de referencia fija, sin cotización en vivo**: `1 {res['from_currency']} = {res['exchange_rate']:,.4f} {res['to_currency']}`\n"
                 f"- **Sello de Tiempo**: `{res['timestamp'][:19]}`"
             )
 
         if action in ["badge", "security_key", "llave", "desbloqueo", "credencial"]:
-            uid = str(params.get("uid") or params.get("badge_uid") or "04:STARK:KEY:01")
+            uid = str(params.get("uid") or params.get("badge_uid") or "")
+            if not uid.strip():
+                return "Falta el identificador de la etiqueta."
             sub_action = str(params.get("sub_action") or "verify").lower()
             if sub_action in ("enroll", "registrar"):
                 label = str(params.get("label") or "Credencial de Santiago")
                 b = nfc_service.enroll_security_badge(uid, label=label)
-                return f"Llave de seguridad NFC '{b['label']}' (UID: `{b['id']}`) registrada exitosamente."
+                return f"Etiqueta NFC de sesión '{b['label']}' (UID: `{b['id']}`) registrada exitosamente."
             else:
                 ver = nfc_service.verify_security_badge(uid)
                 return f"Verificación de credencial NFC: {ver['message']} (Autorizado: `{ver['authorized']}`)"
@@ -199,7 +186,7 @@ def nfc_action(parameters: Optional[Dict[str, Any]] = None) -> str:
                 f"- **Agente**: `{trig['agent_id']}`\n"
                 f"- **Prompt**: {trig['prompt']}\n"
                 f"- **ID**: `{trig['id']}`\n"
-                f"Acerque la etiqueta NFC para programar el inicio automático de este asistente."
+                f"Contenido preparado en memoria. No se grabó ni se ejecutó el agente."
             )
 
         return (

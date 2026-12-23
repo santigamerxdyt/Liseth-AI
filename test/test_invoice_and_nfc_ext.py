@@ -13,7 +13,7 @@ from app.actions.nfc_action import nfc_action
 def test_invoice_service_status():
     st = invoice_service.get_status()
     assert st["status"] == "ONLINE"
-    assert "CUFE SHA-384" in st["standards"]
+    assert "Identificador local SHA-384" in st["standards"]
 
 
 def test_generate_invoice_calculations_and_cufe():
@@ -34,15 +34,15 @@ def test_generate_invoice_calculations_and_cufe():
     assert inv["tax_iva"] == 47500.0   # 19% of 250,000
     assert inv["retefuente"] == 10000.0  # 4% of 250,000
     assert inv["total"] == 287500.0      # 250k + 47.5k - 10k
-    assert len(inv["cufe_hash"]) == 96   # SHA-384 is 96 hex characters
-    assert "catalogo-vpfe.dian.gov.co" in inv["dian_qr"]
+    assert inv["status"] == "draft"
+    assert len(inv["document_hash"]) == 96
+    assert inv["dian_qr"] is None and inv["cufe_hash"] is None
 
-    # Markdown representation
     md = invoice_service.format_invoice_markdown(inv)
     assert "Factura Electrónica Pro-Forma" in md
     assert "Agroindustrias del Valle S.A.S." in md
     assert "$287,500.00 COP" in md
-    assert inv["cufe_hash"] in md
+    assert inv["document_hash"] in md and "sin CUFE" in md
 
 
 def test_nfc_currency_and_crypto_converter():
@@ -62,7 +62,7 @@ def test_nfc_currency_and_crypto_converter():
 def test_nfc_security_badge_proximity_unlock():
     # Verify default Stark master key
     ver = nfc_service.verify_security_badge("04:STARK:KEY:01")
-    assert ver["authorized"] is True
+    assert not ver["authorized"] and not ver["recognized"]
 
     # Enroll a new custom NFC card
     enroll_res = nfc_service.enroll_security_badge("04:UNAL:STUDENT:88", label="Carné Estudiantil UNAL")
@@ -70,7 +70,7 @@ def test_nfc_security_badge_proximity_unlock():
 
     # Verify newly enrolled card
     ver_new = nfc_service.verify_security_badge("04:UNAL:STUDENT:88")
-    assert ver_new["authorized"] is True
+    assert ver_new["recognized"] and not ver_new["authorized"]
     assert "Carné Estudiantil UNAL" in ver_new["message"]
 
     # Unknown card should fail
@@ -106,4 +106,4 @@ def test_nfc_action_invoicing_and_converter():
         "uid": "04:STARK:KEY:01"
     })
     assert "Verificación de credencial NFC" in res_badge
-    assert "True" in res_badge
+    assert "False" in res_badge

@@ -43,6 +43,25 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 | python-docx | `python-docx>=1.1.0` | 1.2.0 |
 | reportlab | `reportlab>=4.0.0` | 5.1.3 |
 | python-pptx | `python-pptx>=1.0.0` | 1.0.2 |
+| lxml | `lxml>=5.3.0` | 6.1.0 |
+| pypdfium2 | `pypdfium2>=4.30.0` | 5.15.2 |
+| olefile | `olefile>=0.47` | 0.47 |
+| xlrd | `xlrd>=2.0.2` | 2.0.2 |
+| winrt-Windows.Media.Ocr | `winrt-Windows.Media.Ocr; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| winrt-Windows.Networking.Proximity | `winrt-Windows.Networking.Proximity; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| ndeflib | `ndeflib==0.3.3` | 0.3.3 |
+| winrt-Windows.Graphics.Imaging | `winrt-Windows.Graphics.Imaging; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| winrt-Windows.Storage.Streams | `winrt-Windows.Storage.Streams; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| winrt-Windows.Foundation | `winrt-Windows.Foundation; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| winrt-Windows.Foundation.Collections | `winrt-Windows.Foundation.Collections; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| winrt-Windows.Globalization | `winrt-Windows.Globalization; sys_platform == "win32"` | 4!10.0.28000.3231 |
+| pyflakes | `pyflakes>=3.2.0` | 4.1.0 |
+| tree-sitter | `tree-sitter>=0.25,<0.28` | 0.27.0 |
+| tree-sitter-typescript | `tree-sitter-typescript>=0.23` | 0.23.2 |
+| tree-sitter-javascript | `tree-sitter-javascript>=0.23` | 0.25.0 |
+| tree-sitter-css | `tree-sitter-css>=0.23` | 0.25.0 |
+| tree-sitter-html | `tree-sitter-html>=0.23` | 0.23.2 |
+| playwright | `playwright>=1.50.0` | 1.59.0 |
 | pandas | `pandas>=2.2.0` | 3.1.2 |
 | numpy | `numpy>=1.26.0` | 2.4.4 |
 | pyyaml | `pyyaml>=6.0.1` | 6.0.3 |
@@ -62,14 +81,13 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 ## Módulos e interfaces
 
 
-### actions (79)
+### actions (72)
 
 - `academic_helper`
 - `academic_research_action`
 - `background_monitor`
 - `bank_reconciliation_action`
 - `biocognitive_habits_action`
-- `browser_control`
 - `bsc_okrs_action`
 - `business_canvas_ansoff_action`
 - `business_finance`
@@ -86,7 +104,6 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `data_ml_action`
 - `deep_work`
 - `desktop`
-- `dev_agent`
 - `dian_tax_action`
 - `dividend_screener_action`
 - `dupont_altman_action`
@@ -96,12 +113,8 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `file_controller`
 - `file_processor`
 - `fleet_routes_action`
-- `flight_finder`
 - `forex_radar_action`
-- `game_updater`
 - `git_sync_action`
-- `groq_ia`
-- `home_assitan`
 - `investment_evaluator_action`
 - `lean_six_sigma_action`
 - `legal_contracts_action`
@@ -124,7 +137,6 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `sagrilaft_compliance_action`
 - `screen_processor`
 - `security_audit_action`
-- `self_improver`
 - `send_message`
 - `slopmonster_action`
 - `stark_vault_action`
@@ -144,7 +156,7 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `workspace_sentinel_action`
 - `youtube_video`
 
-### services (78)
+### services (89)
 
 - `academic_research_service`
 - `action_dispatcher`
@@ -160,14 +172,18 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `business_strategy_service`
 - `business_valuation_service`
 - `calendar_service`
+- `capabilities`
+- `code_analyzer`
 - `colombia_macro_service`
 - `commitment_service`
 - `credit_amortization_service`
 - `daily_debrief_service`
 - `data_ml_service`
+- `diagnostics_service`
 - `dian_tax_service`
 - `diffin_service`
 - `dividend_screener_service`
+- `document_tools`
 - `document_writer`
 - `dupont_altman_service`
 - `ego_browser_service`
@@ -184,21 +200,27 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `investment_evaluator_service`
 - `invoice_service`
 - `lean_six_sigma_service`
+- `legacy_gemini_bridge`
+- `legacy_reader`
 - `legal_contracts_service`
 - `local_chat`
 - `local_speech`
 - `logistics_inventory_service`
 - `marketing_growth_service`
 - `meeting_minutes_service`
+- `memory_service`
 - `microphone_manager`
+- `model_orchestrator`
 - `monte_carlo_service`
 - `negotiation_engine_service`
+- `nfc_hardware`
 - `nfc_service`
 - `omniroute_gateway`
 - `openmontage_adapter`
 - `personal_finance_service`
 - `personality`
 - `pitch_generator_service`
+- `playback_echo`
 - `predictive_intelligence_service`
 - `pricing_elasticity_service`
 - `resource_optimizer_service`
@@ -216,6 +238,7 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `talent_management_service`
 - `tax_payment_service`
 - `telegram_service`
+- `terminal_payments`
 - `token_optimizer_service`
 - `treasury_working_capital_service`
 - `tts_service`
@@ -225,22 +248,25 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `workspace_automation_service`
 - `workspace_sentinel`
 
-### routers (14)
+### routers (17)
 
 - `audit_router` · `GET /logs`, `GET /pending`, `POST /confirm`, `POST /request`
 - `auth_router` · `POST /login`, `GET /status`, `POST /verify-launch-code`, `POST /logout`
+- `autonomous_router` · `GET /status`, `GET /config`, `POST /config`, `POST /folders`, `POST /start`, `POST /stop`, `POST /pause`, `POST /resume`, `POST /emergency-stop`, `POST /cycle`, `GET /goals`, `POST /goals`, `PATCH /goals/{goal_id}`, `DELETE /goals/{goal_id}`, `POST /goals/{goal_id}/plan`, `POST /goals/{goal_id}/review`, `GET /tasks`, `POST /tasks`, `GET /tasks/{task_id}/history`, `POST /tasks/{task_id}/{action}`, `GET /events`, `POST /events`, `GET /experiences`, `GET /agents`, `GET /diagnostics`, `GET /incidents`, `POST /incidents/{incident_id}/resolve`, `POST /self-heal`, `GET /skills`, `POST /skills/discover`, `PATCH /skills/{skill_id}`, `GET /projects`, `POST /projects`, `POST /projects/{project_id}/scan`, `GET /notifications`, `POST /notifications/{notif_id}/ack`, `GET /audit`
 - `brain_router` · `POST /chat`, `GET /status`, `GET /stats`, `GET /test-models`, `POST /switch`, `POST /force`, `GET /soul`, `POST /soul`, `POST /memories/remember`, `GET /skills`, `GET /memories/projects/{project}`, `POST /memories/projects/{project}`, `PUT /memories/projects/{project}/{note_id}`, `DELETE /memories/projects/{project}/{note_id}`
+- `code_router` · `GET /architecture`, `POST /check-syntax`, `POST /analyze-traceback`, `POST /apply-edit`, `POST /run-tests`
 - `credentials_router` · `GET `, `POST `, `POST /test`
-- `files_router` · `POST /upload`, `GET /files`, `GET /files/catalog`, `GET /files/{filename}`, `GET /download-file`, `POST /save-generated-file`
+- `files_router` · `POST /documents/copy`, `POST /upload`, `GET /files`, `GET /files/catalog`, `GET /files/{filename}`, `GET /download-file`, `POST /save-generated-file`
 - `google_router` · `GET /status`, `GET /auth-url`, `GET /oauth2callback`, `POST /execute`
-- `nfc_router` · `GET /status`, `GET /capabilities`, `POST /validate-write`, `POST /create-vcard`, `POST /links`, `GET /l/{short_code}`, `POST /files/intent`, `GET /files/download/{token}`, `POST /ai-trigger`, `POST /create-payment`, `POST /record-tap`, `GET /history`, `POST /clear-history`, `GET /merchant/catalog`, `POST /merchant/checkin`, `POST /verify-badge`, `POST /enroll-badge`, `POST /security/challenge`, `POST /security/verify`, `POST /invoice`, `GET /invoices`, `GET /convert`, `GET /admin/dashboard`
+- `memory_router` · `GET /api/memory`, `POST /api/memory`, `PATCH /api/memory/{memory_id}`, `DELETE /api/memory/{memory_id}`, `POST /api/memory/purge`, `GET /api/personality`, `POST /api/personality`
+- `nfc_router` · `GET /hardware`, `POST /windows/read`, `POST /windows/write`, `GET /status`, `GET /capabilities`, `POST /validate-write`, `POST /create-vcard`, `POST /links`, `GET /l/{short_code}`, `POST /files/intent`, `POST /files/consent/{transfer_id}`, `GET /files/download/{token}`, `POST /ai-trigger`, `POST /create-payment`, `GET /payments`, `POST /payments/{op}/refresh`, `POST /payments/{op}/cancel`, `POST /payments/webhook`, `POST /record-tap`, `GET /history`, `POST /clear-history`, `GET /merchant/catalog`, `POST /merchant/checkin`, `POST /verify-badge`, `POST /enroll-badge`, `POST /security/challenge`, `POST /security/verify`, `POST /invoice`, `GET /invoices`, `GET /convert`, `GET /admin/dashboard`
 - `notifications_router` · `POST /test`, `GET /telegram/status`, `POST /telegram/webhook`
 - `saas_router` · `GET /firebase/config`, `POST /firebase/config`, `POST /auth/firebase`, `GET /startup-sequence`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/verify-email`, `POST /auth/forgot-password`, `POST /auth/reset-password`, `GET /profile`, `PUT /profile`, `PATCH /profile`, `PUT /profile/api-keys`, `POST /profile/api-keys`, `GET /profile/api-keys`, `POST /profile/password`, `DELETE /profile`, `POST /profile/delete`, `GET /plans`, `GET /catalog`, `POST /agents`, `POST /conversations`, `GET /conversations`, `GET /conversations/{conversation_id}`, `PUT /conversations/{conversation_id}`, `PATCH /conversations/{conversation_id}`, `DELETE /conversations/{conversation_id}`, `POST /conversations/{conversation_id}/messages`, `POST /memories`, `GET /memories`, `GET /memories/contextual`, `PUT /memories/{memory_id}`, `PATCH /memories/{memory_id}`, `DELETE /memories/{memory_id}`, `GET /billing/gateways`, `POST /billing/quote`, `POST /billing/promo/validate`, `POST /billing/checkout`, `POST /billing/cancel`, `GET /billing/history`, `POST /billing/webhook`, `GET /usage`, `GET /credits/ledger`, `POST /credits/topup`, `GET /referrals`, `GET /referrals/validate/{code}`, `POST /referrals/track-click`, `POST /referrals/apply-code`, `POST /referrals/check-upgrades`, `GET /legal`, `GET /admin/dashboard`, `GET /admin/business-intelligence`, `GET /admin/diagnostics`, `GET /admin/users`, `PUT /admin/users/{target_user_id}`, `PATCH /admin/users/{target_user_id}`, `PUT /admin/plans/{plan_code}`, `PATCH /admin/plans/{plan_code}`, `POST /admin/skills`, `POST /admin/refunds`, `POST /admin/promos`, `GET /admin/payment-config`, `POST /admin/payment-config`, `PUT /admin/payment-config`, `GET /admin/referrals/dashboard`, `GET /admin/referrals/config`, `POST /admin/referrals/config`, `PUT /admin/referrals/config`, `POST /admin/referrals/invalidate`, `POST /admin/referrals/rewards/{reward_id}/revoke`, `POST /admin/referrals/rewards/manual`, `GET /admin/ai-performance`, `GET /admin/resource-metrics`, `POST /system/low-power`
 - `scheduler_router` · `GET /tasks`, `POST /tasks/trigger`, `POST /tasks/toggle`
 - `suite_router` · `GET /finances/summary`, `POST /finances/add`, `POST /finances/budget`, `POST /vault/generate`, `GET /vault/audit`, `POST /contracts/generate`, `POST /focus/start`, `POST /focus/stop`, `GET /focus/status`, `POST /focus/purge-memory`, `POST /projects/eval`, `GET /risks/heatmap`, `POST /risks/add`, `DELETE /risks/{risk_id}`, `GET /macro/indicators`, `POST /macro/payroll`, `POST /pitch/generate`, `POST /logistics/eoq`, `POST /logistics/rop`, `POST /logistics/abc`, `POST /negotiation/eval`, `POST /tax/rst-compare`, `POST /tax/renta-check`, `GET /tax/calendar`, `GET /okrs/dashboard`, `POST /okrs/update`, `POST /tax-payment/settle`, `POST /tax-payment/pse`, `GET /tax-payment/history`, `POST /valuation/dcf`, `POST /valuation/multiples`, `POST /fleet/freight`, `POST /biohabits/eval`, `GET /biohabits/status`, `POST /stock-trading/analyze`, `POST /dividends/screen`, `GET /dividends/catalog`, `POST /reconciliation/audit`, `POST /monte-carlo/simulate`, `POST /pricing/elasticity`, `POST /credit/amortization`, `POST /business/canvas-ansoff`, `POST /compliance/sagrilaft`, `GET /predictive/anticipate`, `POST /predictive/anticipate`, `POST /marketing/unit-economics`, `POST /marketing/funnel`, `POST /talent/evaluate`, `POST /talent/enps`, `POST /forex/forward`, `POST /esg/evaluate`, `POST /treasury/ccc`, `POST /treasury/factoring`, `POST /finance/dupont-altman`, `POST /operations/lean-six-sigma`, `GET /market/ticker`, `POST /meetings/minutes`, `POST /priorities/evaluate`
-- `system_router` · `GET /status`, `GET /config`, `POST /config`, `GET /system/info`, `GET /system/processes`, `GET /system/search`, `GET /system/read`, `POST /system/execute`, `GET /history`, `POST /history`, `GET /system/dnd`, `POST /system/dnd`, `POST /system/optimize-ram`, `GET /system/calendar`, `POST /system/calendar`, `GET /system/deep-work`, `POST /system/deep-work`, `POST /system/shutdown`, `GET /system/tasks/background`, `POST /system/tasks/background`, `DELETE /system/tasks/background/{task_id}`, `GET /system/routines`, `POST /system/routines/execute`, `GET /system/debrief`
-- `tts_router` · `POST /tts`, `GET /tts`
-- `voice_router` · `POST /stop`, `GET /state`, `POST /speak`, `POST /toggle`, `POST /state`, `POST /execute`, `POST /transcribe`, `GET /agents`, `GET /skills`, `GET /gateway`, `GET /diagram`, `GET /events`
+- `system_router` · `GET /status`, `GET /config`, `POST /config`, `GET /system/info`, `GET /system/processes`, `GET /system/search`, `GET /system/read`, `POST /system/execute`, `GET /history`, `POST /history`, `GET /system/dnd`, `POST /system/dnd`, `POST /system/optimize-ram`, `GET /system/calendar`, `POST /system/calendar`, `GET /system/deep-work`, `POST /system/deep-work`, `POST /system/shutdown`, `GET /system/tasks/background`, `POST /system/tasks/background`, `DELETE /system/tasks/background/{task_id}`, `GET /system/routines`, `POST /system/routines/execute`, `GET /system/debrief`, `GET /system/diagnostics/errors`, `DELETE /system/diagnostics/errors`, `GET /system/diagnostics/proposals`, `POST /system/diagnostics/watchdog`
+- `tts_router` · `GET /tts/voices`, `POST /tts`, `GET /tts`
+- `voice_router` · `POST /stop`, `GET /state`, `POST /speak`, `GET /config`, `POST /config`, `POST /calibrate`, `POST /toggle`, `POST /state`, `POST /execute`, `POST /transcribe`, `GET /agents`, `GET /skills`, `GET /gateway`, `GET /diagram`, `GET /events`
 
 ### connectors (3)
 
@@ -262,29 +288,41 @@ Inventario estático con Python 3.14.5. Una declaración no acredita ejecución.
 - `undo`
 - `workspaces`
 
+### autonomous (9)
+
+- `agents`
+- `core`
+- `events`
+- `evolution`
+- `goals`
+- `planner`
+- `scheduler`
+- `security`
+- `store`
+
 ## Dependencias entre capas
 
 | Capa | Módulos de app importados | Otros imports fuera de la biblioteca estándar |
 |---|---|---|
-| actions | actions, config, core, services | PIL, actions, comtypes, config, core, cv2, ddgs, docx, duckduckgo_search, google, groq, httpx, mss, numpy, openpyxl, pandas, pdfplumber, playwright, plugins, pptx, psutil, pyautogui, pycaw, pydub, pygetwindow, pynvml, pypdf, pyperclip, pywinauto, requests, send2trash, speech_recognition, webview, win32com, wmi, youtube_transcript_api, yt_dlp |
-| services | actions, config, connectors, core, services | docx, edge_tts, fastapi, httpx, numpy, openpyxl, playwright, pptx, psutil, pydantic, pygame, pythoncom, reportlab, sounddevice, speech_recognition, sqlalchemy, stripe, vosk, win32com, yaml |
-| routers | actions, config, connectors, core, services | fastapi, httpx, pydantic, speech_recognition, sqlalchemy, starlette |
+| actions | actions, config, core, services | PIL, comtypes, core, cv2, ddgs, docx, duckduckgo_search, google, httpx, mss, numpy, openpyxl, pandas, pdfplumber, pptx, psutil, pyautogui, pycaw, pydub, pynvml, pyperclip, requests, send2trash, speech_recognition, webview, win32com, wmi, yaml, youtube_transcript_api, yt_dlp |
+| services | actions, config, connectors, core, services | PIL, docx, edge_tts, fastapi, google, httpx, lxml, ndef, numpy, olefile, openpyxl, playwright, pptx, psutil, pydantic, pyflakes, pygame, pypdfium2, pythoncom, reportlab, sounddevice, speech_recognition, sqlalchemy, stripe, tree_sitter, vosk, win32com, winrt, yaml |
+| routers | actions, autonomous, config, connectors, core, services | fastapi, httpx, lxml, pydantic, pypdfium2, speech_recognition, sqlalchemy, starlette |
 | connectors | config, connectors, core, services | httpx, psutil, send2trash |
 | core | config, core | cryptography, fastapi, numpy, sounddevice, sqlalchemy |
+| autonomous | autonomous, config, core, services | psutil |
 
 ## Nombres importados sin módulo visible para el ejecutor del inventario
 
-`actions`, `config`, `plugins`, `pynvml`
+`pynvml`
 
 La lista puede incluir nombres internos de entradas antiguas y ramas opcionales. Se comprobó la resolución de nombres sin invocar las acciones.
 
 ## Referencias a core sin archivo de módulo en la raíz
 
-- `core.gemini` aparece en code_helper, computer_control, desktop, dev_agent, flight_finder, youtube_video
 
-## Herramientas declaradas al modelo (75)
+## Herramientas declaradas al modelo (77)
 
-`academic_helper`, `academic_research`, `background_monitor`, `background_task`, `bank_reconciliation`, `biocognitive_habits`, `bsc_okrs`, `business_canvas_ansoff`, `business_finance`, `business_strategy`, `business_valuation`, `colombia_macro`, `computer_control`, `computer_settings`, `credentials_vault`, `credit_amortization`, `daily_debrief`, `data_dev_tools`, `data_ml_toolkit`, `deep_work`, `desktop_control`, `dian_tax`, `dividend_screener`, `dupont_altman_eva`, `ego_browser`, `esg_governance`, `execute_routine`, `executive_prioritizer`, `file_controller`, `fleet_routes`, `forex_radar`, `git_sync`, `gmail_summary`, `investment_evaluator`, `lean_six_sigma`, `legal_contracts`, `logistics_inventory`, `manage_calendar`, `manage_commitments`, `marketing_growth`, `meeting_minutes_extractor`, `monte_carlo_simulation`, `negotiation_engine`, `nfc_contactless`, `open_app`, `optimize_ram`, `personal_finances`, `pitch_generator`, `predictive_intelligence`, `pricing_elasticity`, `reminder`, `reverse_engineer`, `risk_matrix`, `sagrilaft_compliance`, `screen_process`, `security_audit`, `shutdown_app`, `slopmonster`, `smart_clipboard`, `stark_vault`, `stock_trading`, `system_monitor`, `talent_management`, `tax_payment`, `toggle_dnd`, `treasury_working_capital`, `unal_pensum`, `undo`, `vercel_skills`, `video_player`, `weather_report`, `web_search`, `workspace_automation`, `workspace_sentinel`, `youtube_video`
+`academic_helper`, `academic_research`, `background_monitor`, `background_task`, `bank_reconciliation`, `biocognitive_habits`, `bsc_okrs`, `business_canvas_ansoff`, `business_finance`, `business_strategy`, `business_valuation`, `code_analyzer`, `colombia_macro`, `computer_control`, `computer_settings`, `credentials_vault`, `credit_amortization`, `daily_debrief`, `data_dev_tools`, `data_ml_toolkit`, `deep_work`, `desktop_control`, `dian_tax`, `dividend_screener`, `dupont_altman_eva`, `ego_browser`, `esg_governance`, `execute_routine`, `executive_prioritizer`, `file_controller`, `file_processor`, `fleet_routes`, `forex_radar`, `git_sync`, `gmail_summary`, `investment_evaluator`, `lean_six_sigma`, `legal_contracts`, `logistics_inventory`, `manage_calendar`, `manage_commitments`, `marketing_growth`, `meeting_minutes_extractor`, `monte_carlo_simulation`, `negotiation_engine`, `nfc_contactless`, `open_app`, `optimize_ram`, `personal_finances`, `pitch_generator`, `predictive_intelligence`, `pricing_elasticity`, `reminder`, `reverse_engineer`, `risk_matrix`, `sagrilaft_compliance`, `screen_process`, `security_audit`, `shutdown_app`, `slopmonster`, `smart_clipboard`, `stark_vault`, `stock_trading`, `system_monitor`, `talent_management`, `tax_payment`, `toggle_dnd`, `treasury_working_capital`, `unal_pensum`, `undo`, `vercel_skills`, `video_player`, `weather_report`, `web_search`, `workspace_automation`, `workspace_sentinel`, `youtube_video`
 
 ## skills (3)
 
@@ -294,9 +332,9 @@ La lista puede incluir nombres internos de entradas antiguas y ramas opcionales.
 
 `10k-websites/SKILL.md`, `academic-researcher/SKILL.md`, `archify-architecture/SKILL.md`, `audio-security-auditor/SKILL.md`, `audio-streaming-engineer/SKILL.md`, `background-voice-manager/SKILL.md`, `business-strategist/SKILL.md`, `data-ml-toolkit/SKILL.md`, `diffin-binary-analysis/SKILL.md`, `ego-browser/SKILL.md`, `hermes-agent-integration/SKILL.md`, `hermes-multiagent-orchestrator/SKILL.md`, `hermes-voice-specialist/SKILL.md`, `omniroute-model-router/SKILL.md`, `openmontage-media-engineer/SKILL.md`, `react-best-practices/SKILL.md`, `security-audit/SKILL.md`, `slopmonster/SKILL.md`, `unal-palmira-pensum/SKILL.md`, `vercel-deploy/SKILL.md`, `voice-engine-debugger/SKILL.md`, `voice-qa-automation/SKILL.md`, `web-design-guidelines/SKILL.md`, `workspace-automation/SKILL.md`
 
-## tools (28)
+## tools (13)
 
-`check_db.py`, `check_routes.py`, `extract_frontend.py`, `find_endpoints.py`, `fix_batch_files.py`, `generate_manual_pdf.py`, `inject_esg_treasury_dispatcher.py`, `inject_new_actions_dispatcher.py`, `inject_pdf_section27.py`, `inject_pdf_section28.py`, `inject_pdf_section29.py`, `inject_pdf_section30.py`, `inject_pdf_section31.py`, `inject_pdf_section32.py`, `install_local_chat.py`, `install_voice_model.py`, `inventory.py`, `patch_a11y_and_visuals.py`, `patch_expand_hud_34.py`, `patch_expand_hud_36.py`, `patch_hud_access.py`, `patch_master_suite.py`, `patch_strategic_suite.py`, `patch_varied_suite.py`, `sync_jarvis_html.py`, `update_sec30_pdf.py`, `verify_audio_hardware.py`, `verify_local.py`
+`check_db.py`, `check_routes.py`, `extract_frontend.py`, `generate_manual_pdf.py`, `install_local_chat.py`, `install_voice_model.py`, `inventory.py`, `quality_gate.py`, `soak_runtime.py`, `sync_jarvis_html.py`, `verify_audio_hardware.py`, `verify_local.py`, `verify_models.py`
 
 ## scripts (16)
 

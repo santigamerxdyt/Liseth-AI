@@ -1,0 +1,14 @@
+[
+  ["cadena_altura","Luna es más alta que Belén. Belén es más alta que Diana. ¿Quién es la más baja? Responde solo con el nombre.","diana"],
+  ["puestos","Pablo llegó después que Rosa. Iris llegó después que Pablo. ¿Quién llegó segundo? Responde solo con el nombre.","pablo"],
+  ["inclusion","Todos los violines son instrumentos. Todos los instrumentos son objetos. ¿Todos los violines son objetos? Contesta solo con sí o no.","si"],
+  ["incompatibilidad","Todos los tigres son felinos. Ningún felino es un pez. ¿Algún tigre es un pez? Responde solo con sí o no.","no"],
+  ["balance","Tenía 29 sellos. Vendí 6 y después compré 8. ¿Cuántos sellos me quedan? Devuelve solo el número.","31"],
+  ["devolucion","Compré 5 cuadernos a 6 pesos cada uno y pagué con 60 pesos. ¿Cuánto me sobra? Responde solo con el número.","30"],
+  ["oferta","La lámpara cuesta 190 euros y recibe un descuento del 10 %. ¿Cuánto cuesta ahora? Responde solo con el número.","171"],
+  ["division","Se dividen 18 flores en partes iguales entre 9 floreros. ¿Cuántas flores hay en cada florero? Devuelve solo el número.","2"],
+  ["intervalo","El taller inicia a las 11:52 y finaliza a las 14:12. ¿Cuántos minutos dura? Contesta solo con el número.","140"],
+  ["expresion","Calcula 5 × (5 + 7). Responde solo con el número.","60"],
+  ["salida_python","Python. ¿Qué imprime print(9 * 9 - 3)? Contesta solo con el número.","78"],
+  ["revision","La cita se aplaza del martes al viernes. Contesta solo con el nuevo día.","viernes"]
+]

@@ -7,7 +7,7 @@ Product-Market Growth Matrix to deliver actionable strategic intelligence for Se
 from __future__ import annotations
 
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 
 logger = logging.getLogger("jarvis.business_canvas_ansoff")
 

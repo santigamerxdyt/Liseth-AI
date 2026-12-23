@@ -6,7 +6,7 @@ Implements the Harvard Negotiation Project Framework (Fisher, Ury & Patton):
 - Reservation Price & Target Price Surplus Dynamics (Nash Equilibrium)
 - Interests vs Positions Matrix & Value Creation Tactics
 """
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 
 
 class NegotiationEngineService:

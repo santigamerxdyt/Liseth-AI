@@ -1,0 +1,220 @@
+{
+  "date": "2026-12-20",
+  "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+  "suite": "2026.12.19-2",
+  "method": "FastAPI TestClient con Qwen local forzado en una copia temporal. El contador independiente observa solicitudes POST a /v1/chat/completions y verifica los tokens de cada respuesta. Cada ejercicio usa su propia conversación con datos sintéticos.",
+  "summary": {
+    "correct": 10,
+    "calls": 10,
+    "input": 976,
+    "output": 28,
+    "ms": 14535.05
+  },
+  "chat": [
+    {
+      "case": "instructions",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "25",
+      "passed": true,
+      "usage": {
+        "input": 77,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 2431.52
+    },
+    {
+      "case": "code",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "12",
+      "passed": true,
+      "usage": {
+        "input": 28,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 686.94
+    },
+    {
+      "case": "document",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "Lima",
+      "passed": true,
+      "usage": {
+        "input": 555,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 5461.6
+    },
+    {
+      "case": "reasoning",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "80",
+      "passed": true,
+      "usage": {
+        "input": 85,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 1226.86
+    },
+    {
+      "case": "context_sum",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "12",
+      "passed": true,
+      "usage": {
+        "input": 28,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 706.52
+    },
+    {
+      "case": "context_other_sum",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "15",
+      "passed": true,
+      "usage": {
+        "input": 28,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 705.17
+    },
+    {
+      "case": "context_length",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "3",
+      "passed": true,
+      "usage": {
+        "input": 28,
+        "output": 2
+      },
+      "calls": 1,
+      "ms": 647.27
+    },
+    {
+      "case": "context_four_sum",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "10",
+      "passed": true,
+      "usage": {
+        "input": 30,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 717.26
+    },
+    {
+      "case": "context_max",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "7",
+      "passed": true,
+      "usage": {
+        "input": 89,
+        "output": 2
+      },
+      "calls": 1,
+      "ms": 1252.26
+    },
+    {
+      "case": "context_spaces",
+      "status": 200,
+      "brain": "qwen-local",
+      "answer": "12",
+      "passed": true,
+      "usage": {
+        "input": 28,
+        "output": 3
+      },
+      "calls": 1,
+      "ms": 699.65
+    }
+  ],
+  "extraMethod": "Dos consultas adicionales directas al adaptador local para provocar el cálculo por parejas. Se contabiliza también el intento inicial descartado.",
+  "extra": [
+    {
+      "expression": "2,2,2,2",
+      "steps": [
+        {
+          "input": 30,
+          "output": 2,
+          "answer": "6"
+        },
+        {
+          "input": 75,
+          "output": 2,
+          "answer": "4"
+        },
+        {
+          "input": 75,
+          "output": 2,
+          "answer": "4"
+        },
+        {
+          "input": 75,
+          "output": 2,
+          "answer": "8"
+        }
+      ],
+      "ms": 4120.61,
+      "result": {
+        "text": "8",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "brain": "qwen-local",
+        "usage": {
+          "input": 255,
+          "output": 8
+        },
+        "inferenceCalls": 4
+      }
+    },
+    {
+      "expression": "4,3,1,2",
+      "steps": [
+        {
+          "input": 30,
+          "output": 2,
+          "answer": "9"
+        },
+        {
+          "input": 75,
+          "output": 2,
+          "answer": "7"
+        },
+        {
+          "input": 75,
+          "output": 2,
+          "answer": "3"
+        },
+        {
+          "input": 75,
+          "output": 3,
+          "answer": "10"
+        }
+      ],
+      "ms": 2609.74,
+      "result": {
+        "text": "10",
+        "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+        "brain": "qwen-local",
+        "usage": {
+          "input": 255,
+          "output": 9
+        },
+        "inferenceCalls": 4
+      }
+    }
+  ]
+}

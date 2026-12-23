@@ -76,6 +76,7 @@ def test_task_delegator_action():
     # 2. Create
     res_create = delegate_task({"action": "create", "title": "Compilar reporte de ventas"})
     assert "delegado" in res_create.lower()
+    assert "pendiente" in res_create.lower() and "la resolveré" not in res_create.lower()
     assert "Compilar reporte de ventas" in res_create
 
     # 3. Status

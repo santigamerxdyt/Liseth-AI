@@ -14,7 +14,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Load .env file
 ENV_PATH = BASE_DIR / ".env"
-load_dotenv(dotenv_path=ENV_PATH)
+MANAGED = (BASE_DIR / "liseth-install.json").exists() or (BASE_DIR / "data/ops/secrets.dpapi").exists()
+if MANAGED:
+    from app.ops import runtime
+    from app.ops.profiles import secrets_for
+    if not runtime.ACTIVE:
+        raise RuntimeError("Inicia la instalación gestionada con LISETH.bat para proteger los datos.")
+else:
+    load_dotenv(dotenv_path=ENV_PATH)
 
 # Insecure default values that MUST NOT be used in production
 FORBIDDEN_PINS = {"1234", "0000", "1111", "123456", "admin", "password", ""}
@@ -67,13 +74,14 @@ class Settings:
         )
 
         # Security: Access PIN
-        self.JARVIS_ACCESS_PIN: str = os.getenv("JARVIS_ACCESS_PIN", "").strip()
+        bootstrap = secrets_for(BASE_DIR) if MANAGED else os.environ
+        self.JARVIS_ACCESS_PIN: str = bootstrap.get("JARVIS_ACCESS_PIN", "").strip()
 
         # Security: Master Encryption Key
-        self.MASTER_ENCRYPTION_KEY: str = os.getenv("MASTER_ENCRYPTION_KEY", "").strip()
+        self.MASTER_ENCRYPTION_KEY: str = bootstrap.get("MASTER_ENCRYPTION_KEY", "").strip()
 
         # Security: Session Secret
-        session_secret = os.getenv("SESSION_SECRET", "").strip()
+        session_secret = bootstrap.get("SESSION_SECRET", "").strip()
         if not session_secret:
             # Generate or persist a session secret
             secret_file = self.DATA_DIR / ".session_secret"
@@ -214,7 +222,7 @@ class Settings:
         if not self.JARVIS_ACCESS_PIN or self.JARVIS_ACCESS_PIN in FORBIDDEN_PINS:
             errors.append(
                 "JARVIS_ACCESS_PIN es inseguro o utiliza el valor por defecto. "
-                f"Por favor define un PIN seguro en tu archivo .env (diferente de 1234, 0000, etc.)."
+                "Por favor define un PIN seguro en tu archivo .env (diferente de 1234, 0000, etc.)."
             )
 
         # Check MASTER_ENCRYPTION_KEY

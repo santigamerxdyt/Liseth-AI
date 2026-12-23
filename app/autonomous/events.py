@@ -65,8 +65,9 @@ class EventManager:
         validated: List[str] = []
         for raw in folders or []:
             p = workspace_path(Path(raw), write=False)
-            if p.exists() and p.is_dir():
-                validated.append(str(p))
+            if not raw.strip() or not p.is_dir():
+                raise ValueError("Una de las carpetas no existe o no es un directorio.")
+            validated.append(str(p))
         self.store.update_config({"supervised_folders": sorted(set(validated))})
         return sorted(set(validated))
 

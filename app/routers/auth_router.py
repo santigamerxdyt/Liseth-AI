@@ -7,8 +7,7 @@ import json
 import uuid
 from typing import Optional
 from pydantic import BaseModel, Field
-from fastapi import APIRouter, HTTPException, Request, Response, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request, Response, status
 from app.config import settings
 from app.core.auth import (
     _get_client_ip,
@@ -19,7 +18,6 @@ from app.core.auth import (
     reset_failed_attempts,
     revoke_session_token,
     sign_session_token,
-    verify_session_token,
     SESSION_EXPIRATION_SECONDS,
 )
 

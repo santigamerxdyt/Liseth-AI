@@ -5,40 +5,25 @@ Tests NDEF payload generation, tokenized payments, vCards, tap processing, and t
 
 import json
 import pytest
-from app.services.nfc_service import NFCService, nfc_service
+from app.services.nfc_service import nfc_service
 from app.actions.nfc_action import nfc_action
 
 
 def test_nfc_service_status():
     st = nfc_service.get_status()
     assert st["status"] == "ONLINE"
-    assert "Bre-B Interoperable (Colombia)" in st["payment_methods"]
-    assert "NFC Forum Type 2/4/5" in st["supported_protocols"]
+    assert st["payment_methods"] == []
+    assert "NDEF" in st["supported_protocols"]
     report = nfc_service.format_status_report(st)
     assert "Ecosistema NFC" in report
 
 
 def test_create_payment_payload():
-    tx = nfc_service.create_payment_payload(
-        amount=50000.0,
-        currency="COP",
-        concept="Consultoría Estratégica",
-        recipient="Santiago",
-        method="bre_b"
-    )
-    assert tx["id"].startswith("TX-NFC-")
-    assert tx["amount"] == 50000.0
-    assert tx["currency"] == "COP"
-    assert tx["status"] == "pending_tap"
-    assert len(tx["signature"]) == 16
-    assert "breb://pay" in tx["deep_link"]
-    assert len(tx["ndef_records"]) == 3
-    # Check mime record
-    mime_rec = tx["ndef_records"][0]
-    assert mime_rec["mediaType"] == "application/vnd.liseth.payment+json"
-    pdata = json.loads(mime_rec["data"])
-    assert pdata["protocol"] == "LISETH_NFC_PAY_V1"
-    assert pdata["amount"] == 50000.0
+    # An unverified deep link and an arbitrary signature cannot represent a payment.
+    from app.routers.nfc_router import PaymentCreateRequest
+    with pytest.raises(ValueError):
+        PaymentCreateRequest(amount=50000, currency="COP", method="bre_b")
+    assert not hasattr(nfc_service, "create_payment_payload")
 
 
 def test_create_vcard_payload():
@@ -77,9 +62,10 @@ def test_incoming_tap_processing():
         records=records,
         simulated=False
     )
-    assert res["type"] == "payment"
-    assert res["status"] == "completed"
-    assert res["extracted_data"]["payment"]["amount"] == 15000
+    assert res["type"] == "untrusted_payment_request"
+    assert res["status"] == "READ"
+    assert res["payment_verified"] is False
+    assert "15000" not in json.dumps(res)
 
     # Ledger check
     ledger = nfc_service.get_ledger(limit=5)
@@ -100,7 +86,7 @@ def test_nfc_action_dispatcher():
         "concept": "Materiales de estudio",
         "recipient": "Santiago"
     })
-    assert "Solicitud de Cobro Contactless Generada" in res_pay
+    assert "No hay pago confirmado" in res_pay
     assert "32,000.00" in res_pay
 
     # Test vcard beaming

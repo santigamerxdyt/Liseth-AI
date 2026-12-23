@@ -7,14 +7,13 @@ Monitors Señor Santiago's active coding projects and workspaces in the backgrou
   leaving him undisturbed when everything is compiling cleanly.
 """
 import datetime
-import hashlib
 import logging
 import os
 import py_compile
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Dict, List, Optional, Set
 
 logger = logging.getLogger("jarvis.workspace_sentinel")
 

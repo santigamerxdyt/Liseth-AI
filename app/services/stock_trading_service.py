@@ -10,7 +10,7 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 
 logger = logging.getLogger("liseth.stock_trading")
 
@@ -119,7 +119,6 @@ class StockTradingService:
 
         # Take-Profit: 1:2.5 Risk-to-Reward Ratio
         take_profit = round(price + (risk_per_share * 2.5), 2)
-        profit_per_share = take_profit - price
 
         # Strict 1.5% Maximum Capital Risk Rule
         max_capital_at_risk = total_trading_capital * 0.015

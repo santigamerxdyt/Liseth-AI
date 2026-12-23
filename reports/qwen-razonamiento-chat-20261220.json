@@ -1,0 +1,1328 @@
+{
+  "model": "Qwen2.5-0.5B-Instruct Q4_K_M",
+  "date": "2026-12-20",
+  "method": "Peticiones de un turno con contents, sin proyecto. Se forzó qwen-local con TestClient y una base temporal. Se comprobó el texto del servidor, el proveedor y el uso de tokens. Las respuestas de otro proveedor no cuentan. Los tokens del chat se refieren al motor que respondió.",
+  "route": "/api/brain/chat",
+  "series": [
+    {
+      "name": "diagnostic",
+      "stage": "primera",
+      "correct": 3,
+      "calls": 12,
+      "ms": 66137.05,
+      "rows": [
+        {
+          "case": "altura",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Iris",
+          "passed": false,
+          "usage": {
+            "input": 566,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 5831.37
+        },
+        {
+          "case": "edad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Raúl",
+          "passed": true,
+          "usage": {
+            "input": 568,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 4794.47
+        },
+        {
+          "case": "orden",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sara",
+          "passed": false,
+          "usage": {
+            "input": 565,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 4937.29
+        },
+        {
+          "case": "logica",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No",
+          "passed": false,
+          "usage": {
+            "input": 571,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 6020.6
+        },
+        {
+          "case": "exclusion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No",
+          "passed": true,
+          "usage": {
+            "input": 569,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 5376.6
+        },
+        {
+          "case": "inventario",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "13",
+          "passed": false,
+          "usage": {
+            "input": 599,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 5546.05
+        },
+        {
+          "case": "cambio",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "22",
+          "passed": false,
+          "usage": {
+            "input": 597,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 5190.3
+        },
+        {
+          "case": "porcentaje",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "60",
+          "passed": true,
+          "usage": {
+            "input": 596,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 5240.58
+        },
+        {
+          "case": "reparto",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "14",
+          "passed": false,
+          "usage": {
+            "input": 596,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 5125.25
+        },
+        {
+          "case": "minutos",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 1,
+          "ms": 11803.11
+        },
+        {
+          "case": "prioridad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "22",
+          "passed": false,
+          "usage": {
+            "input": 581,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 5102.21
+        },
+        {
+          "case": "python",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "18",
+          "passed": false,
+          "usage": {
+            "input": 90,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 1169.22
+        }
+      ]
+    },
+    {
+      "name": "reserve",
+      "stage": "primera",
+      "correct": 10,
+      "calls": 22,
+      "ms": 21926.49,
+      "rows": [
+        {
+          "case": "talla",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Lía",
+          "passed": true,
+          "usage": {
+            "input": 63,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 2788.87
+        },
+        {
+          "case": "antiguedad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Alba",
+          "passed": true,
+          "usage": {
+            "input": 100,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1673.04
+        },
+        {
+          "case": "carrera",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Leo",
+          "passed": true,
+          "usage": {
+            "input": 96,
+            "output": 5
+          },
+          "calls": 2,
+          "ms": 1666.65
+        },
+        {
+          "case": "categorias",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": false,
+          "usage": {
+            "input": 69,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 1335.85
+        },
+        {
+          "case": "pertenencia",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí",
+          "passed": true,
+          "usage": {
+            "input": 69,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 1255.92
+        },
+        {
+          "case": "saldo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "21",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1180.82
+        },
+        {
+          "case": "pago",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "16",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1144.9
+        },
+        {
+          "case": "rebaja",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "105",
+          "passed": false,
+          "usage": {
+            "input": 599,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 5932.51
+        },
+        {
+          "case": "grupos",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "9",
+          "passed": true,
+          "usage": {
+            "input": 27,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 672.67
+        },
+        {
+          "case": "duracion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "68",
+          "passed": true,
+          "usage": {
+            "input": 145,
+            "output": 16
+          },
+          "calls": 5,
+          "ms": 2349.89
+        },
+        {
+          "case": "operaciones",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "60",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 969.66
+        },
+        {
+          "case": "codigo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "18",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 955.71
+        }
+      ]
+    },
+    {
+      "name": "unseen",
+      "stage": "primera",
+      "correct": 2,
+      "calls": 6,
+      "ms": 6813.08,
+      "rows": [
+        {
+          "case": "cadena_altura",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Diana",
+          "passed": true,
+          "usage": {
+            "input": 63,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 2512.69
+        },
+        {
+          "case": "puestos",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Pablo",
+          "passed": true,
+          "usage": {
+            "input": 36,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 747.2
+        },
+        {
+          "case": "inclusion",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 2,
+          "ms": 1719.57
+        },
+        {
+          "case": "incompatibilidad",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 2,
+          "ms": 1692.21
+        },
+        {
+          "case": "balance",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 19.48
+        },
+        {
+          "case": "devolucion",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 18.43
+        },
+        {
+          "case": "oferta",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 13.71
+        },
+        {
+          "case": "division",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 16.31
+        },
+        {
+          "case": "intervalo",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 19.32
+        },
+        {
+          "case": "expresion",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 19.56
+        },
+        {
+          "case": "salida_python",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 20.27
+        },
+        {
+          "case": "revision",
+          "status": 200,
+          "brain": "liseth-embedded-core",
+          "answer": "Modo local por reglas. ##",
+          "passed": false,
+          "usage": {
+            "input": 0,
+            "output": 0
+          },
+          "calls": 0,
+          "ms": 14.33
+        }
+      ]
+    },
+    {
+      "name": "control",
+      "stage": "primera",
+      "correct": 12,
+      "calls": 20,
+      "ms": 12900.34,
+      "rows": [
+        {
+          "case": "universal",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 2258.81
+        },
+        {
+          "case": "negacion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 1005.04
+        },
+        {
+          "case": "individuo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 959.51
+        },
+        {
+          "case": "excepcion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 849.18
+        },
+        {
+          "case": "podio",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Isabel",
+          "passed": true,
+          "usage": {
+            "input": 37,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 828.78
+        },
+        {
+          "case": "existencias",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "32",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1108.29
+        },
+        {
+          "case": "precio",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "30",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 960.31
+        },
+        {
+          "case": "distribucion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "8",
+          "passed": true,
+          "usage": {
+            "input": 27,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 643.02
+        },
+        {
+          "case": "tiempo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "84",
+          "passed": true,
+          "usage": {
+            "input": 109,
+            "output": 11
+          },
+          "calls": 4,
+          "ms": 1477.02
+        },
+        {
+          "case": "caja",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "11",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 934.9
+        },
+        {
+          "case": "producto",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "52",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 962.33
+        },
+        {
+          "case": "codigo_nuevo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "42",
+          "passed": true,
+          "usage": {
+            "input": 53,
+            "output": 5
+          },
+          "calls": 2,
+          "ms": 913.15
+        }
+      ]
+    },
+    {
+      "name": "diagnostic",
+      "stage": "final",
+      "correct": 12,
+      "calls": 20,
+      "ms": 13479.87,
+      "rows": [
+        {
+          "case": "altura",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Eva",
+          "passed": true,
+          "usage": {
+            "input": 61,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 2480.41
+        },
+        {
+          "case": "edad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Raúl",
+          "passed": true,
+          "usage": {
+            "input": 63,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 957.02
+        },
+        {
+          "case": "orden",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Olga",
+          "passed": true,
+          "usage": {
+            "input": 37,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 816.84
+        },
+        {
+          "case": "logica",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 956.96
+        },
+        {
+          "case": "exclusion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 860.58
+        },
+        {
+          "case": "inventario",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "25",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1003.62
+        },
+        {
+          "case": "cambio",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "29",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 975.06
+        },
+        {
+          "case": "porcentaje",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "60",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1019.04
+        },
+        {
+          "case": "reparto",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "7",
+          "passed": true,
+          "usage": {
+            "input": 27,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 672.88
+        },
+        {
+          "case": "minutos",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "85",
+          "passed": true,
+          "usage": {
+            "input": 112,
+            "output": 13
+          },
+          "calls": 4,
+          "ms": 1619.79
+        },
+        {
+          "case": "prioridad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "33",
+          "passed": true,
+          "usage": {
+            "input": 53,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1084.93
+        },
+        {
+          "case": "python",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "36",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1032.74
+        }
+      ]
+    },
+    {
+      "name": "reserve",
+      "stage": "final",
+      "correct": 12,
+      "calls": 23,
+      "ms": 14009.8,
+      "rows": [
+        {
+          "case": "talla",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Lía",
+          "passed": true,
+          "usage": {
+            "input": 63,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 980.77
+        },
+        {
+          "case": "antiguedad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Alba",
+          "passed": true,
+          "usage": {
+            "input": 100,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1657.41
+        },
+        {
+          "case": "carrera",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Leo",
+          "passed": true,
+          "usage": {
+            "input": 96,
+            "output": 5
+          },
+          "calls": 2,
+          "ms": 1407.88
+        },
+        {
+          "case": "categorias",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 891.38
+        },
+        {
+          "case": "pertenencia",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 1020.72
+        },
+        {
+          "case": "saldo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "21",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1045.98
+        },
+        {
+          "case": "pago",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "16",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1041.33
+        },
+        {
+          "case": "rebaja",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "120",
+          "passed": true,
+          "usage": {
+            "input": 57,
+            "output": 7
+          },
+          "calls": 2,
+          "ms": 1193.29
+        },
+        {
+          "case": "grupos",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "9",
+          "passed": true,
+          "usage": {
+            "input": 27,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 699.33
+        },
+        {
+          "case": "duracion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "68",
+          "passed": true,
+          "usage": {
+            "input": 145,
+            "output": 16
+          },
+          "calls": 5,
+          "ms": 2063.26
+        },
+        {
+          "case": "operaciones",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "60",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1009.22
+        },
+        {
+          "case": "codigo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "18",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 999.23
+        }
+      ]
+    },
+    {
+      "name": "unseen",
+      "stage": "final",
+      "correct": 12,
+      "calls": 21,
+      "ms": 13902.69,
+      "rows": [
+        {
+          "case": "cadena_altura",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Diana",
+          "passed": true,
+          "usage": {
+            "input": 63,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 1007.55
+        },
+        {
+          "case": "puestos",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Pablo",
+          "passed": true,
+          "usage": {
+            "input": 36,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 799.09
+        },
+        {
+          "case": "inclusion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 1344.96
+        },
+        {
+          "case": "incompatibilidad",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 1125.91
+        },
+        {
+          "case": "balance",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "31",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1057.25
+        },
+        {
+          "case": "devolucion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "30",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1212.49
+        },
+        {
+          "case": "oferta",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "171",
+          "passed": true,
+          "usage": {
+            "input": 58,
+            "output": 7
+          },
+          "calls": 2,
+          "ms": 1306.47
+        },
+        {
+          "case": "division",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "2",
+          "passed": true,
+          "usage": {
+            "input": 27,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 845.03
+        },
+        {
+          "case": "intervalo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "140",
+          "passed": true,
+          "usage": {
+            "input": 146,
+            "output": 18
+          },
+          "calls": 5,
+          "ms": 2210.87
+        },
+        {
+          "case": "expresion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "60",
+          "passed": true,
+          "usage": {
+            "input": 53,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 981.04
+        },
+        {
+          "case": "salida_python",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "78",
+          "passed": true,
+          "usage": {
+            "input": 53,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1019.99
+        },
+        {
+          "case": "revision",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Viernes.",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 992.04
+        }
+      ]
+    },
+    {
+      "name": "control",
+      "stage": "final",
+      "correct": 12,
+      "calls": 20,
+      "ms": 12102.84,
+      "rows": [
+        {
+          "case": "universal",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 930.33
+        },
+        {
+          "case": "negacion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 945.81
+        },
+        {
+          "case": "individuo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Sí.",
+          "passed": true,
+          "usage": {
+            "input": 51,
+            "output": 4
+          },
+          "calls": 1,
+          "ms": 924.3
+        },
+        {
+          "case": "excepcion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "No.",
+          "passed": true,
+          "usage": {
+            "input": 52,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 918.53
+        },
+        {
+          "case": "podio",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "Isabel",
+          "passed": true,
+          "usage": {
+            "input": 37,
+            "output": 3
+          },
+          "calls": 1,
+          "ms": 842.3
+        },
+        {
+          "case": "existencias",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "32",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1024.61
+        },
+        {
+          "case": "precio",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "30",
+          "passed": true,
+          "usage": {
+            "input": 55,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1015.07
+        },
+        {
+          "case": "distribucion",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "8",
+          "passed": true,
+          "usage": {
+            "input": 27,
+            "output": 2
+          },
+          "calls": 1,
+          "ms": 677.78
+        },
+        {
+          "case": "tiempo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "84",
+          "passed": true,
+          "usage": {
+            "input": 109,
+            "output": 11
+          },
+          "calls": 4,
+          "ms": 1728.71
+        },
+        {
+          "case": "caja",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "11",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1046.99
+        },
+        {
+          "case": "producto",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "52",
+          "passed": true,
+          "usage": {
+            "input": 54,
+            "output": 6
+          },
+          "calls": 2,
+          "ms": 1050.96
+        },
+        {
+          "case": "codigo_nuevo",
+          "status": 200,
+          "brain": "qwen-local",
+          "answer": "42",
+          "passed": true,
+          "usage": {
+            "input": 53,
+            "output": 5
+          },
+          "calls": 2,
+          "ms": 997.45
+        }
+      ]
+    }
+  ]
+}

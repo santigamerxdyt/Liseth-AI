@@ -1,0 +1,63 @@
+{
+  "kind": "installed-http-v1",
+  "version": "5.0.0",
+  "snapshotSha256": "439395b7e4af0f1587226e8cc49ee9a11136b4539ae25850a62b8a0a11a2cf2a",
+  "monitorSha256": "f633b8982fa0ddc39e5a79e6075ebb13a823c6e688f4b9e3b2092e69cc03faa6",
+  "status": "interrupted",
+  "updated": "2026-12-23T02:11:26.006017+00:00",
+  "pid": 7332,
+  "durationRequested": 86400,
+  "priority": "below-normal",
+  "intervalSeconds": 60,
+  "samples": 78,
+  "requests": 392,
+  "chatTurns": 78,
+  "failedSamples": 0,
+  "recoveries": 0,
+  "integrityChecks": 8,
+  "inventoryChecks": 8,
+  "backupChecks": 8,
+  "errors": [],
+  "blockers": 3,
+  "gaps": [
+    {
+      "fromUtc": "2026-12-21T00:49:01.594472+00:00",
+      "toUtc": "2026-12-21T01:07:20.905107+00:00",
+      "seconds": 1099.31
+    },
+    {
+      "fromUtc": "2026-12-21T01:07:20.904995+00:00",
+      "toUtc": "2026-12-21T05:07:26.348938+00:00",
+      "seconds": 14405.44
+    },
+    {
+      "fromUtc": "2026-12-21T05:07:26.348886+00:00",
+      "toUtc": "2026-12-23T02:11:15.679264+00:00",
+      "seconds": 162236.24
+    }
+  ],
+  "maxGapSeconds": 162236.245,
+  "maxSampleMs": 162236238.71,
+  "maxRequestMs": 222.39,
+  "audio": "dummy",
+  "networkProviders": false,
+  "shutdownVerified": true,
+  "started": "2026-12-20T23:35:01.099069+00:00",
+  "expectedEndUtc": "2026-12-21T23:35:01.099069+00:00",
+  "port": 51874,
+  "elapsedSeconds": 182181.49,
+  "continuousSeconds": 0.0,
+  "lastEngine": "liseth-embedded-core",
+  "pendingJobs": 0,
+  "verifiedBackupDateUtc": "2026-12-23",
+  "initialRssMiB": 139.29,
+  "rssMiB": 72.32,
+  "threads": 9,
+  "handles": 236,
+  "cpuPct": 64.2,
+  "cpuSeconds": 43.91,
+  "maxRssMiB": 139.37,
+  "maxThreads": 12,
+  "maxHandles": 242,
+  "maxCpuPct": 101.1
+}

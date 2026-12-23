@@ -16,8 +16,7 @@ import os
 import threading
 import time
 from datetime import datetime, timezone
-from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, Optional
 
 import httpx
 import psutil
@@ -381,7 +380,6 @@ class HeartbeatService:
     def _synthesize_and_send_briefing(self):
         """Compiles agenda, tasks, real weather, and memories, and sends morning greeting."""
         try:
-            from app.services.soul_service import soul_service
             from app.actions.weather_report import fetch_weather_report
             from app.services.calendar_service import calendar_service
             from app.services.commitment_service import commitment_service

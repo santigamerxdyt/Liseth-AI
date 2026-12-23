@@ -139,6 +139,16 @@ def main():
     parser.add_argument("--no-browser", action="store_true", help="No abrir automáticamente el navegador")
     args = parser.parse_args()
 
+    if (BASE_DIR / "liseth-install.json").exists() or (BASE_DIR / "data/ops/secrets.dpapi").exists():
+        import subprocess
+        command = [str(BASE_DIR / ".venv/Scripts/python.exe"), "-I", "-B",
+                   str(BASE_DIR / "tools/liseth_admin.py"), "serve", "--port", str(args.port or 3000)]
+        if args.desktop:
+            command.append("--desktop")
+        elif not args.no_browser:
+            command.append("--browser")
+        raise SystemExit(subprocess.call(command, cwd=BASE_DIR))
+
     from app.core.admin import is_admin
     check_dependencies()
     check_and_harden_env()

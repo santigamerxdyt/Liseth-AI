@@ -150,7 +150,7 @@ class TaxPaymentService:
 
         guidelines = [
             f"1. Acceda a la plataforma de pagos DIAN / PSE para {bank_name}.",
-            f"2. Verifique que el beneficiario oficial sea 'DIAN - Dirección de Impuestos y Aduanas Nacionales'.",
+            "2. Verifique que el beneficiario oficial sea 'DIAN - Dirección de Impuestos y Aduanas Nacionales'.",
             f"3. Confirme el monto exacto liquidado: ${settlement['total_payable']:,.2f} COP.",
             f"4. Guarde el número CUS ({cus}) y el comprobante con sello de aprobación bancaria.",
             "5. El sistema de Liseth registrará automáticamente su Paz y Salvo en el historial fiscal."
@@ -201,7 +201,7 @@ class TaxPaymentService:
 
     def format_markdown_report(self, settlement: Dict[str, Any]) -> str:
         md = [
-            f"# 🧾 RECIBO OFICIAL DE PAGO DIAN (FORMULARIO 490)",
+            "# 🧾 RECIBO OFICIAL DE PAGO DIAN (FORMULARIO 490)",
             f"**ID de Recibo**: `{settlement['receipt_id']}` | **NIT / Cédula**: `{settlement['nit']}`",
             f"**Concepto Tributario**: `[{settlement['concept_code']}] {settlement['concept_name']}`",
             f"**Año Gravable**: `{settlement['tax_year']}` | **Período**: `{settlement['period']}`",

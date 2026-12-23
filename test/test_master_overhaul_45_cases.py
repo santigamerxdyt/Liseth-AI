@@ -315,6 +315,7 @@ class TestCreatorCases:
 # ==============================================================================
 # 4. PAGOS & MONETIZACIÓN (CASES 23 - 34)
 # ==============================================================================
+@pytest.mark.usefixtures("offline_accounting")
 class TestPaymentCases:
     def test_23_checkout_subscription_flow(self):
         email = _gen_email("pay_checkout")
@@ -555,7 +556,7 @@ class TestStartupCases:
         assert data["plan"]["code"] == "FREE"
         assert data["is_creator"] is False
 
-    def test_43_active_subscription_startup_state(self):
+    def test_43_active_subscription_startup_state(self, offline_accounting):
         email = _gen_email("startup_sub")
         reg = client.post("/api/saas/auth/register", json={"email": email, "password": "Password123!"})
         tok = reg.json()["token"]

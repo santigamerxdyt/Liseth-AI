@@ -122,6 +122,8 @@ async def set_supervised_folders(req: FoldersRequest):
         return {"ok": True, "supervised_folders": validated}
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.post("/start")

@@ -37,12 +37,12 @@ def dividend_screener_action(parameters: Dict[str, Any]) -> str:
 
     summ = res["summary"]
     lines = [
-        f"💰 **RADAR DE ACCIONES CON DIVIDENDOS & PORTAFOLIO DE PRESUPUESTO AJUSTADO**\n",
+        "💰 **RADAR DE ACCIONES CON DIVIDENDOS & PORTAFOLIO DE PRESUPUESTO AJUSTADO**\n",
         f"• **Mercado:** {res['market']} | **Presupuesto Asignado:** {cur} ${res['budget']:,.2f}",
         f"• **Capital Invertido:** {cur} ${summ['total_invested']:,.2f} | **Saldo Líquido Remanente:** {cur} ${summ['cash_remaining']:,.2f}",
         f"• **Rendimiento por Dividendo Ponderado:** **{summ['weighted_yield_pct']:.2f}% Anual**",
         f"• **Flujo Anual Estimado de Dividendos:** **{cur} ${summ['expected_annual_dividend']:,.2f}** (Promedio mensual: {cur} ${summ['expected_monthly_average']:,.2f})\n",
-        f"📋 **DISTRIBUCIÓN SUGERIDA DE ACCIONES:**"
+        "📋 **DISTRIBUCIÓN SUGERIDA DE ACCIONES:**"
     ]
 
     for item in res["portfolio"]:

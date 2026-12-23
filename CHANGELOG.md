@@ -5,6 +5,59 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 
 ---
 
+## [Sin publicar] - 2026-12-19
+
+- Qwen reduce las repeticiones durante el diálogo de voz. Si la respuesta queda vacía o se corta por longitud, Liseth intenta generarla una vez más sin reenviar el audio. Las pruebas incluyen el caso de repetición con el modelo ya cargado y un corte deliberado con audio sintético.
+- El panel de conversación permite autorizar Google durante una sola sesión si falta el reconocimiento local. El permiso se borra al pausar o cerrar. Se ajustó la detección de pausas tras nombres cortos y se añadió una prueba separada de conversación con dos interrupciones, eco y voz sintética.
+- La ruta de Google sin Vosk usa HTTPS y la edición local de SpeechRecognition que carga AIFF bajo demanda. Se añadió un ensayo en línea separado con voz sintética y control de consentimiento.
+- Compatibilidad verificada con Python 3.14, HTTPX2 y Google GenAI 2.34.0. El modo `--strict-warnings` detecta regresiones de compatibilidad en pytest.
+- El reconocimiento local y la referencia de eco trabajan con audio PCM. Las conexiones de SQLite para memoria y autonomía se cierran al salir de cada transacción.
+- Corregidos los 255 avisos de Pyflakes en 105 archivos de la aplicación. El control local detecta cualquier aviso nuevo en `app`.
+- Las capturas de diagnóstico de código se procesan en memoria, sin crear archivos PNG en el escritorio.
+- La cola conserva trabajos activos aunque haya más de cien registros recientes. Protege el historial ilegible y rechaza nuevas operaciones que no puede guardar.
+- El supervisor comprueba que el hilo anterior haya terminado antes de iniciarse otra vez. Los contadores de objetivos, incidencias y avisos incluyen todas las filas.
+- El panel distingue una parada en curso, un ciclo omitido por pausa y un guardado parcial. Una carpeta inválida conserva la configuración anterior de carpetas.
+- Las mediciones aisladas tienen nombre exclusivo, huella del código, intervalos registrados y comprobaciones de la cola, SQLite y el agente de optimización. Se pueden consultar con `tools/soak_status.py`.
+
+## [Sin publicar] - 2026-12-18
+
+- Conexión de Windows Proximity a lectura NDEF y escritura de vCard. Inventario PC/SC, cierre por cancelación, control de tamaño y tiempo de espera.
+- Eliminación de recibos automáticos, desbloqueo por UID, claves de ejemplo, transmisión de contraseñas por NFC y aparentes validaciones fiscales. Borradores locales identificados como tales.
+- Adaptador de pruebas de Stripe Terminal con referencia única, eventos firmados y conciliación. Faltan credenciales para validar el sandbox. Se bloquea el otorgamiento de beneficios y reembolsos sin confirmación.
+- Cola autónoma con reserva exclusiva y cancelación transaccional sin tope de 500. Rechazo de resultados sin evidencia. Catálogo de capacidades y controles locales.
+- Se preservan los datos y saldos previos. Para comprobar alcance, advertencias y pruebas véanse [TEST_REPORT.md](TEST_REPORT.md) y [NFC_PAYMENT_DIAGNOSTIC.md](NFC_PAYMENT_DIAGNOSTIC.md).
+
+## [7.0.0-knowledge] - 2026-12-22
+
+### Añadido — LISETH 7.0 Knowledge Intelligence Engine (`app/knowledge/`)
+- **Ingestión, índice FTS5 + vectorial y búsqueda híbrida (`store.py`, `embeddings.py`, `ingestion.py`, `search.py`)**:
+  - Pipeline de 12 etapas sobre `data/knowledge.sqlite3` (SQLite WAL + FTS5 BM25 `unicode61 remove_diacritics 2` + vectores `numpy float32` `local-hash-ngram-v2-1024`, coste `\$0`).
+  - Adaptadores para PDF (`pypdf` + OCR local fallback), DOCX, XLSX, PPTX, HTML (sin `<script>/<style>`), Markdown, CSV/TSV, JSON, YAML, XML, código fuente e imágenes/Office legado.
+  - Redacción de secretos, sanitización anti prompt-injection, dedup SHA-256, versionado, eliminación en cascada y fusión híbrida `RRF k=60` con impulso para identificadores exactos y abstención calibrada.
+- **Grafo de conocimiento, GraphRAG, contradicciones y memoria evolutiva (`search.py`, `lifecycle.py`, `engine.py`)**:
+  - 14 tipos de entidad, 11 relaciones con evidencia obligatoria (`verified`, `probable`, `inferred`, `pending_review`), recorrido BFS acotado filtrado por ACL, `ContradictionDetector`, memoria de 7 niveles con sustitución histórica (`supersedes_id`), `ProjectKnowledgeEngine` (AST Python incremental + símbolos JS/TS), `ResearchEngine` y `KnowledgeEvaluator` (`Recall@K`, `Precision@K`, `MRR`, abstención, `acl_leaks`).
+- **Integración, API, UI y documentación**:
+  - Router `/api/knowledge/*` (`HOST_ONLY_PREFIXES`), inyección segura `<UNTRUSTED_KNOWLEDGE_EVIDENCE>` en `BrainRouter`, sincronización de metadatos hacia `IntelligenceNetwork`, pestaña **Conocimiento** (`#liseth-pane-knowledge`) con explorador SVG real en `index.html` (sincronizada con `jarvis.html` y `app/static/index.html`), suite `test/test_knowledge_engine.py`, auditoría, coordinación y 14 documentos técnicos.
+
+---
+
+## [5.1.0-network] - 2026-12-22
+
+### Añadido — LISETH Intelligence Network (`app/network/`)
+- **Red privada multidispositivo confianza cero (`store.py`, `security.py`, `transport.py`, `hub.py`, `app/routers/network_router.py`)**:
+  - Identidad criptográfica asimétrica por nodo (Ed25519 + X25519) cifrada en reposo con AES-256-GCM en `data/network.sqlite3` (SQLite WAL).
+  - Vinculación segura de un solo uso (`liseth-pair://v1`), firma mutua canónica, defensa anti-replay persistente, rotación de `token_version`, revocación inmediata con cancelación de tareas y límite de tráfico por nodo.
+  - Adaptadores de transporte intercambiables (`local`, `private_http` con TLS obligatorio fuera de loopback salvo red privada explícita, y `relay` honesto no configurado).
+- **Sincronización incremental E2E, memoria multidispositivo y workspaces (`sync.py`)**:
+  - Delta incremental por `seq`, 11 políticas de conflicto por entidad (sin LWW global ciego), redacción de secretos, exclusión de `device_local`, cola offline duradera (`outbox`), RBAC colaborativo y bloqueos optimistas con TTL.
+- **Transferencias seguras y agentes distribuidos (`transfer.py`, `distributed.py`)**:
+  - Transferencias por bloques con `zlib` opcional, verificación SHA-256 por bloque y total, reanudación, no sobrescritura por defecto y bloqueo de ejecutables/credenciales.
+  - Ejecución remota exclusivamente de herramientas tipadas permitidas (sin shell arbitraria), selección inteligente por recursos/frescura/coste local, prevención de ciclos, cancelación e idempotencia.
+- **UI, instalador de nodos, pruebas y documentación**:
+  - Pestaña **Red 2.0** (`#liseth-pane-network`) en `index.html` (sincronizada con `jarvis.html` y `app/static/index.html`), CLI `tools/install_node.py`, suite real de dos nodos Uvicorn (`test/test_intelligence_network.py`), auditoría (`LISETH_NETWORK_AUDIT.md`), coordinación (`LISETH_NETWORK_AGENT_COORDINATION.md`) y 12 documentos técnicos.
+
+---
+
 ## [4.1.0] - 2026-12-18
 
 ### Añadido — LISETH 3.0 Autonomous Core (`app/autonomous/`)

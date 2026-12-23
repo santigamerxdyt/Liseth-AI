@@ -33,7 +33,7 @@ class TestNFCCoreEngine:
         assert cap_android["web_nfc_supported"] is True
         assert cap_android["capabilities"]["ndef_read"] is True
         assert cap_android["capabilities"]["ndef_write"] is True
-        assert cap_android["capability_score_pct"] == 100
+        assert not cap_android["capabilities"]["terminal_pos_hooks"]
 
         # 2. iOS Safari (Blocked by Apple -> Fallback Matrix)
         cap_ios = nfc_service.detect_device_capabilities(
@@ -51,7 +51,7 @@ class TestNFCCoreEngine:
             has_web_nfc=False,
         )
         assert cap_desktop["client_device"]["is_desktop"] is True
-        assert cap_desktop["capabilities"]["simulated_holographic_tap"] is True
+        assert cap_desktop["capabilities"]["simulated_holographic_tap"] is False
 
         # API endpoint check
         resp = client.get("/api/nfc/capabilities")
@@ -184,26 +184,13 @@ class TestNFCCoreEngine:
         assert resp["ai_trigger"]["agent_id"] == "jarvis_productivity"
 
     def test_contactless_payments_and_tokenized_pos(self):
-        pay = nfc_service.create_payment_payload(
-            amount=75000.0,
-            currency="COP",
-            concept="Renovación Suscripción SaaS",
-            recipient="Santiago",
-            method="bre_b",
-        )
-        assert pay["status"] == "pending_tap"
-        assert pay["amount"] == 75000.0
-        assert "breb://pay" in pay["deep_link"]
-        assert len(pay["signature"]) == 16
-
-        # Emulate incoming contactless tap
-        tap_res = nfc_service.process_incoming_tap(
-            serial_number="04:B2:C3:D4:E5:F6:01",
-            records=pay["ndef_records"],
-            simulated=False,
-        )
-        assert tap_res["type"] == "payment"
-        assert tap_res["extracted_data"]["payment"]["amount"] == 75000.0
+        denied = client.post("/api/nfc/create-payment", json={"amount": 75000, "currency": "COP", "method": "bre_b"})
+        assert denied.status_code == 422
+        tap_res = nfc_service.process_incoming_tap(records=[
+            {"recordType": "mime", "mediaType": "application/vnd.liseth.payment+json", "data": '{"amount":75000}'}
+        ])
+        assert tap_res["type"] == "untrusted_payment_request"
+        assert not tap_res["payment_verified"] and "75000" not in str(tap_res)
 
         # Currency conversion check
         conv = nfc_service.convert_currency(100.0, from_curr="USD", to_curr="COP")
@@ -236,15 +223,22 @@ class TestNFCCoreEngine:
         assert ver_replay["ok"] is False
 
     def test_merchant_catalog_and_loyalty_checkin(self):
+        assert nfc_service.get_merchant_catalog("store_demo") is None
+        assert not nfc_service.record_merchant_checkin("store_demo", "user_123")["ok"]
+        nfc_service._merchant_catalogs["store_demo"] = {
+            "business_name": "Liseth Tech Store", "catalog": ["A", "B"], "visit_points": 10}
         cat = nfc_service.get_merchant_catalog("store_demo")
         assert "Liseth Tech Store" in cat["business_name"]
         assert len(cat["catalog"]) >= 2
 
         chk = nfc_service.record_merchant_checkin("store_demo", "user_123")
         assert chk["ok"] is True
-        assert chk["points_earned"] == 10
+        assert chk["points_earned"] == chk["session_points"] == 10
+        nfc_service._merchant_catalogs.pop("store_demo")
 
     def test_creator_nfc_dashboard(self):
+        nfc_service.enroll_security_badge("test-dashboard")
+        nfc_service.create_dynamic_link("dashboard", "test", "https://example.org")
         dash = nfc_service.get_creator_dashboard()
         assert dash["ok"] is True
         assert dash["metrics"]["total_tags_registered"] >= 1

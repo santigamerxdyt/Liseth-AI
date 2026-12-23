@@ -1,11 +1,11 @@
 """Remove a delayed copy of local speech from the microphone during playback."""
-import io
 import logging
 import time
 
 import numpy as np
 
 from app.services.microphone_manager import RATE
+from app.services.speech_input import playback_pcm16
 
 
 class PlaybackReference:
@@ -20,9 +20,7 @@ class PlaybackReference:
         if not audio or not audio.startswith(b"RIFF"):
             return None
         try:
-            import speech_recognition as sr
-            with sr.AudioFile(io.BytesIO(audio)) as source:
-                pcm = sr.Recognizer().record(source).get_raw_data(convert_rate=RATE, convert_width=2)
+            pcm = playback_pcm16(audio, RATE)
             return cls(np.frombuffer(pcm, dtype="<i2"))
         except Exception as exc:
             # Never block playback on an unsupported reference format.
