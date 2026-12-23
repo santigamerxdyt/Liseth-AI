@@ -27,6 +27,20 @@ El formato se basa en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/
 - Cola autónoma con reserva exclusiva y cancelación transaccional sin tope de 500. Rechazo de resultados sin evidencia. Catálogo de capacidades y controles locales.
 - Se preservan los datos y saldos previos. Para comprobar alcance, advertencias y pruebas véanse [TEST_REPORT.md](TEST_REPORT.md) y [NFC_PAYMENT_DIAGNOSTIC.md](NFC_PAYMENT_DIAGNOSTIC.md).
 
+## [8.0.0-intelligence] - 2026-12-22
+
+### Añadido y Corregido — LISETH 8.0 Personal Intelligence, Decision Engine y Firebase
+- **Motor de Inteligencia Personal y Decisiones (`app/intelligence/`, `app/routers/intelligence_router.py`)**:
+  - Persistencia aislada en `data/intelligence.sqlite3` (SQLite WAL) y trazas `opentelemetry-api`.
+  - Procedimiento estructurado de 10 pasos con matriz heurística configurable, aprobación humana obligatoria en dominios de alto impacto, oportunidades proactivas deduplicadas (8 estados), planificación estratégica incremental enlazada a `TaskScheduler`, análisis de 4 escenarios marcado como estimación y aprendizaje esperado vs real sin auto-modificar producción.
+- **Integración Firebase Segura (`app/integrations/firebase_bridge.py`, `firestore.rules`, `storage.rules`, `remoteconfig.template.json`, `functions/index.js`, `firebase.json`)**:
+  - **Corrección crítica de seguridad en `app/services/saas_service.py`:** `authenticate_with_firebase` ahora verifica criptográficamente `firebase_id_token` con `google.oauth2.id_token.verify_firebase_token` (RS256, `aud=liseth-saas-ai`, `iss`, `exp`), derivando siempre el UID del token verificado y rechazando tokens forjados o `firebase_uid` spoofeado (`401`).
+  - `firestore.rules` (autorada vía `firestore-rules-author`), `storage.rules` (privado por usuario/workspace, máx. 25 MiB, sin `.env`), `remoteconfig.template.json` sin secretos, esqueleto idempotente `functions/index.js` (no desplegado, requiere plan Blaze) y configuración de `emulators` en `firebase.json`.
+- **Interfaz, pruebas y documentación**:
+  - Pestaña **Inteligencia 8.0** (`#liseth-pane-intelligence`) en `index.html` (sincronizada con `jarvis.html` y `app/static/index.html`), suite `test/test_intelligence_engine.py`, actualización de `test_saas_platform.py`, auditoría, roadmap tecnológico y 13 documentos técnicos.
+
+---
+
 ## [7.0.0-knowledge] - 2026-12-22
 
 ### Añadido — LISETH 7.0 Knowledge Intelligence Engine (`app/knowledge/`)

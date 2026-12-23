@@ -34,6 +34,7 @@ from app.routers.code_router import router as code_router
 from app.routers.autonomous_router import router as autonomous_router
 from app.routers.network_router import router as network_router
 from app.routers.knowledge_router import router as knowledge_router
+from app.routers.intelligence_router import firebase_router, router as intelligence_router
 from app.routers.projects import public as project_reports_router, router as projects_router
 
 
@@ -293,7 +294,7 @@ HOST_ONLY_PREFIXES = (
     "/api/notifications", "/api/credentials", "/api/nfc", "/api/suite",
     "/api/config", "/api/history", "/api/brain/soul", "/api/brain/memories",
     "/api/memory", "/api/personality", "/api/code", "/api/autonomous",
-    "/api/network", "/api/knowledge",
+    "/api/network", "/api/knowledge", "/api/intelligence", "/api/firebase",
 )
 HOST_OWNER_ONLY_API_PATHS = {
     "/api/brain/switch", "/api/brain/force", "/api/brain/test-models", "/api/brain/chat",
@@ -393,6 +394,8 @@ app.include_router(code_router)
 app.include_router(autonomous_router)
 app.include_router(network_router)
 app.include_router(knowledge_router)
+app.include_router(intelligence_router)
+app.include_router(firebase_router)
 app.include_router(projects_router)
 app.include_router(project_reports_router)
 

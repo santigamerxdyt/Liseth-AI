@@ -1,0 +1,35 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAllowedSize() {
+      return request.resource.size > 0 && request.resource.size <= 25 * 1024 * 1024;
+    }
+
+    function isSafeContentType() {
+      return request.resource.contentType.matches('^(application/(pdf|json|xml|zip|vnd\\.openxmlformats-officedocument\\..*)|text/(plain|markdown|csv)|image/(png|jpeg|webp|gif))$');
+    }
+
+    // Strict per-owner & per-workspace private file isolation (no public reads)
+    match /users/{uid}/workspaces/{workspaceId}/{fileName} {
+      allow read: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && isAllowedSize()
+        && isSafeContentType()
+        && !fileName.matches('^\\.env.*');
+      allow delete: if isOwner(uid);
+    }
+
+    // Default deny everything else
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

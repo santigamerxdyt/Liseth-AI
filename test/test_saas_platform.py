@@ -663,38 +663,60 @@ class TestFirebaseStartupGateAndProjectLinking:
         assert fb_login.json()["firebase"]["linked"] is True
         assert fb_login.json()["user"]["plan_code"] == "PRO"
 
-        # 6. Auto-provision a user who authenticated in Firebase Cloud (mode='login' + firebase_uid)
+        # 6. Auto-provision a user with a VERIFIED Firebase ID token (forged tokens are rejected with 401)
+        from unittest.mock import patch
         cloud_only_email = _unique_email("firebase_cloud_existing")
-        cloud_login = client.post(
+        forged_login = client.post(
             "/api/saas/auth/firebase",
             json={
                 "mode": "login",
                 "email": cloud_only_email,
                 "password": "CloudPassword999!",
-                "firebase_uid": "fb_cloud_uid_999888",
-                "firebase_id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.cloud.token",
+                "firebase_uid": "fb_spoofed_uid",
+                "firebase_id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.forged.token",
                 "provider": "password",
-                "selected_plan": "STARTER",
             },
         )
-        assert cloud_login.status_code == 200, cloud_login.text
-        assert cloud_login.json()["user"]["email"] == cloud_only_email
-        assert cloud_login.json()["user"]["plan_code"] == "STARTER"
+        assert forged_login.status_code == 401
 
-        # 7. Sync password when user resets password in Firebase Cloud and logs in with matching firebase_uid
-        sync_login = client.post(
-            "/api/saas/auth/firebase",
-            json={
-                "mode": "login",
-                "email": cloud_only_email,
-                "password": "NewResetPassword2026!",
-                "firebase_uid": "fb_cloud_uid_999888",
-                "firebase_id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.reset.token",
-                "provider": "password",
-            },
-        )
-        assert sync_login.status_code == 200, sync_login.text
-        assert sync_login.json()["ok"] is True
+        verified_claims = {
+            "uid": "fb_cloud_uid_999888",
+            "email": cloud_only_email,
+            "email_verified": True,
+            "name": "Cloud User",
+            "provider": "password",
+            "role_claim": "USER",
+            "project_id": "liseth-saas-ai",
+        }
+        with patch("app.integrations.firebase_bridge.firebase_bridge.verify_id_token", return_value=verified_claims):
+            cloud_login = client.post(
+                "/api/saas/auth/firebase",
+                json={
+                    "mode": "login",
+                    "email": cloud_only_email,
+                    "password": "CloudPassword999!",
+                    "firebase_id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.cloud.token",
+                    "provider": "password",
+                    "selected_plan": "STARTER",
+                },
+            )
+            assert cloud_login.status_code == 200, cloud_login.text
+            assert cloud_login.json()["user"]["email"] == cloud_only_email
+            assert cloud_login.json()["user"]["plan_code"] == "STARTER"
+
+            # 7. Sync password when user resets password in Firebase Cloud with verified ID token
+            sync_login = client.post(
+                "/api/saas/auth/firebase",
+                json={
+                    "mode": "login",
+                    "email": cloud_only_email,
+                    "password": "NewResetPassword2026!",
+                    "firebase_id_token": "eyJhbGciOiJSUzI1NiIsImtpZCI6IjEifQ.reset.token",
+                    "provider": "password",
+                },
+            )
+            assert sync_login.status_code == 200, sync_login.text
+            assert sync_login.json()["ok"] is True
 
     def test_startup_gate_html_locked_by_default_and_shows_plans(self):
         from pathlib import Path

@@ -1,0 +1,1142 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — LISETH 8.0 (`liseth-saas-ai`)
+// ===============================================================
+//
+// Prototype least-privilege Firestore Security Rules for LISETH 8.0
+// Personal Intelligence & Decision Engine.
+// Authority source: Firebase Authentication (`request.auth.uid`) and
+// verified custom claim `request.auth.token.role == 'CREATOR'` ONLY.
+// Privileged platform/billing/audit operations run exclusively via the
+// trusted Admin SDK backend (never from client tokens).
+//
+// Collection: users/{uid}
+// Document ID: Firebase Auth UID (`uid`)
+// Access: owner read/create/update only; delete denied (Admin SDK only).
+// Client-writable fields (create):
+//   - uid: string (required, == uid, immutable)
+//   - displayName: string (required, 1..120 chars)
+//   - email: string (required, valid email, <= 254 chars, matches auth token email if present, immutable)
+//   - nickname: string (optional, <= 100 chars)
+//   - photoURL: string (optional, https:// or empty, <= 500 chars)
+//   - bio: string (optional, <= 500 chars)
+//   - locale: string (optional, <= 20 chars)
+//   - timezone: string (optional, <= 64 chars)
+//   - memory_enabled: bool (optional)
+//   - created_at: timestamp (required, recent on create, immutable)
+//   - updated_at: timestamp (required, recent on create/update)
+//   - last_login_at: timestamp (optional, recent when modified)
+// Server-only fields (FORBIDDEN on client create; UNTOUCHABLE on client update):
+//   - role, plan_code, is_admin, is_creator, credits, subscription_status, quota, owner_verified
+//
+// Collection: users/{uid}/preferences/{prefId}
+// Document ID: preference group identifier (e.g. `general`, `voice`, `sync`)
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read/create/update/delete.
+// Fields (strict typed allow-list, <= 40 keys enforced):
+//   - updated_at: timestamp (required, recent on create/update)
+//   - owner_id: string (optional, == uid if present, immutable)
+//   - theme, language, locale, timezone, voice_name, currency, date_format (optional bounded strings/enums)
+//   - voice_speed (optional number 0.5..2.0)
+//   - autonomy_level (optional int 0..3), quiet_hours_start/end (optional int 0..23),
+//     notification_rate_limit_per_hour (optional int 0..120)
+//   - voice_enabled, voice_auto_play, announce_urgent_by_voice, notifications_muted,
+//     resource_saver_mode, keep_running_on_ui_close, local_cost_preference,
+//     analytics_opt_in, sync_enabled, sync_paused, compact_mode, sidebar_collapsed,
+//     high_contrast, reduced_motion, wake_word_enabled (optional bool)
+//   - default_sync_scopes (optional list <= 8 of allowed scope strings)
+//   Note: CEL cannot iterate arbitrary dynamic keys for size checks (1MB DoS protection),
+//   so preference keys are restricted to this curated allow-list (expand explicitly as needed).
+//
+// Collection: users/{uid}/devices/{deviceId}
+// Document ID: device/node ID
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read/create/update/delete; revoked records (`status == 'revoked'` or
+//         `revoked_by_server == true`) are strictly immutable and cannot be deleted.
+// Fields:
+//   - owner_id: string (required, == uid, immutable)
+//   - node_id: string (required, 5..64 chars matching ^[A-Za-z0-9_-]+$, immutable)
+//   - name: string (required, 1..120 chars)
+//   - node_type: string (required, enum matching `app/network/security.py` NODE_TYPES)
+//   - node_mode: string (required, enum matching `app/network/security.py` NODE_MODES)
+//   - fingerprint: string (required, 8..128 chars matching ^[A-Fa-f0-9:-]+$, immutable)
+//   - status: string (required, enum ['online', 'offline', 'pending', 'paused'] for clients)
+//   - updated_at: timestamp (required, recent on create/update)
+//   - created_at: timestamp (optional, recent on create, immutable)
+//   - last_seen_at: timestamp (optional, recent when modified)
+//   - os_name: string (optional, <= 80 chars)
+//   - liseth_version: string (optional, <= 40 chars)
+//   - protocol_version: int (optional, 1..10)
+//   - permissions: list (optional, <= 9, strictly excludes 'ADMINISTRATIVE')
+//   - capabilities: list (optional, <= 11, enum allow-list)
+//   - ed25519_public_b64: string (optional, <= 128 chars, immutable)
+//   - x25519_public_b64: string (optional, <= 128 chars, immutable)
+//   - endpoint_url: string (optional, https:// or empty, <= 240 chars)
+// Server-only fields (FORBIDDEN on client create; UNTOUCHABLE on client update):
+//   - revoked_by_server, revoked_at, revocation_reason, token_version
+//
+// Collection: users/{uid}/goals/{goalId}
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read/create/update/delete (`resource.data.owner_id == request.auth.uid`).
+// Fields: owner_id (immutable), title (1..160), description (<=2000),
+//   status (enum matching `app/autonomous/goals.py`), priority (int 1..5),
+//   progress (number 0..100), project_id (safe id <=80), due_at (timestamp),
+//   completion_condition (<=500), tags (list <=10, each 1..32 chars),
+//   created_at (immutable), updated_at (recent).
+//
+// Collection: users/{uid}/decisions/{decisionId}
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read/create/update/delete (`resource.data.owner_id == request.auth.uid`).
+// Fields: owner_id (immutable), title (1..180), summary (<=1000), context (<=4000),
+//   rationale (<=4000), status (enum with transition guard), priority (int 1..5),
+//   confidence (number 0..1), options_count (int 0..20), chosen_option (<=500),
+//   project_id/goal_id (safe id <=80), tags (list <=10, each 1..32 chars),
+//   decided_at (timestamp), created_at (immutable), updated_at (recent).
+//
+// Collection: users/{uid}/plans/{planId}
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read/create/update/delete (`resource.data.owner_id == request.auth.uid`).
+// Fields: owner_id (immutable), title (1..180), description (<=3000), objective (<=1000),
+//   status (enum with transition guard), priority (int 1..5), progress (number 0..100),
+//   horizon (enum), project_id/goal_id (safe id <=80), steps_count (int 0..200),
+//   tags (list <=10, each 1..32 chars), start_at/target_at (timestamp),
+//   created_at (immutable), updated_at (recent).
+//
+// Collection: users/{uid}/opportunities/{oppId}
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read/create/update/delete (`resource.data.owner_id == request.auth.uid`).
+// Fields: owner_id (immutable), title (1..180), description (<=3000), category (<=64),
+//   source (<=120), status (enum with transition guard), priority (int 1..5),
+//   score (number 0..100), confidence (number 0..1), estimated_value (number 0..1e12),
+//   currency (<=10), project_id (safe id <=80), tags (list <=10, each 1..32 chars),
+//   expires_at (timestamp), created_at (immutable), updated_at (recent).
+//
+// Collection: users/{uid}/notifications/{notifId}
+// Prerequisite: parent `users/{uid}` document must exist.
+// Access: owner read; owner update ONLY `acknowledged` and `read_at`;
+//         create and delete strictly denied (server/Admin SDK only).
+//
+// Collection: workspaces/{workspaceId}
+// Access: members (`member_uids` or `owner_uid`) read; authenticated create with
+//         `owner_uid == request.auth.uid` and `member_uids.size() <= 100`;
+//         owner-only update and delete.
+// Fields: owner_uid (immutable), name (1..120), description (<=1000),
+//   member_uids (list 1..100, includes owner_uid),
+//   member_roles (map 1..100, exact key parity with member_uids,
+//     owner_uid => 'owner', values in ['owner', 'editor', 'viewer']),
+//   status (optional enum ['active', 'archived']),
+//   created_at (immutable), updated_at (recent).
+//
+// Collection: workspaces/{workspaceId}/projects/{projectId}
+// Access: parent workspace member read; parent workspace owner/editor create/update/delete.
+// Fields: workspace_id (== workspaceId, immutable), created_by (immutable), name (1..120),
+//   description (<=1200), status (enum ['active', 'paused', 'done', 'archived']),
+//   revision (int 0..1000000), tags (list <=10, each 1..32 chars),
+//   created_at (immutable), updated_at (recent).
+//
+// Collection: workspaces/{workspaceId}/tasks/{taskId}
+// Access: parent workspace member read; parent workspace owner/editor create/update/delete.
+// Fields: workspace_id (== workspaceId, immutable), project_id (safe id <=80),
+//   created_by (immutable), assignee_uid (empty or member of parent workspace),
+//   title (1..160), description (<=2000),
+//   status (enum ['open', 'in_progress', 'blocked', 'done', 'cancelled', 'archived']),
+//   priority (int 1..5), agent (<=64), due_at (timestamp),
+//   tags (list <=10, each 1..32 chars), created_at (immutable), updated_at (recent).
+//
+// Collections: audit_logs/{logId}, server_state/{docId}
+// Access: strictly denied for all clients (Admin SDK / backend only).
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Authentication & Authorization Helpers
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+
+    // Single canonical creator/superadmin predicate backed ONLY by a verified
+    // Firebase Auth custom claim (never by mutable Firestore fields or emails).
+    // Privileged tenant/billing/audit writes still execute via Admin SDK only.
+    function isCreator() {
+      return isAuthenticated() &&
+        ('role' in request.auth.token) &&
+        request.auth.token.role == 'CREATOR';
+    }
+
+    // Prevents orphaned subcollection access before profile creation or after
+    // backend Admin SDK account deletion.
+    function parentUserExists(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function workspacePath(workspaceId) {
+      return /databases/$(database)/documents/workspaces/$(workspaceId);
+    }
+
+    function isWorkspaceMember(workspaceId) {
+      let wsPath = workspacePath(workspaceId);
+      return isAuthenticated() &&
+        exists(wsPath) &&
+        (
+          get(wsPath).data.owner_uid == request.auth.uid ||
+          (get(wsPath).data.member_uids is list &&
+           request.auth.uid in get(wsPath).data.member_uids)
+        );
+    }
+
+    // Requires active membership AND owner/editor role in parent workspace so
+    // stale entries in `member_roles` cannot retain write access.
+    function isWorkspaceEditor(workspaceId) {
+      let wsPath = workspacePath(workspaceId);
+      return isAuthenticated() &&
+        exists(wsPath) &&
+        (
+          get(wsPath).data.owner_uid == request.auth.uid ||
+          (
+            get(wsPath).data.member_uids is list &&
+            request.auth.uid in get(wsPath).data.member_uids &&
+            get(wsPath).data.member_roles is map &&
+            request.auth.uid in get(wsPath).data.member_roles &&
+            get(wsPath).data.member_roles[request.auth.uid] in ['owner', 'editor']
+          )
+        );
+    }
+
+    // ===============================================================
+    // Generic Schema, Type & Bounds Helpers
+    // ===============================================================
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isNonEmptyString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+        (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    function isOptionalIntInRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isOptionalNumberInRange(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        ((data[field] is int || data[field] is float) &&
+         data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidUidString(val) {
+      return val is string && val.size() >= 1 && val.size() <= 128;
+    }
+
+    function isSafeId(val, minLen, maxLen) {
+      return val is string &&
+        val.size() >= minLen &&
+        val.size() <= maxLen &&
+        val.matches('^[A-Za-z0-9_-]+$');
+    }
+
+    function isOptionalSafeId(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == '' ||
+        isSafeId(data[field], 1, maxLen);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // HTTPS only (or empty string) — prevents `javascript:` / insecure `http://` URLs.
+    function isValidHttpsUrl(url, maxLen) {
+      return url is string &&
+        url.size() <= maxLen &&
+        (url == '' || url.matches('^https://.*'));
+    }
+
+    // Prevents backdated/future timestamp manipulation while accepting
+    // FieldValue.serverTimestamp() (which evaluates to `request.time`).
+    function isRecent(time) {
+      return time is timestamp &&
+        time > request.time - duration.value(5, 'm') &&
+        time <= request.time;
+    }
+
+    // Deep element-by-element validation for bounded tag lists (<= 10 tags, 1..32 chars each).
+    function isValidTagAt(lst, idx, maxLen) {
+      return lst.size() <= idx ||
+        (lst[idx] is string && lst[idx].size() >= 1 && lst[idx].size() <= maxLen);
+    }
+
+    function isValidTags(lst) {
+      return lst is list &&
+        lst.size() <= 10 &&
+        isValidTagAt(lst, 0, 32) &&
+        isValidTagAt(lst, 1, 32) &&
+        isValidTagAt(lst, 2, 32) &&
+        isValidTagAt(lst, 3, 32) &&
+        isValidTagAt(lst, 4, 32) &&
+        isValidTagAt(lst, 5, 32) &&
+        isValidTagAt(lst, 6, 32) &&
+        isValidTagAt(lst, 7, 32) &&
+        isValidTagAt(lst, 8, 32) &&
+        isValidTagAt(lst, 9, 32);
+    }
+
+    function isOptionalTags(data) {
+      return !('tags' in data) || isValidTags(data.tags);
+    }
+
+    // ===============================================================
+    // Domain Validators (invoked on BOTH create and update)
+    // ===============================================================
+
+    // --- 1. Users (`users/{uid}`) ---
+    function privilegedUserFields() {
+      return [
+        'role',
+        'plan_code',
+        'is_admin',
+        'is_creator',
+        'credits',
+        'subscription_status',
+        'quota',
+        'owner_verified'
+      ];
+    }
+
+    function userClientCreateFields() {
+      return [
+        'uid',
+        'displayName',
+        'email',
+        'nickname',
+        'photoURL',
+        'bio',
+        'locale',
+        'timezone',
+        'memory_enabled',
+        'created_at',
+        'updated_at',
+        'last_login_at'
+      ];
+    }
+
+    function userClientMutableFields() {
+      return [
+        'displayName',
+        'nickname',
+        'photoURL',
+        'bio',
+        'locale',
+        'timezone',
+        'memory_enabled',
+        'updated_at',
+        'last_login_at'
+      ];
+    }
+
+    function isValidUserProfile(data, uid) {
+      return hasRequiredFields(data, ['uid', 'displayName', 'email', 'created_at', 'updated_at']) &&
+        data.uid == uid &&
+        isValidUidString(data.uid) &&
+        isNonEmptyString(data.displayName, 1, 120) &&
+        isValidEmail(data.email) &&
+        isOptionalString(data, 'nickname', 100) &&
+        (!('photoURL' in data) || isValidHttpsUrl(data.photoURL, 500)) &&
+        isOptionalString(data, 'bio', 500) &&
+        isOptionalString(data, 'locale', 20) &&
+        isOptionalString(data, 'timezone', 64) &&
+        isOptionalBool(data, 'memory_enabled') &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp &&
+        isOptionalTimestamp(data, 'last_login_at');
+    }
+
+    // --- 2. Preferences (`users/{uid}/preferences/{prefId}`) ---
+    function preferenceAllowedFields() {
+      return [
+        'owner_id',
+        'theme',
+        'language',
+        'locale',
+        'timezone',
+        'voice_enabled',
+        'voice_name',
+        'voice_speed',
+        'voice_auto_play',
+        'announce_urgent_by_voice',
+        'notifications_muted',
+        'notification_rate_limit_per_hour',
+        'quiet_hours_start',
+        'quiet_hours_end',
+        'autonomy_level',
+        'resource_saver_mode',
+        'keep_running_on_ui_close',
+        'local_cost_preference',
+        'analytics_opt_in',
+        'sync_enabled',
+        'sync_paused',
+        'default_sync_scopes',
+        'compact_mode',
+        'sidebar_collapsed',
+        'currency',
+        'date_format',
+        'high_contrast',
+        'reduced_motion',
+        'wake_word_enabled',
+        'updated_at'
+      ];
+    }
+
+    function isValidPreferences(data, uid) {
+      return data.keys().size() <= 40 &&
+        hasOnlyAllowedFields(data, preferenceAllowedFields()) &&
+        hasRequiredFields(data, ['updated_at']) &&
+        (!('owner_id' in data) || data.owner_id == uid) &&
+        (!('theme' in data) || data.theme in ['dark', 'light', 'system', 'oled']) &&
+        isOptionalString(data, 'language', 16) &&
+        isOptionalString(data, 'locale', 20) &&
+        isOptionalString(data, 'timezone', 64) &&
+        isOptionalBool(data, 'voice_enabled') &&
+        isOptionalString(data, 'voice_name', 80) &&
+        isOptionalNumberInRange(data, 'voice_speed', 0.5, 2.0) &&
+        isOptionalBool(data, 'voice_auto_play') &&
+        isOptionalBool(data, 'announce_urgent_by_voice') &&
+        isOptionalBool(data, 'notifications_muted') &&
+        isOptionalIntInRange(data, 'notification_rate_limit_per_hour', 0, 120) &&
+        isOptionalIntInRange(data, 'quiet_hours_start', 0, 23) &&
+        isOptionalIntInRange(data, 'quiet_hours_end', 0, 23) &&
+        isOptionalIntInRange(data, 'autonomy_level', 0, 3) &&
+        isOptionalBool(data, 'resource_saver_mode') &&
+        isOptionalBool(data, 'keep_running_on_ui_close') &&
+        isOptionalBool(data, 'local_cost_preference') &&
+        isOptionalBool(data, 'analytics_opt_in') &&
+        isOptionalBool(data, 'sync_enabled') &&
+        isOptionalBool(data, 'sync_paused') &&
+        (!('default_sync_scopes' in data) ||
+          (data.default_sync_scopes is list &&
+           data.default_sync_scopes.size() <= 8 &&
+           data.default_sync_scopes.hasOnly([
+             'preference', 'memory', 'conversation', 'project',
+             'task', 'goal', 'document_meta', 'skill_meta'
+           ]))) &&
+        isOptionalBool(data, 'compact_mode') &&
+        isOptionalBool(data, 'sidebar_collapsed') &&
+        isOptionalString(data, 'currency', 10) &&
+        isOptionalString(data, 'date_format', 32) &&
+        isOptionalBool(data, 'high_contrast') &&
+        isOptionalBool(data, 'reduced_motion') &&
+        isOptionalBool(data, 'wake_word_enabled') &&
+        data.updated_at is timestamp;
+    }
+
+    // --- 3. Devices (`users/{uid}/devices/{deviceId}`) ---
+    function deviceClientCreateFields() {
+      return [
+        'owner_id',
+        'node_id',
+        'name',
+        'node_type',
+        'node_mode',
+        'fingerprint',
+        'status',
+        'os_name',
+        'liseth_version',
+        'protocol_version',
+        'permissions',
+        'capabilities',
+        'ed25519_public_b64',
+        'x25519_public_b64',
+        'endpoint_url',
+        'last_seen_at',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function deviceClientMutableFields() {
+      return [
+        'name',
+        'node_type',
+        'node_mode',
+        'status',
+        'os_name',
+        'liseth_version',
+        'protocol_version',
+        'permissions',
+        'capabilities',
+        'endpoint_url',
+        'last_seen_at',
+        'updated_at'
+      ];
+    }
+
+    function deviceServerOnlyFields() {
+      return [
+        'revoked_by_server',
+        'revoked_at',
+        'revocation_reason',
+        'token_version'
+      ];
+    }
+
+    function isValidDevice(data, uid) {
+      let allowedClientPerms = [
+        'SYNC_READ',
+        'SYNC_WRITE',
+        'MEMORY_PERSONAL',
+        'MEMORY_SHARED',
+        'FILE_TRANSFER',
+        'TASK_EXECUTE_TYPED',
+        'WORKSPACE_COLLAB',
+        'NOTIFY_RECEIVE',
+        'APPROVAL_GRANT'
+      ];
+      return hasRequiredFields(data, [
+          'owner_id', 'node_id', 'name', 'node_type',
+          'node_mode', 'fingerprint', 'status', 'updated_at'
+        ]) &&
+        data.owner_id == uid &&
+        isSafeId(data.node_id, 5, 64) &&
+        isNonEmptyString(data.name, 1, 120) &&
+        data.node_type in ['desktop', 'laptop', 'server', 'mobile', 'compute', 'agent_node', 'viewer'] &&
+        data.node_mode in ['full', 'compute', 'sync', 'mobile_client', 'viewer'] &&
+        isNonEmptyString(data.fingerprint, 8, 128) &&
+        data.fingerprint.matches('^[A-Fa-f0-9:-]+$') &&
+        data.status in ['online', 'offline', 'pending', 'paused'] &&
+        isOptionalString(data, 'os_name', 80) &&
+        isOptionalString(data, 'liseth_version', 40) &&
+        isOptionalIntInRange(data, 'protocol_version', 1, 10) &&
+        (!('permissions' in data) ||
+          (data.permissions is list &&
+           data.permissions.size() <= 9 &&
+           data.permissions.hasOnly(allowedClientPerms) &&
+           !('ADMINISTRATIVE' in data.permissions))) &&
+        (!('capabilities' in data) ||
+          (data.capabilities is list &&
+           data.capabilities.size() <= 11 &&
+           data.capabilities.hasOnly([
+             'sync', 'compute', 'storage', 'voice', 'vision', 'browser',
+             'notifications', 'mobile_sensor', 'offline_cache', 'mcp', 'local_llm'
+           ]))) &&
+        isOptionalString(data, 'ed25519_public_b64', 128) &&
+        isOptionalString(data, 'x25519_public_b64', 128) &&
+        (!('endpoint_url' in data) || isValidHttpsUrl(data.endpoint_url, 240)) &&
+        isOptionalTimestamp(data, 'last_seen_at') &&
+        isOptionalTimestamp(data, 'created_at') &&
+        data.updated_at is timestamp;
+    }
+
+    // --- 4. Goals (`users/{uid}/goals/{goalId}`) ---
+    function goalAllowedFields() {
+      return [
+        'owner_id',
+        'title',
+        'description',
+        'status',
+        'priority',
+        'progress',
+        'project_id',
+        'due_at',
+        'completion_condition',
+        'tags',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidGoal(data, uid) {
+      return hasOnlyAllowedFields(data, goalAllowedFields()) &&
+        hasRequiredFields(data, ['owner_id', 'title', 'status', 'priority', 'progress', 'created_at', 'updated_at']) &&
+        data.owner_id == uid &&
+        isNonEmptyString(data.title, 1, 160) &&
+        isOptionalString(data, 'description', 2000) &&
+        data.status in ['active', 'paused', 'completed', 'waiting_user', 'cancelled'] &&
+        data.priority is int && data.priority >= 1 && data.priority <= 5 &&
+        (data.progress is int || data.progress is float) &&
+        data.progress >= 0 && data.progress <= 100 &&
+        isOptionalSafeId(data, 'project_id', 80) &&
+        isOptionalTimestamp(data, 'due_at') &&
+        isOptionalString(data, 'completion_condition', 500) &&
+        isOptionalTags(data) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidGoalTransition(prev, next) {
+      return prev == next ||
+        (prev != 'cancelled' && next in ['active', 'paused', 'completed', 'waiting_user', 'cancelled']);
+    }
+
+    // --- 5. Decisions (`users/{uid}/decisions/{decisionId}`) ---
+    function decisionAllowedFields() {
+      return [
+        'owner_id',
+        'title',
+        'summary',
+        'context',
+        'rationale',
+        'status',
+        'priority',
+        'confidence',
+        'options_count',
+        'chosen_option',
+        'project_id',
+        'goal_id',
+        'tags',
+        'decided_at',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidDecision(data, uid) {
+      return hasOnlyAllowedFields(data, decisionAllowedFields()) &&
+        hasRequiredFields(data, ['owner_id', 'title', 'status', 'created_at', 'updated_at']) &&
+        data.owner_id == uid &&
+        isNonEmptyString(data.title, 1, 180) &&
+        isOptionalString(data, 'summary', 1000) &&
+        isOptionalString(data, 'context', 4000) &&
+        isOptionalString(data, 'rationale', 4000) &&
+        data.status in ['draft', 'proposed', 'approved', 'rejected', 'executed', 'superseded', 'archived'] &&
+        isOptionalIntInRange(data, 'priority', 1, 5) &&
+        isOptionalNumberInRange(data, 'confidence', 0, 1) &&
+        isOptionalIntInRange(data, 'options_count', 0, 20) &&
+        isOptionalString(data, 'chosen_option', 500) &&
+        isOptionalSafeId(data, 'project_id', 80) &&
+        isOptionalSafeId(data, 'goal_id', 80) &&
+        isOptionalTags(data) &&
+        isOptionalTimestamp(data, 'decided_at') &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidDecisionTransition(prev, next) {
+      return prev == next ||
+        (prev == 'draft' && next in ['proposed', 'approved', 'rejected', 'archived']) ||
+        (prev == 'proposed' && next in ['approved', 'rejected', 'superseded', 'archived']) ||
+        (prev == 'approved' && next in ['executed', 'superseded', 'archived']) ||
+        (prev == 'rejected' && next in ['draft', 'archived']) ||
+        (prev == 'executed' && next in ['superseded', 'archived']) ||
+        (prev == 'superseded' && next == 'archived');
+    }
+
+    // --- 6. Plans (`users/{uid}/plans/{planId}`) ---
+    function planAllowedFields() {
+      return [
+        'owner_id',
+        'title',
+        'description',
+        'objective',
+        'status',
+        'priority',
+        'progress',
+        'horizon',
+        'project_id',
+        'goal_id',
+        'steps_count',
+        'tags',
+        'start_at',
+        'target_at',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidPlan(data, uid) {
+      return hasOnlyAllowedFields(data, planAllowedFields()) &&
+        hasRequiredFields(data, ['owner_id', 'title', 'status', 'created_at', 'updated_at']) &&
+        data.owner_id == uid &&
+        isNonEmptyString(data.title, 1, 180) &&
+        isOptionalString(data, 'description', 3000) &&
+        isOptionalString(data, 'objective', 1000) &&
+        data.status in ['draft', 'active', 'paused', 'completed', 'cancelled', 'archived'] &&
+        isOptionalIntInRange(data, 'priority', 1, 5) &&
+        isOptionalNumberInRange(data, 'progress', 0, 100) &&
+        (!('horizon' in data) || data.horizon in ['daily', 'weekly', 'monthly', 'quarterly', 'annual', 'custom']) &&
+        isOptionalSafeId(data, 'project_id', 80) &&
+        isOptionalSafeId(data, 'goal_id', 80) &&
+        isOptionalIntInRange(data, 'steps_count', 0, 200) &&
+        isOptionalTags(data) &&
+        isOptionalTimestamp(data, 'start_at') &&
+        isOptionalTimestamp(data, 'target_at') &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidPlanTransition(prev, next) {
+      return prev == next ||
+        (prev in ['draft', 'active', 'paused', 'completed'] &&
+         next in ['draft', 'active', 'paused', 'completed', 'cancelled', 'archived']);
+    }
+
+    // --- 7. Opportunities (`users/{uid}/opportunities/{oppId}`) ---
+    function opportunityAllowedFields() {
+      return [
+        'owner_id',
+        'title',
+        'description',
+        'category',
+        'source',
+        'status',
+        'priority',
+        'score',
+        'confidence',
+        'estimated_value',
+        'currency',
+        'project_id',
+        'tags',
+        'expires_at',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidOpportunity(data, uid) {
+      return hasOnlyAllowedFields(data, opportunityAllowedFields()) &&
+        hasRequiredFields(data, ['owner_id', 'title', 'status', 'created_at', 'updated_at']) &&
+        data.owner_id == uid &&
+        isNonEmptyString(data.title, 1, 180) &&
+        isOptionalString(data, 'description', 3000) &&
+        isOptionalString(data, 'category', 64) &&
+        isOptionalString(data, 'source', 120) &&
+        data.status in ['identified', 'evaluating', 'pursuing', 'won', 'discarded', 'expired', 'archived'] &&
+        isOptionalIntInRange(data, 'priority', 1, 5) &&
+        isOptionalNumberInRange(data, 'score', 0, 100) &&
+        isOptionalNumberInRange(data, 'confidence', 0, 1) &&
+        isOptionalNumberInRange(data, 'estimated_value', 0, 1000000000000) &&
+        isOptionalString(data, 'currency', 10) &&
+        isOptionalSafeId(data, 'project_id', 80) &&
+        isOptionalTags(data) &&
+        isOptionalTimestamp(data, 'expires_at') &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    function isValidOpportunityTransition(prev, next) {
+      return prev == next ||
+        (prev in ['identified', 'evaluating', 'pursuing'] &&
+         next in ['identified', 'evaluating', 'pursuing', 'won', 'discarded', 'expired', 'archived']) ||
+        (prev in ['won', 'discarded', 'expired'] && next == 'archived');
+    }
+
+    // --- 8. Notifications (`users/{uid}/notifications/{notifId}`) ---
+    function isValidNotificationAckUpdate(data) {
+      let affected = data.diff(resource.data).affectedKeys();
+      return affected.hasOnly(['acknowledged', 'read_at']) &&
+        (!('acknowledged' in data) || data.acknowledged is bool) &&
+        (!('read_at' in data) || data.read_at == null || data.read_at is timestamp) &&
+        (!('read_at' in affected) || data.read_at == null || isRecent(data.read_at));
+    }
+
+    // --- 9. Workspaces (`workspaces/{workspaceId}`) ---
+    function workspaceAllowedFields() {
+      return [
+        'owner_uid',
+        'name',
+        'description',
+        'member_uids',
+        'member_roles',
+        'status',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidWorkspace(data) {
+      return hasOnlyAllowedFields(data, workspaceAllowedFields()) &&
+        hasRequiredFields(data, ['owner_uid', 'name', 'member_uids', 'member_roles', 'created_at', 'updated_at']) &&
+        isValidUidString(data.owner_uid) &&
+        isNonEmptyString(data.name, 1, 120) &&
+        isOptionalString(data, 'description', 1000) &&
+        data.member_uids is list &&
+        data.member_uids.size() >= 1 &&
+        data.member_uids.size() <= 100 &&
+        data.owner_uid in data.member_uids &&
+        data.member_roles is map &&
+        data.member_roles.size() == data.member_uids.size() &&
+        data.member_roles.size() <= 100 &&
+        data.owner_uid in data.member_roles &&
+        data.member_roles[data.owner_uid] == 'owner' &&
+        data.member_roles.values().hasOnly(['owner', 'editor', 'viewer']) &&
+        data.member_roles.keys().hasAll(data.member_uids) &&
+        data.member_uids.hasAll(data.member_roles.keys()) &&
+        (!('status' in data) || data.status in ['active', 'archived']) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // --- 10. Workspace Projects (`workspaces/{workspaceId}/projects/{projectId}`) ---
+    function workspaceProjectAllowedFields() {
+      return [
+        'workspace_id',
+        'created_by',
+        'name',
+        'description',
+        'status',
+        'revision',
+        'tags',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidWorkspaceProject(data, workspaceId) {
+      return hasOnlyAllowedFields(data, workspaceProjectAllowedFields()) &&
+        hasRequiredFields(data, ['workspace_id', 'created_by', 'name', 'status', 'created_at', 'updated_at']) &&
+        data.workspace_id == workspaceId &&
+        isValidUidString(data.created_by) &&
+        isNonEmptyString(data.name, 1, 120) &&
+        isOptionalString(data, 'description', 1200) &&
+        data.status in ['active', 'paused', 'done', 'archived'] &&
+        isOptionalIntInRange(data, 'revision', 0, 1000000) &&
+        isOptionalTags(data) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // --- 11. Workspace Tasks (`workspaces/{workspaceId}/tasks/{taskId}`) ---
+    function workspaceTaskAllowedFields() {
+      return [
+        'workspace_id',
+        'project_id',
+        'created_by',
+        'assignee_uid',
+        'title',
+        'description',
+        'status',
+        'priority',
+        'agent',
+        'due_at',
+        'tags',
+        'created_at',
+        'updated_at'
+      ];
+    }
+
+    function isValidWorkspaceTask(data, workspaceId) {
+      return hasOnlyAllowedFields(data, workspaceTaskAllowedFields()) &&
+        hasRequiredFields(data, ['workspace_id', 'created_by', 'title', 'status', 'created_at', 'updated_at']) &&
+        data.workspace_id == workspaceId &&
+        isOptionalSafeId(data, 'project_id', 80) &&
+        isValidUidString(data.created_by) &&
+        (!('assignee_uid' in data) ||
+          data.assignee_uid == '' ||
+          (isValidUidString(data.assignee_uid) &&
+           data.assignee_uid in get(workspacePath(workspaceId)).data.member_uids)) &&
+        isNonEmptyString(data.title, 1, 160) &&
+        isOptionalString(data, 'description', 2000) &&
+        data.status in ['open', 'in_progress', 'blocked', 'done', 'cancelled', 'archived'] &&
+        isOptionalIntInRange(data, 'priority', 1, 5) &&
+        isOptionalString(data, 'agent', 64) &&
+        isOptionalTimestamp(data, 'due_at') &&
+        isOptionalTags(data) &&
+        data.created_at is timestamp &&
+        data.updated_at is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Strictly isolated per-user profile (contains PII: email).
+    // No client can set or mutate privileged SaaS/billing/admin fields on
+    // create or update; account deletion is Admin SDK only.
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+
+      allow create: if isOwner(uid) &&
+        hasOnlyAllowedFields(request.resource.data, userClientCreateFields()) &&
+        !request.resource.data.keys().hasAny(privilegedUserFields()) &&
+        isValidUserProfile(request.resource.data, uid) &&
+        (!('email' in request.auth.token) ||
+          !(request.auth.token.email is string) ||
+          request.resource.data.email.lower() == request.auth.token.email.lower()) &&
+        isRecent(request.resource.data.created_at) &&
+        isRecent(request.resource.data.updated_at) &&
+        (!('last_login_at' in request.resource.data) || isRecent(request.resource.data.last_login_at));
+
+      allow update: if isOwner(uid) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(userClientMutableFields()) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(privilegedUserFields()) &&
+        areImmutableFieldsUnchanged(['uid', 'email', 'created_at']) &&
+        isValidUserProfile(request.resource.data, uid) &&
+        isRecent(request.resource.data.updated_at) &&
+        (!('last_login_at' in request.resource.data.diff(resource.data).affectedKeys()) ||
+          isRecent(request.resource.data.last_login_at));
+
+      allow delete: if false;
+
+      // User preferences (typed allow-list, <= 40 keys).
+      match /preferences/{prefId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          isValidPreferences(request.resource.data, uid) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          areImmutableFieldsUnchanged(['owner_id']) &&
+          isValidPreferences(request.resource.data, uid) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isOwner(uid) && parentUserExists(uid);
+      }
+
+      // Paired devices — clients cannot grant ADMINISTRATIVE permission,
+      // override `revoked_by_server`, resurrect revoked devices, or delete
+      // server-revoked audit records.
+      match /devices/{deviceId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          hasOnlyAllowedFields(request.resource.data, deviceClientCreateFields()) &&
+          !request.resource.data.keys().hasAny(deviceServerOnlyFields()) &&
+          isValidDevice(request.resource.data, uid) &&
+          isRecent(request.resource.data.updated_at) &&
+          (!('created_at' in request.resource.data) || isRecent(request.resource.data.created_at)) &&
+          (!('last_seen_at' in request.resource.data) || isRecent(request.resource.data.last_seen_at));
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.status != 'revoked' &&
+          resource.data.get('revoked_by_server', false) != true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(deviceClientMutableFields()) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(deviceServerOnlyFields()) &&
+          areImmutableFieldsUnchanged([
+            'owner_id', 'node_id', 'fingerprint',
+            'ed25519_public_b64', 'x25519_public_b64', 'created_at'
+          ]) &&
+          isValidDevice(request.resource.data, uid) &&
+          isRecent(request.resource.data.updated_at) &&
+          (!('last_seen_at' in request.resource.data.diff(resource.data).affectedKeys()) ||
+            isRecent(request.resource.data.last_seen_at));
+
+        allow delete: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.status != 'revoked' &&
+          resource.data.get('revoked_by_server', false) != true;
+      }
+
+      // Autonomous Goals.
+      match /goals/{goalId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          isValidGoal(request.resource.data, uid) &&
+          isRecent(request.resource.data.created_at) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid &&
+          areImmutableFieldsUnchanged(['owner_id', 'created_at']) &&
+          isValidGoal(request.resource.data, uid) &&
+          isValidGoalTransition(resource.data.status, request.resource.data.status) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid;
+      }
+
+      // Decision Engine records.
+      match /decisions/{decisionId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          isValidDecision(request.resource.data, uid) &&
+          isRecent(request.resource.data.created_at) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid &&
+          areImmutableFieldsUnchanged(['owner_id', 'created_at']) &&
+          isValidDecision(request.resource.data, uid) &&
+          isValidDecisionTransition(resource.data.status, request.resource.data.status) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid;
+      }
+
+      // Strategic Plans.
+      match /plans/{planId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          isValidPlan(request.resource.data, uid) &&
+          isRecent(request.resource.data.created_at) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid &&
+          areImmutableFieldsUnchanged(['owner_id', 'created_at']) &&
+          isValidPlan(request.resource.data, uid) &&
+          isValidPlanTransition(resource.data.status, request.resource.data.status) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid;
+      }
+
+      // Opportunities radar items.
+      match /opportunities/{oppId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          isValidOpportunity(request.resource.data, uid) &&
+          isRecent(request.resource.data.created_at) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid &&
+          areImmutableFieldsUnchanged(['owner_id', 'created_at']) &&
+          isValidOpportunity(request.resource.data, uid) &&
+          isValidOpportunityTransition(resource.data.status, request.resource.data.status) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          resource.data.owner_id == request.auth.uid;
+      }
+
+      // Notifications — server-authored only; owner may read and acknowledge.
+      match /notifications/{notifId} {
+        allow read: if isOwner(uid) && parentUserExists(uid);
+
+        allow create: if false;
+
+        allow update: if isOwner(uid) &&
+          parentUserExists(uid) &&
+          (!('owner_id' in resource.data) || resource.data.owner_id == request.auth.uid) &&
+          isValidNotificationAckUpdate(request.resource.data);
+
+        allow delete: if false;
+      }
+    }
+
+    // Shared collaborative workspaces (strict member isolation; owner-only admin).
+    match /workspaces/{workspaceId} {
+      allow read: if isAuthenticated() &&
+        (
+          resource.data.owner_uid == request.auth.uid ||
+          (resource.data.member_uids is list && request.auth.uid in resource.data.member_uids)
+        );
+
+      allow create: if isAuthenticated() &&
+        request.resource.data.owner_uid == request.auth.uid &&
+        isValidWorkspace(request.resource.data) &&
+        isRecent(request.resource.data.created_at) &&
+        isRecent(request.resource.data.updated_at);
+
+      allow update: if isAuthenticated() &&
+        resource.data.owner_uid == request.auth.uid &&
+        areImmutableFieldsUnchanged(['owner_uid', 'created_at']) &&
+        isValidWorkspace(request.resource.data) &&
+        isRecent(request.resource.data.updated_at);
+
+      allow delete: if isAuthenticated() &&
+        resource.data.owner_uid == request.auth.uid;
+
+      // Workspace Projects: member read, owner/editor write.
+      match /projects/{projectId} {
+        allow read: if isWorkspaceMember(workspaceId);
+
+        allow create: if isWorkspaceEditor(workspaceId) &&
+          isValidWorkspaceProject(request.resource.data, workspaceId) &&
+          request.resource.data.created_by == request.auth.uid &&
+          isRecent(request.resource.data.created_at) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isWorkspaceEditor(workspaceId) &&
+          areImmutableFieldsUnchanged(['workspace_id', 'created_by', 'created_at']) &&
+          isValidWorkspaceProject(request.resource.data, workspaceId) &&
+          (resource.data.status != 'archived' || request.resource.data.status == 'archived') &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isWorkspaceEditor(workspaceId);
+      }
+
+      // Workspace Tasks: member read, owner/editor write.
+      match /tasks/{taskId} {
+        allow read: if isWorkspaceMember(workspaceId);
+
+        allow create: if isWorkspaceEditor(workspaceId) &&
+          isValidWorkspaceTask(request.resource.data, workspaceId) &&
+          request.resource.data.created_by == request.auth.uid &&
+          isRecent(request.resource.data.created_at) &&
+          isRecent(request.resource.data.updated_at);
+
+        allow update: if isWorkspaceEditor(workspaceId) &&
+          areImmutableFieldsUnchanged(['workspace_id', 'created_by', 'created_at']) &&
+          isValidWorkspaceTask(request.resource.data, workspaceId) &&
+          (resource.data.status != 'archived' || request.resource.data.status == 'archived') &&
+          !(resource.data.status == 'cancelled' && request.resource.data.status == 'done') &&
+          isRecent(request.resource.data.updated_at);
+
+        allow delete: if isWorkspaceEditor(workspaceId);
+      }
+    }
+
+    // Backend/Admin SDK only — zero client visibility or mutation.
+    match /audit_logs/{logId} {
+      allow read, write: if false;
+    }
+
+    match /server_state/{docId} {
+      allow read, write: if false;
+    }
+
+    // Default deny fallback for every unmatched path.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

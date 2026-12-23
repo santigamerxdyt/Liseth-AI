@@ -1,0 +1,36 @@
+{
+  "conditions": [],
+  "parameters": {
+    "decision_engine_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Habilita el motor de decisiones multicriterio de LISETH 8.0 (no es control de autorización)."
+    },
+    "proactive_opportunities_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Activa la detección local de oportunidades."
+    },
+    "scenario_analyzer_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Habilita comparación estructurada de escenarios."
+    },
+    "knowledge_graphrag_enabled": {
+      "defaultValue": { "value": "true" },
+      "description": "Habilita recuperación GraphRAG con evidencia verificable."
+    },
+    "min_supported_client_version": {
+      "defaultValue": { "value": "5.0.0" },
+      "description": "Versión mínima informativa para clientes LISETH."
+    },
+    "max_alternatives_per_decision": {
+      "defaultValue": { "value": "6" },
+      "description": "Límite no sensible de alternativas comparadas por decisión."
+    },
+    "beta_intelligence_center_ui": {
+      "defaultValue": { "value": "true" },
+      "description": "Muestra la pestaña Inteligencia 8.0 en el Centro de Control."
+    }
+  },
+  "version": {
+    "description": "Plantilla base sin secretos para LISETH 8.0 (liseth-saas-ai)"
+  }
+}

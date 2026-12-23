@@ -28122,6 +28122,7 @@ const cardEsg = document.getElementById("hud-card-esg");
         if (tabName === "autonomous") window.loadAutonomousCenterUI();
         if (tabName === "network") window.loadNetworkCenterUI();
         if (tabName === "knowledge") window.loadKnowledgeCenterUI();
+        if (tabName === "intelligence") window.loadIntelligenceCenterUI();
       };
 
       window.loadAutonomousCenterUI = async function() {
@@ -28703,6 +28704,116 @@ const cardEsg = document.getElementById("hud-card-esg");
         await window.loadKnowledgeCenterUI();
       };
 
+      window.loadIntelligenceCenterUI = async function() {
+        const sumEl = document.getElementById("intel-status-summary");
+        const decEl = document.getElementById("intel-decisions-list");
+        const oppEl = document.getElementById("intel-opportunities-list");
+        const planEl = document.getElementById("intel-plans-list");
+        const fbEl = document.getElementById("intel-firebase-status");
+        if (!sumEl) return;
+        sumEl.textContent = "Consultando Personal Intelligence Engine...";
+        try {
+          const r = await fetch("/api/intelligence/dashboard");
+          if (!r.ok) { sumEl.textContent = `Error HTTP ${r.status}`; return; }
+          const d = await r.json();
+          const c = d.counts || {};
+          const lm = d.learning_metrics || {};
+          sumEl.textContent =
+            `Decisiones: ${c.decisions} · Oportunidades: ${c.opportunities} · Planes: ${c.plans} · Escenarios: ${c.scenarios} · Resultados: ${c.outcomes}\n` +
+            `Aprendizaje observable: ${lm.sufficient_data ? `cumplimiento=${lm.goal_met_rate}, score=${lm.avg_fulfillment_score}` : (lm.note || "sin datos suficientes")}`;
+
+          const fill = (el, items, empty, make) => {
+            if (!el) return;
+            while (el.firstChild) el.removeChild(el.firstChild);
+            if (!items || !items.length) {
+              const p = document.createElement("div");
+              p.style.cssText = "font-size:0.74rem;opacity:0.72;";
+              p.textContent = empty;
+              el.appendChild(p);
+              return;
+            }
+            items.forEach(item => el.appendChild(make(item)));
+          };
+
+          fill(decEl, d.decisions, "Sin decisiones registradas.", dec => {
+            const box = document.createElement("div");
+            box.className = "liseth-panel-card";
+            box.style.cssText = "display:flex;flex-direction:column;gap:4px;font-size:0.74rem;padding:8px;";
+            const h = document.createElement("div");
+            h.style.fontWeight = "600";
+            h.textContent = `${dec.title} [${dec.status}]`;
+            const m = document.createElement("div");
+            m.style.opacity = "0.82";
+            m.textContent = dec.rationale || "";
+            box.appendChild(h); box.appendChild(m);
+            if (dec.status === "proposed") {
+              const row = document.createElement("div");
+              row.style.cssText = "display:flex;gap:6px;";
+              [["Aprobar", "approve"], ["Rechazar", "reject"]].forEach(([lbl, act]) => {
+                const b = document.createElement("button");
+                b.type = "button"; b.className = "liseth-tab-btn"; b.textContent = lbl;
+                b.onclick = async () => {
+                  await fetch(`/api/intelligence/decisions/${encodeURIComponent(dec.decision_id)}/decide`, {
+                    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: act }),
+                  });
+                  await window.loadIntelligenceCenterUI();
+                };
+                row.appendChild(b);
+              });
+              box.appendChild(row);
+            }
+            return box;
+          });
+
+          fill(oppEl, d.opportunities, "Sin oportunidades detectadas.", opp => {
+            const box = document.createElement("div");
+            box.className = "liseth-panel-card";
+            box.style.cssText = "font-size:0.74rem;padding:6px 8px;";
+            box.textContent = `[${opp.status} | P${opp.priority}] ${opp.title} — ${opp.recommended_action}`;
+            return box;
+          });
+
+          fill(planEl, d.plans, "Sin planes estratégicos activos.", pl => {
+            const box = document.createElement("div");
+            box.className = "liseth-panel-card";
+            box.style.cssText = "font-size:0.74rem;padding:6px 8px;";
+            box.textContent = `${pl.name} [${pl.status}] ${pl.progress}% (v${pl.version}) — ${(pl.phases || []).length} fases`;
+            return box;
+          });
+
+          if (fbEl && d.firebase) {
+            const fb = d.firebase;
+            const sv = fb.services || {};
+            const lines = [
+              `Proyecto: ${fb.project_id} · Web API Key: ${fb.credentials.web_api_key_configured ? "sí" : "no"} · Admin ADC: ${fb.credentials.server_admin_credentials_configured ? "sí" : "no"}`,
+              `Reglas Firestore: ${fb.files.firestore_rules ? "listas" : "faltan"} · Storage: ${fb.files.storage_rules ? "listas" : "faltan"} · RemoteConfig: ${fb.files.remote_config_template ? "lista" : "falta"}`,
+              `Auth: ${sv.auth?.state} · Functions: ${sv.functions?.state} · FCM: ${sv.fcm?.state}`,
+              `App Check: ${sv.app_check?.state} · Crashlytics: ${sv.crashlytics?.state} · SQL Connect: ${sv.sql_connect?.state}`,
+            ];
+            fbEl.textContent = lines.join("\n");
+          }
+        } catch (err) {
+          sumEl.textContent = `Error: ${err}`;
+        }
+      };
+
+      window.intelScanOpportunitiesUI = async function() {
+        await fetch("/api/intelligence/opportunities/scan", { method: "POST" });
+        await window.loadIntelligenceCenterUI();
+      };
+
+      window.intelCreateDemoPlanUI = async function() {
+        const name = (document.getElementById("intel-plan-name")?.value || "").trim();
+        if (!name) return;
+        await fetch("/api/intelligence/plans", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name, objective: name }),
+        });
+        document.getElementById("intel-plan-name").value = "";
+        await window.loadIntelligenceCenterUI();
+      };
+
       window.switchPersonalityProfileUI = async function(profile) {
         try {
           const resp = await fetch("/api/personality", {
@@ -29055,6 +29166,7 @@ const cardEsg = document.getElementById("hud-card-esg");
       <button type="button" class="liseth-tab-btn" data-tab="autonomous" onclick="switchLisethDrawerTab('autonomous')">Autónomo 3.0</button>
       <button type="button" class="liseth-tab-btn" data-tab="network" onclick="switchLisethDrawerTab('network')">Red 2.0</button>
       <button type="button" class="liseth-tab-btn" data-tab="knowledge" onclick="switchLisethDrawerTab('knowledge')">Conocimiento</button>
+      <button type="button" class="liseth-tab-btn" data-tab="intelligence" onclick="switchLisethDrawerTab('intelligence')">Inteligencia 8.0</button>
       <button type="button" class="liseth-tab-btn" data-tab="code" onclick="switchLisethDrawerTab('code')">Código</button>
     </div>
     <div class="liseth-drawer-body">
@@ -29341,6 +29453,26 @@ const cardEsg = document.getElementById("hud-card-esg");
         <div id="kb-docs-list" style="display:flex;flex-direction:column;gap:6px;max-height:140px;overflow:auto;"></div>
         <strong>Contradicciones Detectadas</strong>
         <div id="kb-contradictions-list" style="display:flex;flex-direction:column;gap:6px;max-height:100px;overflow:auto;"></div>
+      </div>
+
+      <div class="liseth-tab-pane" id="liseth-pane-intelligence" style="display:none;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button type="button" class="liseth-btn-primary" onclick="loadIntelligenceCenterUI()">Actualizar</button>
+          <button type="button" class="liseth-tab-btn" onclick="intelScanOpportunitiesUI()">Detectar Oportunidades</button>
+        </div>
+        <pre id="intel-status-summary" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.75rem;">Abre esta pestaña para ver el centro de decisiones y Firebase.</pre>
+        <strong>Centro de Decisiones</strong>
+        <div id="intel-decisions-list" style="display:flex;flex-direction:column;gap:6px;max-height:150px;overflow:auto;"></div>
+        <strong>Oportunidades Proactivas</strong>
+        <div id="intel-opportunities-list" style="display:flex;flex-direction:column;gap:6px;max-height:110px;overflow:auto;"></div>
+        <strong>Planificador Estratégico</strong>
+        <div style="display:flex;gap:6px;">
+          <input id="intel-plan-name" class="liseth-input" placeholder="Nuevo plan estratégico..." />
+          <button type="button" class="liseth-btn-primary" onclick="intelCreateDemoPlanUI()">Crear</button>
+        </div>
+        <div id="intel-plans-list" style="display:flex;flex-direction:column;gap:6px;max-height:110px;overflow:auto;"></div>
+        <strong>Firebase Control Center (liseth-saas-ai)</strong>
+        <pre id="intel-firebase-status" class="liseth-panel-card" style="white-space:pre-wrap;margin:0;font-size:0.72rem;"></pre>
       </div>
 
       <div class="liseth-tab-pane" id="liseth-pane-code" style="display:none;">

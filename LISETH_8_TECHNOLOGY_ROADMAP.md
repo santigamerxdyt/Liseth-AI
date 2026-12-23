@@ -1,0 +1,21 @@
+# LISETH 8.0 — Roadmap de Tecnologías Evaluadas (Fase 12)
+
+Clasificación basada en el estado real del repositorio (`MI LISETH`, Python `3.14.5`, Windows 11, SQLite `3.50.4` FTS5, `google-auth 2.52.0`, `opentelemetry-api 1.45.1`). **No se instala ninguna dependencia pesada sin necesidad comprobada.**
+
+| Tecnología | Clasificación | Problema / Beneficio | Licencia / Coste | Compatibilidad / Riesgo | Decisión |
+| --- | --- | --- | --- | --- | --- |
+| **`google-auth` (`verify_firebase_token`)** | **PRIORIDAD A** | Verifica ID Tokens JWT de Firebase en backend sin `firebase-admin`. | Apache-2.0 · `\$0` | Ya instalada (`2.52.0`) | **INCORPORADA** en `app/integrations/firebase_bridge.py`. |
+| **`opentelemetry-api`** | **PRIORIDAD A** | Trazas y correlación `decision_id` → plan → resultado. | Apache-2.0 · `\$0` | Ya instalada (`1.45.1`) | **INCORPORADA** en `app/intelligence/`. |
+| **Firebase Auth / Firestore / Storage / Remote Config / Emulator Suite** | **PRIORIDAD A** | Identidad, persistencia multiusuario, archivos y pruebas aisladas. | Plan Spark gratuito con cuotas; Functions/Storage externo requieren Blaze en producción. | `firebase.json` + `.firebaserc` ya existen (`liseth-saas-ai`); Java local pendiente de JDK 17+ para emuladores. | **REGLAS, TEMPLATES Y PUENTE IMPLEMENTADOS**; despliegue nube pendiente de credenciales y confirmación de plan. |
+| **Firebase Cloud Functions / FCM / App Check** | **PRIORIDAD B** | Eventos backend, push móvil y atestación de clientes. | Requiere plan Blaze para Cloud Functions y credenciales/app móvil para FCM/App Check. | App escritorio Python no soporta App Check nativo ni FCM directo. | **CONTRATO Y ESQUELETO PREPARADOS**; despliegue pendiente. |
+| **Firebase SQL Connect (Data Connect)** | **DESCARTADA (por ahora)** | Relacional PostgreSQL administrado. | Coste mensual Cloud SQL. | SQLite WAL + FTS5 y Firestore cubren necesidades actuales sin migrar. | No migrar por moda. |
+| **Google ADK / LangGraph** | **PRIORIDAD C** | Checkpoints y workflows distribuidos complejos. | Apache-2.0 / MIT · `\$0` | Introduciría un segundo orquestador paralelo a `TaskScheduler`. | Evaluar solo si un caso multi-día excede `TaskScheduler`. |
+| **Firebase Genkit** | **PRIORIDAD C** | Flujos IA acoplados a Google Cloud/Firebase. | Apache-2.0 · `\$0` | Útil si se despliegan Cloud Functions TypeScript/Python con Blaze. | Opcional futura. |
+| **LiteLLM** | **DESCARTADA** | Unificación de proveedores LLM. | MIT · `\$0` | `brain_router.py` + `model_orchestrator.py` ya gestionan fallbacks, presupuestos y `qwen-local`. | Evitar duplicación. |
+| **PydanticAI** | **DESCARTADA (parcial)** | Contratos tipados para agentes. | MIT · `\$0` | Ya se usa `pydantic 2.13.4` directamente en routers/modelos sin todo el framework. | Mantener Pydantic puro. |
+| **Playwright** | **PRIORIDAD A (ya usado)** | Pruebas E2E de UI y automatización autorizada. | Apache-2.0 · `\$0` | Ya presente; headless Edge bloqueado en sandbox Windows. | Conservar. |
+| **Apache Tika / Docling / Unstructured** | **PRIORIDAD B** | Parsing documental avanzado (tablas PDF complejas). | Apache-2.0 / MIT · `\$0` | Dependencias pesadas (JVM / PyTorch). `pypdf`, `pypdfium2`, `python-docx`, `openpyxl`, `python-pptx` y Windows OCR ya cubren la base. | Evaluar Docling si surgen PDFs científicos complejos. |
+| **Qdrant / Neo4j** | **DESCARTADA (por ahora)** | Vectores y grafos dedicados. | Apache-2.0 / GPL-3.0 | Overhead operativo innecesario frente a SQLite FTS5 + `numpy 1024d` (`504 KiB`, `5.35 ms`). | Revisar solo si se superan `100 000` chunks. |
+| **Sentry** | **PRIORIDAD B** | Rastreo remoto de excepciones (alternativa a Crashlytics para Python escritorio). | Fair-source / SaaS (tier gratuito limitado) | Riesgo de privacidad si no se redacta PII/secretos. | Evaluar solo con redacción estricta y opt-in. |
+| **Faster-Whisper / Piper / Ollama** | **PRIORIDAD B** | STT/TTS/LLM 100 % local. | MIT / GPL-3.0 / MIT · `\$0` | Vosk, Windows SAPI5 y `qwen-local` ya funcionan; revisar VRAM antes de añadir más modelos. | Expansión opcional. |
+| **Temporal** | **DESCARTADA** | Orquestación duradera distribuida. | MIT | Infraestructura pesada; innecesaria mientras `TaskScheduler` SQLite WAL + `outbox` cubran recuperación. | Descartada por complejidad. |

@@ -5086,13 +5086,45 @@ class SaasPlatformService:
                 detail="El plan CREATOR es exclusivo del propietario original y no puede seleccionarse al crear cuenta.",
             )
 
-        # Resolve or generate deterministic Firebase UID linked to the Firebase project
-        resolved_fb_uid = (firebase_uid or "").strip()
-        if not resolved_fb_uid and clean_email:
+        clean_mode = (mode or "register").strip().lower()
+
+        # Security: cryptographically verify any supplied Firebase ID Token; NEVER trust raw client-supplied firebase_uid
+        verified_claims = None
+        if firebase_id_token:
+            from app.integrations.firebase_bridge import FirebaseTokenVerificationError, firebase_bridge
+            try:
+                verified_claims = firebase_bridge.verify_id_token(firebase_id_token)
+            except FirebaseTokenVerificationError as exc:
+                await self.log_audit(
+                    db=db,
+                    action="blocked_invalid_firebase_id_token",
+                    resource_type="firebase_auth",
+                    ip_address=ip_address,
+                    severity="security",
+                    details={"email": clean_email, "mode": mode},
+                )
+                await db.commit()
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token de identidad Firebase inválido o no verificable.",
+                ) from exc
+            if verified_claims["email"] and clean_email and verified_claims["email"] != clean_email:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="El correo del token Firebase no coincide con la solicitud.",
+                )
+            resolved_fb_uid = verified_claims["uid"]
+            clean_email = verified_claims["email"] or clean_email
+            provider = verified_claims["provider"] if verified_claims["provider"] != "unknown" else provider
+        elif clean_mode == "login" and provider == "google.com":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Inicio con Google requiere un Firebase ID Token verificado.",
+            )
+        else:
+            # Local email/password fallback generates a deterministic UID bound to the email; never accepts spoofed firebase_uid
             digest = hashlib.sha256(f"{project_id}:{clean_email}".encode("utf-8")).hexdigest()[:24]
             resolved_fb_uid = f"fb_{digest}"
-
-        clean_mode = (mode or "register").strip().lower()
 
         if clean_mode == "register":
             reg_res = await self.register_user(
@@ -5170,15 +5202,14 @@ class SaasPlatformService:
         res_u = await db.execute(select(SaasUser).where(SaasUser.email == clean_email))
         existing_user = res_u.scalars().first()
 
-        # Auto-provision if user authenticated in Firebase Cloud (Google OAuth or Firebase Email/Password)
-        # and does not yet exist in the local SQLite database
-        if not existing_user and (provider == "google.com" or bool(firebase_uid) or bool(firebase_id_token)):
+        # Auto-provision strictly when a user authenticated in Firebase Cloud with a VERIFIED ID token
+        if not existing_user and verified_claims is not None:
             return await self.authenticate_with_firebase(
                 db=db,
                 mode="register",
                 email=clean_email,
                 password=password if (password and len(password) >= 8) else secrets.token_urlsafe(16),
-                full_name=full_name or clean_email.split("@")[0],
+                full_name=full_name or verified_claims.get("name") or clean_email.split("@")[0],
                 firebase_uid=resolved_fb_uid,
                 firebase_id_token=firebase_id_token,
                 provider=provider or "password",
@@ -5198,9 +5229,8 @@ class SaasPlatformService:
                 launch_code=launch_code,
             )
 
-        # If existing non-CREATOR user authenticated via Google OAuth or reset their password in Firebase Cloud,
-        # synchronize their local password hash when a valid firebase_id_token + matching firebase_uid is provided
-        if existing_user and existing_user.id != CREATOR_USER_ID and existing_user.role != "CREATOR":
+        # Synchronize local password hash ONLY when backed by a cryptographically VERIFIED Firebase ID token
+        if existing_user and verified_claims is not None and existing_user.id != CREATOR_USER_ID and existing_user.role != "CREATOR":
             existing_fb_uid = (existing_user.preferences or {}).get("firebase_uid")
             if provider == "google.com" and (not existing_fb_uid or existing_fb_uid == resolved_fb_uid):
                 temp_pw = password if (password and len(password) >= 8) else secrets.token_urlsafe(16)
@@ -5210,8 +5240,7 @@ class SaasPlatformService:
                 password = temp_pw
                 await db.commit()
             elif (
-                firebase_id_token
-                and password
+                password
                 and len(password) >= 8
                 and (not existing_fb_uid or existing_fb_uid == resolved_fb_uid)
                 and not verify_user_password(password, existing_user.password_hash, existing_user.password_salt)

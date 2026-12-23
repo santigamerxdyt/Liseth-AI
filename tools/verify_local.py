@@ -18,7 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITE = ("test_runtime_local", "test_brain_router", "test_database", "test_soul_service",
          "test_phase1_background_worker", "test_auth", "test_crypto", "test_admin_elevation",
          "test_free_access", "test_files_security", "test_api_integration", "test_rebuild_architecture",
-         "test_autonomous_core", "test_intelligence_network", "test_knowledge_engine")
+         "test_autonomous_core", "test_intelligence_network", "test_knowledge_engine",
+         "test_intelligence_engine")
 REVIEWED = {
     "test_all_actions_and_intents", "test_system_connector", "test_system_router",
     "test_phase3_routine_engine", "test_single_voice_architecture", "test_voice_engine_overhaul",
@@ -106,12 +107,15 @@ def main():
     with tempfile.TemporaryDirectory(prefix="liseth-verificacion-") as temp:
         root = Path(temp)
         folders = ["app", "core", "skills", "test"]
-        files = ["index.html", "jarvis.html", "manifest.json", "liseth.ico", "access-mode.js", "pytest.ini", "SOUL.md"]
+        files = ["index.html", "jarvis.html", "manifest.json", "liseth.ico", "access-mode.js", "pytest.ini", "SOUL.md",
+                 "firebase.json", "firestore.rules", "storage.rules", "remoteconfig.template.json"]
         if extended:
-            folders.extend(["lib", "tools", "scripts"])
-            files.extend(["run.py", "desktop_app.py", "server.js", "package.json", "firebase.json",
+            folders.extend(["lib", "tools", "scripts", "functions"])
+            files.extend(["run.py", "desktop_app.py", "server.js", "package.json",
                           "Manual_Liseth.pdf", "README.md", "LEGAL_TERMS_AND_COPYRIGHT.md",
                           "INICIAR_WEB.bat", "INICIAR_ESCRITORIO.bat", "iniciar_liseth.bat"])
+        else:
+            folders.append("functions")
             for source in (ROOT / ".agents/skills").glob("*/SKILL.md"):
                 target = root / source.relative_to(ROOT)
                 target.parent.mkdir(parents=True, exist_ok=True)
